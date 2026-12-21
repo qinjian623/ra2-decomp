@@ -1,7 +1,7 @@
 # Game binaries and the compiler are never committed: the player brings the game,
 # a setup script fetches the toolchain.
 orig/
-toolchain/
+/toolchain/
 build/
 *.exe
 *.dll

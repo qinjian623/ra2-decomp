@@ -1,5 +1,7 @@
 # ra2-decomp
 
+[Linux 原生编译、运行与已知限制](linux/README.md) · [macOS 地图与素材预览器](linux/README.md#macos)
+
 A matching decompilation of *Command & Conquer: Red Alert 2 – Yuri's Revenge*
 (`gamemd.exe` 1.001): C++ source that the original compiler builds back into the shipped
 executable, function by function.

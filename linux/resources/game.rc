@@ -1,0 +1,15 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "gamemd.rc"
+
+// Init_Rules calls the original rules picker when a local RULEMD*.INI
+// accompanies RULESMD.INI. The base .rc has no template for this callback.
+147 DIALOG 0, 0, 304, 204
+STYLE DS_MODALFRAME | DS_SETFONT | WS_POPUP | WS_CAPTION | WS_SYSMENU
+CAPTION "Game rules"
+FONT 8, "MS Sans Serif"
+BEGIN
+    LTEXT "GUI:SelectRules", 1186, 12, 10, 280, 16
+    LISTBOX 1187, 12, 30, 280, 126, LBS_NOTIFY | LBS_NOINTEGRALHEIGHT | WS_TABSTOP | WS_VSCROLL | WS_BORDER
+    DEFPUSHBUTTON "GUI:OK", 1188, 112, 169, 86, 24
+    PUSHBUTTON "GUI:Cancel", 2, 206, 169, 86, 24
+END

@@ -1,0 +1,33 @@
+# SDL and driver plugins loaded at runtime. DT_NEEDED adds their linked libraries.
+[x11]
+libX11.so.6 libX11-xcb.so.1 libXcursor.so.1 libXext.so.6 libXfixes.so.3
+libXi.so.6 libXrandr.so.2 libXss.so.1 libdl.so.2 libpthread.so.0 librt.so.1
+
+[pipewire]
+libdbus-1.so.3 libudev.so.1 libpipewire-0.3.so.0
+pipewire-0.3/libpipewire-module-client-node.so
+pipewire-0.3/libpipewire-module-client-device.so
+pipewire-0.3/libpipewire-module-metadata.so
+pipewire-0.3/libpipewire-module-protocol-native.so
+pipewire-0.3/libpipewire-module-adapter.so
+pipewire-0.3/libpipewire-module-rt.so
+pipewire-0.3/libpipewire-module-rtkit.so
+pipewire-0.3/libpipewire-module-session-manager.so
+pipewire-0.3/libpipewire-module-spa-node-factory.so
+spa-0.2/libspa.so
+spa-0.2/audioconvert/libspa-audioconvert.so
+spa-0.2/audiomixer/libspa-audiomixer.so
+spa-0.2/support/libspa-support.so
+spa-0.2/support/libspa-dbus.so
+spa-0.2/support/libspa-journal.so
+
+[desktop]
+libpulse.so.0 libasound.so.2
+libwayland-client.so.0 libwayland-cursor.so.0 libwayland-egl.so.1
+libxkbcommon.so.0 libdecor-0.so.0 libdrm.so.2 libgbm.so.1
+libEGL.so.1 libGL.so.1 libGLESv2.so.2 libOpenGL.so.0 libGLX.so.0
+libEGL_mesa.so.0 libGLX_mesa.so.0
+dri/libdril_dri.so dri/swrast_dri.so dri/kms_swrast_dri.so dri/zink_dri.so
+dri/crocus_dri.so dri/i915_dri.so dri/iris_dri.so dri/nouveau_dri.so
+dri/r300_dri.so dri/r600_dri.so dri/radeonsi_dri.so
+dri/virtio_gpu_dri.so dri/vmwgfx_dri.so

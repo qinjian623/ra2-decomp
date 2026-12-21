@@ -1,0 +1,10 @@
+add_library(ra2_mix STATIC mix.cpp ../../src/crc.cpp)
+target_include_directories(ra2_mix PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE compat)
+target_compile_features(ra2_mix PUBLIC cxx_std_17)
+target_compile_definitions(ra2_mix PRIVATE _FILE_OFFSET_BITS=64)
+
+if(BUILD_TESTING)
+    add_executable(mix_test mix_test.cpp)
+    target_link_libraries(mix_test PRIVATE ra2_mix)
+    add_test(NAME mix_archive COMMAND mix_test)
+endif()

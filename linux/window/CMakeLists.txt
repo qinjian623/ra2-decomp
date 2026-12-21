@@ -1,0 +1,18 @@
+add_library(ra2_window STATIC window.cpp frame_upload.cpp warp.cpp input.cpp controls.cpp gdi.cpp dialog.cpp
+    widgets.cpp edit.cpp list.cpp draw.cpp wayland_shm.cpp)
+target_link_libraries(ra2_window PUBLIC ra2_platform_flags PRIVATE ra2_resources ra2_ddraw ra2_sync SDL3::SDL3 ${CMAKE_DL_LIBS})
+target_include_directories(ra2_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${PROJECT_SOURCE_DIR}/src/resources")
+if(BUILD_TESTING)
+    add_executable(window_test window_test.cpp)
+    target_link_libraries(window_test PRIVATE ra2_window ra2_system SDL3::SDL3)
+    add_executable(desktop_test desktop_test.cpp)
+    target_link_libraries(desktop_test PRIVATE ra2_window ra2_system SDL3::SDL3)
+    add_executable(dialog_test dialog_test.cpp)
+    target_include_directories(dialog_test PRIVATE "${PROJECT_SOURCE_DIR}/src/resources")
+    target_link_libraries(dialog_test PRIVATE ra2_window ra2_system SDL3::SDL3)
+    add_test(NAME linux_window COMMAND window_test)
+    add_test(NAME linux_desktop COMMAND desktop_test)
+    add_test(NAME linux_dialogs COMMAND dialog_test)
+    set_tests_properties(linux_window linux_dialogs linux_desktop PROPERTIES ENVIRONMENT
+        "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software" TIMEOUT 20)
+endif()

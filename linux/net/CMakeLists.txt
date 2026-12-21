@@ -1,0 +1,11 @@
+add_library(ra2_net STATIC udp.cpp serial.cpp)
+target_link_libraries(ra2_net PUBLIC ra2_handles PRIVATE ra2_sync)
+
+if(BUILD_TESTING)
+    add_executable(net_test test.cpp)
+    target_include_directories(net_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../engine/compat")
+    target_link_libraries(net_test PRIVATE ra2_net)
+    target_link_options(net_test PRIVATE "LINKER:--wrap=sendto")
+    add_test(NAME linux_udp_loopback COMMAND net_test)
+    set_tests_properties(linux_udp_loopback PROPERTIES TIMEOUT 10)
+endif()

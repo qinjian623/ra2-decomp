@@ -1,0 +1,12 @@
+add_library(ra2_sync STATIC sync.cpp named.cpp timers.cpp)
+target_link_libraries(ra2_sync PUBLIC ra2_handles)
+
+if(BUILD_TESTING)
+    add_executable(sync_test test.cpp)
+    target_link_libraries(sync_test PRIVATE ra2_sync)
+    add_test(NAME linux_sync COMMAND sync_test)
+    add_executable(sync_ipc_test ipc_test.cpp)
+    target_link_libraries(sync_ipc_test PRIVATE ra2_sync)
+    add_test(NAME linux_sync_ipc COMMAND sync_ipc_test)
+    set_tests_properties(linux_sync linux_sync_ipc PROPERTIES TIMEOUT 15)
+endif()

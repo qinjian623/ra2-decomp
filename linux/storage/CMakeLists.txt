@@ -1,0 +1,22 @@
+add_library(ra2_storage STATIC compound.cpp storage.cpp properties.cpp)
+target_compile_definitions(ra2_storage PRIVATE _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+target_link_libraries(ra2_storage PRIVATE ra2_platform_flags ra2_files ra2_system ra2_wide)
+
+if(BUILD_TESTING AND TARGET ra2_engine)
+    add_executable(savever_test savever_test.cpp)
+    target_link_libraries(savever_test PRIVATE ra2_legacy_flags ra2_engine ra2_storage)
+    add_test(NAME game_save_metadata COMMAND savever_test)
+    set_tests_properties(game_save_metadata PROPERTIES TIMEOUT 10)
+
+    add_executable(cstream_test cstream_test.cpp)
+    target_link_libraries(cstream_test PRIVATE ra2_legacy_flags ra2_engine ra2_storage ra2_map)
+    add_test(NAME game_compressed_save COMMAND cstream_test)
+    set_tests_properties(game_compressed_save PROPERTIES TIMEOUT 20)
+endif()
+
+if(BUILD_TESTING)
+    add_executable(storage_test storage_test.cpp)
+    target_link_libraries(storage_test PRIVATE ra2_storage ra2_platform_flags ra2_files)
+    add_test(NAME native_storage COMMAND storage_test)
+    set_tests_properties(native_storage PROPERTIES TIMEOUT 20)
+endif()

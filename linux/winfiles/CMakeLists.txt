@@ -1,0 +1,11 @@
+add_library(ra2_winfiles STATIC operations.cpp directory.cpp mapping.cpp)
+target_link_libraries(ra2_winfiles PUBLIC ra2_handles PRIVATE ra2_files ra2_net)
+target_include_directories(ra2_winfiles PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_definitions(ra2_winfiles PRIVATE _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+
+if(BUILD_TESTING)
+    add_executable(winfiles_test winfiles_test.cpp)
+    target_link_libraries(winfiles_test PRIVATE ra2_winfiles ra2_files)
+    add_test(NAME win32_file_calls COMMAND winfiles_test)
+    set_tests_properties(win32_file_calls PROPERTIES TIMEOUT 10)
+endif()

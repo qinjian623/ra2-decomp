@@ -1,0 +1,10 @@
+add_library(ra2_map STATIC map_preview.cpp map_pack.cpp lzo_validate.cpp ../../src/base64.cpp ../../src/lzo1x_d.cpp)
+target_include_directories(ra2_map PUBLIC ${CMAKE_CURRENT_SOURCE_DIR} PRIVATE compat)
+target_compile_features(ra2_map PUBLIC cxx_std_17)
+target_compile_options(ra2_map PRIVATE -Wno-register)
+
+if(BUILD_TESTING)
+    add_executable(map_preview_test map_preview_test.cpp)
+    target_link_libraries(map_preview_test PRIVATE ra2_map)
+    add_test(NAME map_preview COMMAND map_preview_test)
+endif()

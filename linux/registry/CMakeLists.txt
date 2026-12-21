@@ -1,0 +1,10 @@
+add_library(ra2_registry STATIC registry.cpp store.cpp)
+target_link_libraries(ra2_registry PUBLIC ra2_handles)
+target_compile_definitions(ra2_registry PRIVATE _FILE_OFFSET_BITS=64 _TIME_BITS=64)
+
+if(BUILD_TESTING)
+    add_executable(registry_test registry_test.cpp)
+    target_link_libraries(registry_test PRIVATE ra2_registry)
+    add_test(NAME linux_registry COMMAND registry_test)
+    set_tests_properties(linux_registry PROPERTIES TIMEOUT 15)
+endif()
