@@ -41,7 +41,7 @@ def setup_files(args):
         mount("state", STATE, "rw")
     if args.get("media") == "1":
         mount("media", MEDIA, "ro")
-    if args.get("mode") == "test":
+    if args.get("mode") in ("test", "original-test"):
         marker = STATE / "probe.txt"
         marker.write_text("ra2-mac\n")
         if marker.read_text() != "ra2-mac\n":
@@ -201,9 +201,9 @@ def game_arguments(mode, resolution):
 def main():
     args = arguments()
     setup_files(args)
-    mode = args.get("mode", "tools")
+    mode = args.get("mode", "original")
     language = "en" if args.get("lang") == "en" else "zh"
-    if mode in ("original", "check") and args.get("media") != "1":
+    if mode in ("original", "original-test", "check") and args.get("media") != "1":
         raise RuntimeError("Choose an installation folder")
     os.chdir(STATE)
     launcher = ROOT / "ra2"
@@ -212,7 +212,14 @@ def main():
         return
     desktop()
     audio()
+    if mode == "original-test":
+        run("xdotool", "mousemove", "27", "113")
+        print("RA2VM ready")
+        run(launcher, "--game-dir", MEDIA, "--original-menu", "--self-test", timeout=300)
+        print("RA2VM tested")
+        return
     if mode in ("test", "smoke"):
+        run("ffmpeg", "-version", stdout=subprocess.DEVNULL)
         run("xdotool", "mousemove", "27", "113")
         point = run("xdotool", "getmouselocation", "--shell", stdout=subprocess.PIPE, text=True)
         if not {"X=27", "Y=113"}.issubset(point.stdout.splitlines()):

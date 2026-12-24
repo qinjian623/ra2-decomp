@@ -6,7 +6,7 @@ from pathlib import Path
 import subprocess
 from tempfile import TemporaryDirectory
 
-from build import HERE, MODULES, download, sha256
+from build import HERE, MODULES, download, ffmpeg_inputs, packages, sha256
 
 
 def check_cache():
@@ -27,6 +27,29 @@ def check_cache():
                 raise RuntimeError("Bad or missing package accepted in offline mode")
 
 
+def check_ffmpeg(guest, arch):
+    binary = subprocess.check_output(["bsdtar", "-xOf", guest / "rootfs.cpio.gz", "usr/bin/ffmpeg"])
+    # ELF64, little endian, e_machine = EM_AARCH64 or EM_X86_64.
+    machine = {"arm64": 183, "amd64": 62}[arch]
+    if not binary.startswith(b"\x7fELF\x02\x01") or int.from_bytes(binary[18:20], "little") != machine:
+        raise ValueError(f"Expected native {arch} FFmpeg")
+
+    licenses = guest / "licenses/FFmpeg"
+    inputs = ffmpeg_inputs(arch, packages(guest / "packages.txt"))
+    digest, path, _, _ = inputs[0]
+    if sha256(licenses / Path(path).name) != digest:
+        raise ValueError("Bundled FFmpeg source differs from the pinned release")
+    if (licenses / "build-ffmpeg.sh").read_bytes() != (HERE / "build-ffmpeg.sh").read_bytes():
+        raise ValueError("Bundled FFmpeg build script differs from the one in this checkout")
+    for name in ("COPYING.LGPLv2.1", "LICENSE.md"):
+        if not (licenses / name).read_bytes():
+            raise ValueError(f"Empty FFmpeg notice: {name}")
+    instructions = (licenses / "BUILD.txt").read_text()
+    for digest, path, _, _ in inputs:
+        if digest not in instructions or path not in instructions:
+            raise ValueError(f"Missing FFmpeg build input: {path}")
+
+
 def check_package(guest):
     subprocess.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=guest, check=True)
     manifest = (guest / "packages.txt").read_bytes()
@@ -44,8 +67,8 @@ def check_package(guest):
         "usr/lib/xorg/modules/input/evdev_drv.so", "usr/share/X11/xkb/rules/evdev",
     }
     required.update("usr/bin/" + name for name in
-                    "sh busybox python3 xrandr xdpyinfo xinput xdotool xsetroot xkbcomp "
-                    "matchbox-window-manager mount findmnt taskset".split())
+                    "sh busybox python3 ffmpeg xrandr xdpyinfo xinput xdotool xsetroot xkbcomp "
+                    "matchbox-window-manager mount findmnt taskset sha256sum".split())
     arm_tools = {"usr/bin/qemu-i386", "usr/bin/pulseaudio", "usr/bin/pactl"}
     plugins = {Path(item).name for item in files
                if item.startswith("usr/lib/pulse-") and "/modules/" in item and item.endswith(".so")}
@@ -59,6 +82,7 @@ def check_package(guest):
     if required - files:
         raise ValueError(f"Missing guest files: {sorted(required - files)}")
 
+    check_ffmpeg(guest, arch)
     index, = [p for p in files if p.endswith("/modules.dep")]
     base = Path(index).parent
     deps = subprocess.check_output(["bsdtar", "-xOf", initramfs, index], text=True)
@@ -71,7 +95,7 @@ def check_package(guest):
                 raise ValueError(f"Missing module dependency: {path}")
     if set(MODULES) - modules:
         raise ValueError(f"Missing device drivers: {sorted(set(MODULES) - modules)}")
-    print(f"{arch}: checksum, initramfs contents and {len(modules)} modules OK")
+    print(f"{arch}: checksum, native FFmpeg, initramfs contents and {len(modules)} modules OK")
 
 
 if __name__ == "__main__":

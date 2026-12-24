@@ -10,16 +10,38 @@ struct LaunchError: LocalizedError {
 
 enum Mode: String {
     case original, tools, battle, river, test, check
-    var usesMedia: Bool { self == .original || self == .check }
-    var diagnostic: Bool { self == .test || self == .check }
+    case originalTest = "original-test"
+    var usesMedia: Bool { self == .original || self == .check || self == .originalTest }
+    var testsUI: Bool { self == .test || self == .originalTest }
+    var diagnostic: Bool { testsUI || self == .check }
 }
 
 struct Options {
-    var mode: Mode = .tools
+    var mode: Mode = .original
     var language = Locale.preferredLanguages.first?.hasPrefix("zh") == true ? "zh" : "en"
-    var media: URL?
+    var media: URL? = Options.bundledMedia
+    var showLauncher = false
     var size = (1280, 800)
     static let sizes = [(1024, 768), (1280, 800), (1600, 900), (1920, 1080)]
+
+    // Resolve on each launch. A copied .app must not point back to the
+    // installation folder on the computer where it was packaged.
+    static var bundledMedia: URL? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("GameData", isDirectory: true),
+              FileManager.default.fileExists(atPath: url.path) else { return nil }
+        return url
+    }
+
+    static func containsExpansion(_ folder: URL) -> Bool {
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: folder.path),
+              let name = names.first(where: { $0.uppercased() == "RA2MD.MIX" }) else { return false }
+        let file = folder.appendingPathComponent(name)
+        guard let info = try? file.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey]) else { return false }
+        return info.isRegularFile == true && (info.fileSize ?? 0) > 0
+    }
+
+    var startImmediately: Bool { !showLauncher && mode == .original && media != nil }
+    var usesBundledMedia: Bool { mode.usesMedia && media != nil && media == Self.bundledMedia }
 }
 
 final class Session: NSObject, VZVirtualMachineDelegate {
@@ -30,6 +52,7 @@ final class Session: NSObject, VZVirtualMachineDelegate {
     private var pending = Data()
     private var status: Int32?
     private var ready = false
+    private var verifiedRelease = false
     private var testPassed = false
     private var completed = false
     private var bootTimer: Timer?
@@ -79,9 +102,8 @@ final class Session: NSObject, VZVirtualMachineDelegate {
             if player.starts(with: media) || media.starts(with: player) {
                 throw LaunchError("游戏目录和存档目录不能相同，也不能互相包含。")
             }
-            let names = try fm.contentsOfDirectory(atPath: selected.path)
-            guard names.contains(where: { $0.uppercased() == "RA2MD.MIX" }) else {
-                throw LaunchError("此目录中没有 RA2MD.MIX。请选择《尤里的复仇》安装目录。")
+            guard Options.containsExpansion(selected) else {
+                throw LaunchError("找不到有效的 RA2MD.MIX。请选择《尤里的复仇》安装目录。")
             }
             config.directorySharingDevices.append(Self.share(selected, as: "media", readOnly: true))
             args.append("ra2.media=1")
@@ -143,7 +165,13 @@ final class Session: NSObject, VZVirtualMachineDelegate {
                 recent.append(String(line.prefix(512)))
                 if recent.count > 24 { recent.removeFirst() }
             }
-            if line == "RA2VM ready" {
+            if line == "ra2: verified Steam release 1.001, using local media" {
+                verifiedRelease = true
+            }
+            // The engine creates its window before loading the menu artwork.
+            // Only remember an external installation once it has loaded.
+            let readyLine = options.mode == .original ? "ra2: starting original menu" : "RA2VM ready"
+            if line == readyLine {
                 ready = true
                 if !options.mode.diagnostic { bootTimer?.invalidate() }
                 didStart?()
@@ -164,7 +192,11 @@ final class Session: NSObject, VZVirtualMachineDelegate {
                 self.finish(self.status ?? 1, "运行环境意外退出。")
                 return
             }
-            if self.options.mode == .test {
+            if self.options.mode.diagnostic && self.options.usesBundledMedia && !self.verifiedRelease {
+                self.finish(1, "引擎未识别应用内的 Steam 1.001 安装文件。")
+                return
+            }
+            if self.options.mode.testsUI {
                 let probe = self.state.appendingPathComponent("probe.txt")
                 guard self.ready, self.testPassed, (try? Data(contentsOf: probe)) == Data("ra2-mac\n".utf8) else {
                     self.finish(1, "自测没有完成，或者存档目录没有正确写回 Mac。")

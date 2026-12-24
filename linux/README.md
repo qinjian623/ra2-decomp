@@ -11,6 +11,7 @@
 game="/path/to/game"
 linux/toolchain/run.sh --low-cpu --game-dir "$game"
 linux/toolchain/run.sh --game-dir "$game" --check-install
+linux/toolchain/run.sh --game-dir "$game" --original-menu --self-test
 linux/toolchain/run.sh --low-cpu --game-dir "$game" --language zh --tools
 ```
 
@@ -19,6 +20,11 @@ linux/toolchain/run.sh --low-cpu --game-dir "$game" --language zh --tools
 `--language zh` 用于 Linux 工具。游戏目录可以只读，原版菜单的设置和按键文件写到
 `$XDG_CONFIG_HOME/ra2-decomp/original/`，存档在 `$XDG_DATA_HOME/ra2-decomp/saves/`。
 对应环境变量未设置时分别使用 `~/.config` 和 `~/.local/share`。
+
+`--original-menu --self-test` 使用临时设置和存档目录，打开原版主菜单，点击“退出”并确认。
+测试不播放音乐或影片，正常退出后打印 `ra2: original menu self-test OK`。
+在有桌面的环境中沿用所选 SDL 显示驱动。无显示服务时可指定 `SDL_VIDEO_DRIVER=dummy`。
+`--check-install` 单独检查本地资源，`--menu --self-test` 仍测试 Linux 工具菜单。
 
 **Steam 版 1.001。** 请保留正版安装目录中的 `gamemd.exe`、游戏本体和资料片的 MIX 文件。
 Linux 程序只读 `gamemd.exe`，通过 `/usr/bin/sha256sum` 核对[发行版本](../docs/MANIFEST.md)，不会运行 Windows 程序。
@@ -851,6 +857,7 @@ CTest 在临时目录测试原版 `Read_Scenario`、`Main_Loop`、任务信号�
 `game_trial_images` 检查自备建筑、建造动画和两种侧栏，移除图片后比较读档与回放。`game_base_lan` 只让房主加载图片，检查双方每帧的状态是否一致。
 `game_mix_cache` 用三层临时 MIX 包检查缓存、释放、重开和截断文件处理。`game_font` 检查中英混排时动画字形的宽度和颜色。
 测试文件由项目生成，运行这些测试无需零售版数据。
+`game_installed_menu` 用生成的数据运行正式程序的原版菜单自测，并检查安装目录和玩家目录是否保持不变。
 其中 `game_engine_menu` 通过 SDL 点击原 `Select_Game` 菜单，检查影片、快捷键、网络设置、
 战役选择、遭遇战选图、取消插盘提示和退出。选图时可按回车或双击列表项确认，按 Esc 取消预览。
 原遭遇战姓名最多占 19 个 UTF-8 字节，原局域网姓名还受 16 个 UTF-16 代码单元的限制，超出时保留最后一个完整字符。

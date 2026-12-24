@@ -32,6 +32,7 @@ static int usage(FILE* out)
 {
     std::fprintf(out,
         "Usage: ra2 [--game-dir DIR] [--menu | -- GAME_ARGS...]\n"
+        "       ra2 [--game-dir DIR] --original-menu [--self-test]\n"
         "       ra2 --find-game\n"
         "       ra2 [--game-dir DIR] [--self-test] (--play-campaign ID | --resume-campaign ID)\n"
         "       ra2 [--game-dir DIR] --mission-test (--scenario [FILE] | --export-scenario FILE [--battlefield MAP [--starts N]])\n"
@@ -69,6 +70,7 @@ static int usage(FILE* out)
         "--version        Print the engine and embedded product versions.\n"
         "--menu           Use the game's original menus with an installed expansion.\n"
         "--original-menu  Open the original game interface from the selected directory.\n"
+        "                 Add --self-test to click Quit and confirm with a temporary profile and no audio.\n"
         "--tools          Open Linux tools and the standalone trials.\n"
         "--mission-test   Play with generated data and the original game loop. Add --help for trial options.\n"
         "                 --art-config FILE selects an INI for local sprites, icons and models for this run.\n"
@@ -264,7 +266,6 @@ int main(int argc, char** argv)
             if (!*file) return usage(stderr);
         } else return usage(stderr);
     }
-    if (force_menu && self_test) return usage(stderr);
     if (palette && view != View::image) return usage(stderr);
     if ((has_port || battlefield) && !network) return usage(stderr);
     if (network) file = battlefield;
@@ -302,9 +303,9 @@ int main(int argc, char** argv)
     if (action == Action::map_info) return ra2::game::check_map(file);
     if (action == Action::save) return check_save(file);
     if (view == View::none && !self_test && !original) view = View::menu;
-    if (!original && !self_test && view == View::menu && !tools &&
-        (force_menu || ra2::game::installed_menu_available()))
-        return ra2::game::play_installed_menu();
+    if (!original && view == View::menu && !tools &&
+        (force_menu || (!self_test && ra2::game::installed_menu_available())))
+        return ra2::game::play_installed_menu(self_test);
     const int result = original ? WinMain(GetModuleHandleA(nullptr), nullptr, command.data(), SW_SHOWNORMAL)
                                 : engine_check(view, file, self_test, network ? &match : nullptr, palette);
     ra2::window::shutdown();

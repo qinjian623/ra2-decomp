@@ -3,7 +3,7 @@
 orig/
 /toolchain/
 build/
-*.exe
+*.[eE][xX][eE]
 *.dll
 *.dbg
 *.pdb
@@ -11,21 +11,26 @@ __pycache__/
 .venv/
 
 # Game assets and extracted game data: the player brings the game.
-*.mix
+*.[mM][iI][xX]
 *.shp
 *.vxl
 *.hva
 *.pal
 *.aud
-*.wav
+*.[wW][aA][vV]
 *.bik
 *.vqa
 *.csf
 *.mpr
 *.yrm
-*.mmx
+*.[mM][mM][xX]
+*.[yY][rR][oO]
 *.pcx
 *.fnt
+# A personal Mac copy can contain a player's installation.
+RA2.app/
+RA2-macOS-*.zip
+GameData/
 
 # Reverse-engineering databases embed the original exe.
 *.gpr

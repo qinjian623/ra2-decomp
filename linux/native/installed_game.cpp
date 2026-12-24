@@ -8,6 +8,7 @@
 #include <system_error>
 #include "../ddraw/display_modes.h"
 #include "installed_game.h"
+#include "input_events.h"
 #include "engine_session.h"
 #include "settings.h"
 #include "../files/file_path.h"
@@ -340,6 +341,62 @@ int run_campaign(const char* id, bool resume, bool self_test)
     }
     return 0;
 }
+// Use the same animated dialogs and SDL mouse input as a normal menu session.
+// A newly opened SDL window alone does not mean the game is ready for input.
+struct MenuTest {
+    fs::path profile;
+    unsigned step = 0;
+    unsigned ticks = 0;
+    Uint64 deadline = 0;
+
+    ~MenuTest()
+    {
+        std::error_code ec;
+        if (!profile.empty()) fs::remove_all(profile,ec);
+    }
+
+    static void CALLBACK advance(HWND, UINT, UINT_PTR timer, DWORD)
+    {
+        auto& test = *reinterpret_cast<MenuTest*>(timer);
+        if (SDL_GetTicks() > test.deadline) {
+            std::fprintf(stderr,"ra2: original menu timed out at step %u in dialog %d\n",
+                         test.step,WS_Top_Window_ID());
+            std::exit(1);
+        }
+        if (test.step == 2) return;
+        const int id = test.step ? 288 : 226;
+        HWND dialog = WS_Find_Dialog(id);
+        if (!dialog || WS_Top_Window_ID() != id || !IsWindowVisible(dialog) ||
+            !IsWindowEnabled(dialog) || !GetWindowLongA(dialog,DWL_USER)) return;
+        HWND button = GetDlgItem(dialog,test.step ? 1454 : 1006); // Confirm or Quit
+        if (!button || !IsWindowVisible(button) || !IsWindowEnabled(button)) return;
+        // Display_Dialog clears input during setup. Wait for the next pump tick.
+        if (++test.ticks < 2) return;
+        RECT bounds{};
+        if (!GetWindowRect(button,&bounds)) return;
+        POINT point{(bounds.left+bounds.right)/2,(bounds.top+bounds.bottom)/2};
+        if (!ScreenToClient(MainWindow,&point) || !events::push_click(point)) return;
+        ++test.step;
+        test.ticks = 0;
+    }
+
+    int run()
+    {
+        deadline = SDL_GetTicks() + 60000;
+        const auto timer = SetTimer(MainWindow,reinterpret_cast<UINT_PTR>(this),50,advance);
+        if (!timer) return 1;
+        const auto before = window::presentations();
+        Run_Original_Menu();
+        KillTimer(MainWindow,timer);
+        if (step != 2 || WS_Find_Dialog(226) || WS_Find_Dialog(288) ||
+            window::presentations() == before || ScoresPresent) {
+            std::fprintf(stderr,"ra2: original menu did not quit normally at step %u\n",step);
+            return 1;
+        }
+        std::puts("ra2: original menu self-test OK");
+        return 0;
+    }
+};
 } // namespace
 
 bool installed_menu_available()
@@ -349,8 +406,26 @@ bool installed_menu_available()
     return fs::is_regular_file(fs::symlink_status(path,ec));
 }
 
-int play_installed_menu()
+int play_installed_menu(bool self_test)
 {
+    static MenuTest test;
+    if (self_test) {
+        char path[] = "/tmp/ra2-menu-XXXXXX";
+        if (!mkdtemp(path)) {
+            std::perror("ra2: cannot create temporary menu profile");
+            return 1;
+        }
+        test.profile = path;
+        // The engine also uses the registry, independently of RA2MD.INI.
+        if (setenv("HOME",path,1) || setenv("XDG_CONFIG_HOME",path,1) ||
+            setenv("XDG_DATA_HOME",path,1) || setenv("XDG_CACHE_HOME",path,1) ||
+            setenv("SDL_RENDER_DRIVER","software",0) || setenv("SDL_AUDIO_DRIVER","dummy",1) ||
+            (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY") &&
+                setenv("SDL_VIDEO_DRIVER","dummy",0))) {
+            std::perror("ra2: cannot isolate the menu test");
+            return 1;
+        }
+    }
     const char* data = std::getenv("XDG_DATA_HOME");
     const char* home = std::getenv("HOME");
     const auto prefs = original_preferences();
@@ -369,7 +444,7 @@ int play_installed_menu()
     struct ConfigGuard {
         ~ConfigGuard() { files::set_config_directory(nullptr); }
     } config_guard;
-    return run_installed_engine(true,[] {
+    return run_installed_engine(!self_test,[self_test] {
         Debug_Map = false;
         Session.Type = GAME_NORMAL;
         CCFileClass ini("RA2MD.INI");
@@ -383,8 +458,10 @@ int play_installed_menu()
         Options.Load_Settings();
         SessionGuard session(false);
         window::report_renderer();
-        init_music();
+        if (self_test) ScoresPresent = false;
+        else init_music();
         Show_Mouse();
+        if (self_test) return test.run();
         std::puts("ra2: starting original menu");
         std::fflush(stdout);
         Run_Original_Menu();

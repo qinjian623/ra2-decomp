@@ -253,6 +253,10 @@ if(RA2_BUILD_ENGINE)
         add_test(NAME game_installed_campaign COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/installed_game_test.py" "$<TARGET_FILE:ra2>")
         set_tests_properties(game_installed_campaign PROPERTIES TIMEOUT 240)
+        add_test(NAME game_installed_menu COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/installed_menu_test.py" "$<TARGET_FILE:ra2>")
+        set_tests_properties(game_installed_menu PROPERTIES TIMEOUT 100 ENVIRONMENT
+            "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software")
         add_test(NAME game_install COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/install_test.py" "$<TARGET_FILE:ra2>")
         set_tests_properties(game_install PROPERTIES TIMEOUT 90 ENVIRONMENT "RA2_CONFIG_READONLY=1")

@@ -84,6 +84,49 @@ def extract(deb, root):
         raise RuntimeError(f"Cannot extract {deb}")
 
 
+def packages(manifest):
+    return [line.split() for line in manifest.read_text().splitlines()
+            if line.strip() and not line.startswith("#")]
+
+
+def ffmpeg_inputs(arch, runtime):
+    # Share the exact glibc and GCC runtimes used in the guest. Keep all
+    # build headers and static libraries in a separate temporary sysroot.
+    inputs = [row for row in packages(HERE / "packages-ffmpeg.txt")
+              if row[1].endswith((".orig.tar.xz", "_all.deb", f"_{arch}.deb"))]
+    inputs.extend(row for row in runtime if Path(row[1]).name.startswith(("libc6_", "libgcc-s1_")))
+    return inputs
+
+
+def build_ffmpeg(arch, inputs, cache, root, out):
+    source, *headers = [cache / Path(row[1]).name for row in inputs]
+    script = HERE / "build-ffmpeg.sh"
+    version = inputs[0][3]
+    print(f"Compiling FFmpeg {version} for {arch}", flush=True)
+    with TemporaryDirectory() as work:
+        subprocess.run(["bash", script, arch, source, *headers], cwd=work, check=True)
+        binary = root / "usr/bin/ffmpeg"
+        shutil.copyfile(Path(work) / "obj/ffmpeg", binary)
+        binary.chmod(0o755)
+        licenses = out / "licenses/FFmpeg"
+        licenses.mkdir()
+        for name in ("COPYING.LGPLv2.1", "LICENSE.md"):
+            shutil.copyfile(Path(work) / f"ffmpeg-{version}" / name, licenses / name)
+        for file in (source, script):
+            shutil.copyfile(file, licenses / file.name)
+        urls = "".join(f"{digest}  {DEBIAN}/{path}\n" for digest, path, _, _ in inputs)
+        command = " ".join(file.name for file in (source, *headers))
+        (licenses / "BUILD.txt").write_text(
+            f"This application includes FFmpeg {version} (https://ffmpeg.org/) as a separate\n"
+            "command under the GNU Lesser General Public License version 2.1 or later.\n"
+            "The unmodified original source archive is included in this directory.\n\n"
+            "To rebuild on Ubuntu 24.04 with libarchive-tools, clang, llvm, lld and make,\n"
+            "copy this directory to a writable location. Save each .deb listed below\n"
+            "in that copy and verify the SHA-256 digests. Run from the copy:\n\n"
+            f"bash {script.name} {arch} {command}\n\n"
+            f"Output: obj/ffmpeg\nSHA-256 and download URLs:\n{urls}")
+
+
 def kernel(root, arch, out):
     image, = (root / "boot").glob("vmlinuz-*")
     release = image.name[len("vmlinuz-"):]
@@ -196,13 +239,15 @@ def build(args):
     if out.exists() or out.is_symlink():
         raise FileExistsError(f"Use a new output directory: {out}")
     manifest = HERE / f"packages-{args.arch}.txt"
-    records = [line.split() for line in manifest.read_text().splitlines()
-               if line.strip() and not line.startswith("#")]
+    records = packages(manifest)
+    inputs = ffmpeg_inputs(args.arch, records)
     cache = args.cache.resolve()
     cache.mkdir(parents=True, exist_ok=True)
     mirrors = [] if args.offline else [args.mirror, SNAPSHOT]
     with ThreadPoolExecutor(max_workers=6) as pool:
-        debs = list(pool.map(lambda row: download(cache, row, mirrors), records))
+        files = list(pool.map(lambda row: download(cache, row, mirrors),
+                              records + [row for row in inputs if row not in records]))
+    debs = files[:len(records)]
     out.parent.mkdir(parents=True, exist_ok=True)
     with TemporaryDirectory(dir=out.parent) as work:
         root = Path(work) / "root"
@@ -215,6 +260,7 @@ def build(args):
         kernel(root, args.arch, result)
         configure(root)
         notices(root, records, result)
+        build_ffmpeg(args.arch, inputs, cache, root, result)
         archive(root, result / "rootfs.cpio.gz")
         shutil.copyfile(manifest, result / "packages.txt")
         (result / "SHA256SUMS").write_text("".join(

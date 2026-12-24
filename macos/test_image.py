@@ -10,6 +10,7 @@ import unittest
 from unittest.mock import patch
 
 import image
+import local_game
 from guest import session
 
 
@@ -93,6 +94,49 @@ class ImageTest(unittest.TestCase):
         self.assertEqual(session.game_arguments("tools", "1280x800"), ["--tools"])
         self.assertEqual(session.game_arguments("original", "1280x800"),
                          ["--game-dir", Path("/media"), "--original-menu"])
+
+    def test_local_game_files(self):
+        media = self.root / "测试 Installation"
+        media.mkdir()
+        for name in local_game.REQUIRED:
+            (media / name.upper()).write_bytes(b"test input")
+        (media / "Taunts").mkdir()
+        (media / "Taunts/TAUAM01.WAV").write_bytes(b"test input")
+        (media / "sample.yro").write_bytes(b"map")
+        for name in ("ra2md.ini", "another.exe", "other.mix", "private.sav", ".DS_Store"):
+            (media / name).write_bytes(b"not installation media")
+        dest = self.root / "GameData"
+        with self.assertRaisesRegex(ValueError, "Steam 1.001"):
+            local_game.bundle(media, dest)
+        self.assertFalse(dest.exists())
+        with patch.object(local_game, "STEAM_SHA256", hashlib.sha256(b"test input").hexdigest()):
+            self.assertEqual(local_game.bundle(media, dest), len(local_game.REQUIRED) + 2)
+        self.assertEqual({str(p.relative_to(dest)).lower() for p in dest.rglob("*") if p.is_file()},
+                         local_game.REQUIRED | {"taunts/tauam01.wav", "sample.yro"})
+        self.assertEqual((dest / "GAMEMD.EXE").stat().st_mode & 0o111, 0)
+        with self.assertRaisesRegex(ValueError, "replace"):
+            local_game.bundle(media, dest)
+        (media / "RA2MD.MIX").unlink()
+        with self.assertRaisesRegex(ValueError, "missing"):
+            local_game.bundle(media, self.root / "incomplete")
+        self.assertFalse((self.root / "incomplete").exists())
+        (media / "RA2MD.MIX").symlink_to(media / "RA2.MIX")
+        with self.assertRaisesRegex(ValueError, "nonempty"):
+            local_game.collect(media)
+
+    def test_local_game_release(self):
+        verifier = image.HERE.parent / "linux/files/installed_release.cpp"
+        self.assertIn(f'"{local_game.STEAM_SHA256}"', verifier.read_text())
+
+    def test_original_menu_check(self):
+        # An app with installation media must never test the example menu instead.
+        with patch.object(session, "arguments", return_value={"mode": "original-test", "media": "1"}), \
+                patch.object(session, "setup_files"), patch.object(session.os, "chdir"), \
+                patch.object(session, "desktop"), patch.object(session, "audio"), \
+                patch.object(session, "run") as run, patch("builtins.print"):
+            session.main()
+        run.assert_called_with(session.ROOT / "ra2", "--game-dir", session.MEDIA,
+                               "--original-menu", "--self-test", timeout=300)
 
     def test_usb_capabilities(self):
         for event, ev, key in (("event3", "120013", "1 40000000"),

@@ -68,7 +68,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libarchive-tools kmod binutils \
-            qemu-system-arm qemu-system-x86 qemu-system-data
+            qemu-system-arm qemu-system-x86 qemu-system-data clang llvm lld make
           (cd build/linux && sha256sum -c SHA256SUMS && tar xzf ra2-linux.tar.gz)
           python3 macos/test_image.py
           python3 macos/image.py engine build/linux/ra2-linux build/mac-inputs/engine.cpio.gz
@@ -106,12 +106,12 @@ jobs:
       - name: Build, sign and verify both extracted apps
         run: |
           (cd build/mac-inputs && shasum -a 256 -c SHA256SUMS)
-          for arch in x86_64 arm64; do
+          for arch in arm64 x86_64; do
             guest="$arch"
             if [[ "$arch" = x86_64 ]]; then guest=amd64; fi
             echo "Mac host $(uname -m), target $arch"
             macos/build.sh "build/mac-inputs/guest-$guest" build/mac-inputs/engine.cpio.gz "build/mac-dist/$arch" "$arch"
-            macos/verify.sh "build/mac-dist/$arch" "$arch"
+            macos/verify.sh "build/mac-dist/$arch" "$arch" --public
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

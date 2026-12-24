@@ -1,0 +1,9 @@
+# Build only. Debian 13.8 trixie/main, 2026-11-21. Binary index digests in packages-{arch}.txt.
+# Sources.xz SHA256 b449439c113900c8607c1005f7a1ec0704d0f3b7376ba312d2150c79e4e4e06c
+# SHA256  pool path  source  source version
+de668509caf9e35e3cd162473441fdb29538c6d96ed080292b3cf9e6fc5d558f pool/main/f/ffmpeg/ffmpeg_7.1.5.orig.tar.xz ffmpeg 7.1.5
+64b8ebc7182a69aa9525df6eab5e7eb849b947e350d821549f8a8a3e9b19e5ba pool/main/g/gcc-14/libgcc-14-dev_14.2.0-19_arm64.deb gcc-14 14.2.0-19
+ff13ef61799ef4a9526a9e9568a8b91311f25f4211ea2ab1dd63028c000b0451 pool/main/g/glibc/libc6-dev_2.41-12+deb13u5_arm64.deb glibc 2.41-12+deb13u5
+8b4848725a2705e5b1612f2135c44300716690ba762368ab87df127e9a5ed416 pool/main/l/linux/linux-libc-dev_6.12.117-1_all.deb linux 6.12.117-1
+ca6f2d36d96b19b3eb71405b0b80134d8c89380b02204a2512e5c58ceb090628 pool/main/g/gcc-14/libgcc-14-dev_14.2.0-19_amd64.deb gcc-14 14.2.0-19
+858f4d477cc39324f3c6582cdebcf38928fb385bb17b40518c77a7dccd296428 pool/main/g/glibc/libc6-dev_2.41-12+deb13u5_amd64.deb glibc 2.41-12+deb13u5

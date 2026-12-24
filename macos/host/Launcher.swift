@@ -12,7 +12,7 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let folder = NSButton(title: "选择目录…", target: nil, action: nil)
     private let folderName = NSTextField(labelWithString: "")
     private let hint = NSTextField(wrappingLabelWithString: "")
-    private let modes: [Mode] = [.tools, .battle, .river, .original]
+    private let modes: [Mode] = [.original, .tools, .battle, .river]
     private var session: Session?
     private var options: Options
     private var launcher: NSView?
@@ -47,7 +47,11 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         window.delegate = self
         window.isReleasedWhenClosed = false
         makeLauncher()
-        showLauncher()
+        if options.startImmediately && !NSEvent.modifierFlags.contains(.option) {
+            window.contentView = launcher
+            start()
+        }
+        if session == nil { showLauncher() }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -67,7 +71,7 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         header.spacing = 14
         icon.widthAnchor.constraint(equalToConstant: 68).isActive = true
         icon.heightAnchor.constraint(equalToConstant: 68).isActive = true
-        picker.addItems(withTitles: ["演练与素材工具", "基地对战", "河谷演练", "从本机游戏目录启动"])
+        picker.addItems(withTitles: ["原版游戏", "演练与素材工具", "基地对战", "河谷演练"])
         picker.target = self
         picker.action = #selector(updateMode)
         picker.selectItem(at: modes.firstIndex(of: options.mode) ?? 0)
@@ -78,7 +82,9 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         languages.selectItem(at: (prefs.string(forKey: "language") ?? options.language) == "zh" ? 0 : 1)
         folder.target = self
         folder.action = #selector(chooseFolder)
-        if options.media == nil { options.media = prefs.url(forKey: "media") }
+        if options.media == nil, let last = prefs.url(forKey: "media"), Options.containsExpansion(last) {
+            options.media = last
+        }
         folderName.lineBreakMode = .byTruncatingMiddle
         folderName.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         let chooser = NSStackView(views: [folderName, folder])
@@ -135,11 +141,19 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
         options.mode = modes[picker.indexOfSelectedItem]
         folder.isEnabled = options.mode.usesMedia
         let path = options.mode.usesMedia ? options.media?.path : nil
-        folderName.stringValue = path ?? (options.mode.usesMedia ? "尚未选择" : "使用随包示例")
+        if options.mode.usesMedia, let selected = options.media, selected == Options.bundledMedia {
+            folderName.stringValue = "使用应用内的原版文件"
+        } else {
+            folderName.stringValue = path ?? (options.mode.usesMedia ? "尚未选择" : "使用随包示例")
+        }
         folderName.toolTip = path
-        hint.stringValue = options.mode.usesMedia
-            ? "选择含 RA2MD.MIX 的《尤里的复仇》安装目录。程序只读此目录，原版界面沿用安装文件的语言。"
-            : "演练无需原版文件。按 ⌃⌘F 切换全屏，结束时请先在游戏中存档并退出。"
+        if options.mode.usesMedia {
+            hint.stringValue = options.media == nil
+                ? "请选择含有 RA2MD.MIX 的《尤里的复仇》安装目录。选好后，下次打开应用会直接进入原版游戏。"
+                : "游戏使用原版界面和语言。启动时按住 Option 键可返回这里。按 ⌃⌘F 切换全屏。"
+        } else {
+            hint.stringValue = "演练使用项目示例素材，与原版游戏分开。按 ⌃⌘F 切换全屏。"
+        }
     }
 
     @objc private func chooseFolder() {
@@ -175,7 +189,6 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let prefs = UserDefaults.standard
             prefs.set(options.language, forKey: "language")
             prefs.set(sizes.indexOfSelectedItem, forKey: "resolution")
-            if options.mode.usesMedia { prefs.set(options.media, forKey: "media") }
             let screen = VZVirtualMachineView()
             screen.virtualMachine = game.vm
             screen.capturesSystemKeys = false
@@ -197,15 +210,24 @@ final class Launcher: NSObject, NSApplicationDelegate, NSWindowDelegate {
             window.setContentSize(NSSize(width: w * scale, height: h * scale))
             window.contentAspectRatio = NSSize(width: w, height: h)
             window.center()
+            window.makeKeyAndOrderFront(nil)
             window.makeFirstResponder(screen)
             game.didStart = { [weak self] in
-                self?.spinner?.removeFromSuperview()
-                self?.window.title = "RA2"
+                guard let self = self else { return }
+                if self.options.mode == .original && !self.options.usesBundledMedia {
+                    prefs.set(self.options.media, forKey: "media")
+                }
+                self.spinner?.removeFromSuperview()
+                self.window.title = "RA2"
             }
             game.didFinish = { [weak self] code, detail in
                 guard let self = self else { return }
                 self.spinner = nil
                 self.session = nil
+                if code != 0 && self.options.mode == .original && !self.options.usesBundledMedia &&
+                    self.options.media == prefs.url(forKey: "media") {
+                    prefs.removeObject(forKey: "media")
+                }
                 if self.shouldQuit {
                     self.forceQuit = true
                     NSApp.terminate(nil)
