@@ -97,11 +97,15 @@ jobs:
         include:
           - arch: arm64
             guest: arm64
-            runner: macos-15
+            runner: macos-26
+            alternate: macos-26-intel
           - arch: x86_64
             guest: amd64
-            runner: macos-15-intel
-    runs-on: ${{ matrix.runner }}
+            runner: macos-26-intel
+            alternate: macos-26
+    # A hosted Mac may time out in the queue before any steps run. On a
+    # retry use the other host architecture but keep the same build target.
+    runs-on: ${{ github.run_attempt == 1 && matrix.runner || matrix.alternate }}
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -114,8 +118,8 @@ jobs:
       - name: Build, sign and check the extracted app
         run: |
           (cd build/mac-inputs && shasum -a 256 -c SHA256SUMS)
-          test "$(uname -m)" = "${{ matrix.arch }}"
-          macos/build.sh build/mac-inputs/guest-${{ matrix.guest }} build/mac-inputs/engine.cpio.gz build/mac-dist
+          echo "Mac host $(uname -m), target ${{ matrix.arch }}"
+          macos/build.sh build/mac-inputs/guest-${{ matrix.guest }} build/mac-inputs/engine.cpio.gz build/mac-dist "${{ matrix.arch }}"
           macos/verify.sh build/mac-dist "${{ matrix.arch }}"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
