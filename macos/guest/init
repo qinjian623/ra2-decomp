@@ -1,0 +1,32 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# PID 1 for the private, diskless VM. The only persistent mount is /state.
+export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+mkdir -p /proc /sys /dev /tmp /run /var/log /state /media /root
+/usr/bin/mount -t proc proc /proc
+/usr/bin/mount -t sysfs sysfs /sys
+/usr/bin/mount -t devtmpfs devtmpfs /dev
+mkdir -p /dev/shm /dev/pts /run/user/0
+/usr/bin/mount -t tmpfs tmpfs /dev/shm
+/usr/bin/mount -t devpts devpts /dev/pts
+chmod 1777 /tmp /dev/shm
+chmod 700 /run/user/0
+/sbin/modprobe virtio_pci
+/sbin/modprobe virtio_console
+if [ -c /dev/hvc0 ]; then
+    exec </dev/null >/dev/hvc0 2>&1
+fi
+echo 'RA2VM boot'
+for module in virtio_rng virtio_gpu virtio_input virtio_snd xhci_pci usbhid hid_generic evdev; do
+    /sbin/modprobe "$module" || :
+done
+export HOME=/state LANG=C.UTF-8 XDG_RUNTIME_DIR=/run/user/0
+export XDG_DATA_HOME=/state/data XDG_CONFIG_HOME=/state/config
+export XDG_CACHE_HOME=/tmp/cache PYTHONDONTWRITEBYTECODE=1
+python3 -I -B -u /session.py
+status=$?
+sync
+echo "RA2VM exit $status"
+# Let the host consume the last console buffer before VM teardown.
+sleep 0.2
+busybox poweroff -f

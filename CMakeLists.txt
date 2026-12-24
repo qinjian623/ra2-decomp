@@ -82,7 +82,7 @@ if(BUILD_TESTING)
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/toolchain/low_cpu_test.py")
         add_test(NAME linux_desktop_entry COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/toolchain/desktop_test.py")
-        set_tests_properties(linux_desktop_entry PROPERTIES TIMEOUT 45)
+        set_tests_properties(linux_desktop_entry PROPERTIES TIMEOUT 45 SKIP_RETURN_CODE 77)
     endif()
     add_test(NAME linux_preview_cli COMMAND "${Python3_EXECUTABLE}"
         "${CMAKE_CURRENT_SOURCE_DIR}/linux/preview_test.py" "$<TARGET_FILE:ra2-preview>")

@@ -95,17 +95,19 @@ def update(root, path, install):
             if old != expected:
                 return False
             path.unlink()
-        elif old is None:
-            with path.open("xb") as target:
-                target.write(expected)
         elif old != expected:
-            if not managed(old):
+            if old is not None and not managed(old):
                 raise ValueError(f"保留已修改或同名的菜单文件 {path}")
             temp = NamedTemporaryFile(dir=path.parent, delete=False)
             try:
                 with temp:
                     temp.write(expected)
-                os.replace(temp.name, path)
+                # Publish only after close succeeds. Keep exclusive creation
+                # on first install if another program created the entry meanwhile.
+                if old is None:
+                    os.link(temp.name, path)
+                else:
+                    os.replace(temp.name, path)
             finally:
                 Path(temp.name).unlink(missing_ok=True)
         else:

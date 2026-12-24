@@ -11,8 +11,8 @@ linux/toolchain/run.sh --self-test
 ```
 
 `linux/build.sh` 默认准备桌面版依赖，编译 Release 版 `ra2`、`ra2-preview`
-和测试程序，再运行 CTest。下载、解包和测试依次进行。默认只用一个编译任务，可通过 `CMAKE_BUILD_PARALLEL_LEVEL` 调整。重复执行时会使用已有依赖，并增量编译。
-加 `--low-cpu` 可把编译、链接和测试限制在一个逻辑核上，并将这些进程的 nice 值设为 19。联机测试的多个进程也共用这个核。此选项优先于 `CMAKE_BUILD_PARALLEL_LEVEL`，只在本次运行中有效。
+和测试程序，再运行 CTest。下载、解包和测试依次进行。默认只用一个编译任务，可用 `linux/build.sh --jobs 4` 同时编译四个文件。重复执行时会使用已有依赖，并增量编译。
+加 `--low-cpu` 可把编译、链接和测试限制在一个逻辑核上，并将这些进程的 nice 值设为 19。联机测试的多个进程也共用这个核。此选项优先于 `--jobs` 和 `CMAKE_BUILD_PARALLEL_LEVEL`，只在本次运行中有效。
 如果只需要编译游戏和预览器，加 `--build-only` 可跳过单独的测试程序和 CTest。
 
 ```sh
@@ -74,6 +74,48 @@ RA2_BUILD_DIR=/path/to/bin RA2_LINUX_DEPS=/path/to/deps \
 Wayland 下即使指定软件渲染，SDL 仍需要图形库
 来显示窗口。若图形驱动不兼容，可在命令前加 `SDL_VIDEO_DRIVER=x11`，
 改用 X11 或 XWayland。
+
+## GitHub Actions 自动打包
+
+[Platform packages](../../.github/workflows/packages.yml) 在推送到 `linux-native`、`main`
+或推送 `v*` 标签时运行。工作流文件进入仓库默认分支后，还可从
+[Run workflow](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow)
+手动选择分支。
+
+在 GitHub 的 Actions 页面打开成功的任务，下载 `ra2-linux-<提交 SHA>`。
+解开下载的 ZIP 后，在含有 `SHA256SUMS` 的目录执行下列命令。
+
+```sh
+sha256sum -c SHA256SUMS
+tar -xzf ra2-linux.tar.gz
+./ra2-linux/ra2 --version
+./ra2-linux/ra2 --tools --language zh
+```
+
+包内有 32 位运行库、中文菜单、六个示例任务、河谷地图、演练素材和许可文件。
+商业游戏文件、个人设置和存档不随包发布。使用原版数据时给启动命令加上
+`--game-dir "/path/to/game"`。更多用法见包内的 `README.md`。
+
+### 在本机运行同一套打包测试
+
+GitHub 的 Ubuntu 24.04 主机运行固定的 Arch Linux 容器。镜像摘要、软件仓库日期
+和安装命令见工作流文件。编译使用 Clang 23、LLVM 23 和 GNU ld 2.47。
+Ubuntu 24.04 默认的 Clang 18 无法编译项目使用的 GCC 16 头文件，GNU ld 2.42
+还会让依赖包里的 32 位 PIE 启动代码传错参数。打包时请使用工作流中的容器或与之匹配的工具。
+
+在上面的编译依赖之外，打包测试还要求
+Noto Sans CJK SC、fontconfig、FreeType 开发文件、pkg-config、FFmpeg、gio 和
+desktop-file-validate。普通 `linux/build.sh` 在找不到 gio 时会标记桌面启动测试为跳过。
+
+```sh
+linux/toolchain/package-ci.sh 4
+```
+
+参数是同时运行的编译任务数，默认 4。脚本按所在目录定位仓库，也可以从仓库外用绝对路径运行。
+它先编译桌面版并串行运行全部 CTest，再解包到含空格的临时目录。解包测试会执行启动器、
+校验包内文件、检查菜单安装和移除，并运行演练、存读档、录像与本机多进程联机测试。
+测试成功后才生成 `build/dist/ra2-linux.tar.gz` 和 `build/dist/SHA256SUMS`。
+再次打包前请先移走原有的 `build/dist`。CI 缓存下载包，每次解包前仍会核对 SHA-256。
 
 ## 打包已有程序
 

@@ -12,7 +12,8 @@ limit=()
 test_build=yes
 
 usage() {
-    echo "Usage: linux/build.sh [--low-cpu] [--build-only] [--offline] [--cache DIR] [--desktop | --pipewire | --x11]"
+    echo "Usage: linux/build.sh [--jobs N] [--low-cpu] [--build-only] [--offline] [--cache DIR] [--desktop | --pipewire | --x11]"
+    echo "  --jobs N      Run up to N compiler jobs. --low-cpu always uses one."
     echo "  --low-cpu     Limit the build and tests to one low-priority logical CPU."
     echo "  --build-only  Build the game and previewer without running CTest."
     echo "Override RA2_BUILD_DIR, RA2_LINUX_DEPS or CMAKE_BUILD_PARALLEL_LEVEL as needed."
@@ -20,7 +21,9 @@ usage() {
 
 while (( $# )); do
     case "$1" in
-        --low-cpu) limit=(python3 "$root/linux/toolchain/low_cpu.py"); jobs=1 ;;
+        --low-cpu) limit=(python3 "$root/linux/toolchain/low_cpu.py") ;;
+        --jobs) [[ ${2:-} =~ ^[1-9][0-9]*$ ]] || { usage >&2; exit 64; }
+                jobs=$2; shift ;;
         --build-only) test_build=no ;;
         --offline) export UV_OFFLINE=1; options+=(--offline) ;;
         --cache) [[ -n ${2:-} && $2 != --* ]] || { usage >&2; exit 64; }
@@ -33,6 +36,7 @@ while (( $# )); do
     shift
 done
 
+if (( ${#limit[@]} )); then jobs=1; fi
 if [[ ! "$jobs" =~ ^[1-9][0-9]*$ ]]; then
     echo "CMAKE_BUILD_PARALLEL_LEVEL must be a positive integer." >&2
     exit 64

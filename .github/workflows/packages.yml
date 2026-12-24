@@ -1,0 +1,125 @@
+name: Platform packages
+
+on:
+  push:
+    branches: [linux-native, main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    container:
+      # archlinux:base-devel, x86-64, 2026-12-22. GNU ld 2.42 on Ubuntu
+      # mislinks the pinned i386 glibc PIE startup files.
+      image: docker.io/library/archlinux@sha256:9ab5aada7a50a0605f5ec839d8f8ea9213b64739cc9a0e4785d63f3b076eff28
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Install build and test tools from the matching Arch snapshot
+        run: |
+          sed "s|^Include = /etc/pacman.d/mirrorlist$|Server = https://archive.archlinux.org/repos/2026/12/22/\$repo/os/\$arch|" \
+              /etc/pacman.conf > /tmp/ci-pacman.conf
+          pacman --config /tmp/ci-pacman.conf -Syu --noconfirm --needed \
+            git clang llvm cmake uv python fontconfig freetype2 noto-fonts-cjk \
+            desktop-file-utils glib2 ffmpeg
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Cache verified package downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/linux-downloads
+          key: linux-i386-${{ hashFiles('linux/toolchain/packages.txt', 'linux/toolchain/bootstrap.py') }}
+      - name: Build, run CTest and test the extracted desktop archive
+        run: linux/toolchain/package-ci.sh 4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ra2-linux-${{ github.sha }}
+          path: |
+            build/dist/ra2-linux.tar.gz
+            build/dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+
+  mac-ingredients:
+    name: Prepare both macOS runtimes
+    needs: linux
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ra2-linux-${{ github.sha }}
+          path: build/linux
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/mac/debs
+          key: mac-guest-${{ hashFiles('macos/guest/packages-*.txt') }}
+      - name: Verify and extract the tested engine
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libarchive-tools kmod binutils
+          (cd build/linux && sha256sum -c SHA256SUMS && tar xzf ra2-linux.tar.gz)
+          python3 macos/test_image.py
+          python3 macos/image.py engine build/linux/ra2-linux build/mac-inputs/engine.cpio.gz
+      - name: Assemble and test the guest files
+        run: |
+          for arch in arm64 amd64; do
+            python3 macos/guest/build.py --arch "$arch" "build/mac-inputs/guest-$arch"
+            python3 macos/guest/build_test.py "build/mac-inputs/guest-$arch"
+          done
+          (cd build/mac-inputs && sha256sum engine.cpio.gz > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-build-inputs-${{ github.sha }}
+          path: build/mac-inputs/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1
+
+  macos:
+    name: macOS (${{ matrix.arch }})
+    needs: mac-ingredients
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: arm64
+            guest: arm64
+            runner: macos-15
+          - arch: x86_64
+            guest: amd64
+            runner: macos-15-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-build-inputs-${{ github.sha }}
+          path: build/mac-inputs
+      - name: Build, sign and check the extracted app
+        run: |
+          (cd build/mac-inputs && shasum -a 256 -c SHA256SUMS)
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          macos/build.sh build/mac-inputs/guest-${{ matrix.guest }} build/mac-inputs/engine.cpio.gz build/mac-dist
+          macos/verify.sh build/mac-dist "${{ matrix.arch }}"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ra2-macos-${{ matrix.arch }}-${{ github.sha }}
+          path: |
+            build/mac-dist/RA2-macOS-${{ matrix.arch }}.zip
+            build/mac-dist/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0

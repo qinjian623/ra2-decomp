@@ -337,6 +337,11 @@ struct MenuDriver {
             return;
         }
         if (step.dialog == 183) {
+            // Cancelling the media prompt reveals the load list before
+            // LoadOptionsClass::Dialog resets State. A timer tick inside
+            // that callback must not click Back until it can be accepted.
+            auto* load = reinterpret_cast<LoadOptionsClass*>(GetWindowLongA(dialog, DWL_USER));
+            if (!load || load->State != LoadOptionsClass::STATE_PENDING) return;
             select(GetDlgItem(dialog, 1317), L"霜桥突围");
             input.load_list(GetDlgItem(dialog, 1317));
             checked_list = true;

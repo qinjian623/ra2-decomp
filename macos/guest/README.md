@@ -1,0 +1,61 @@
+# 在 Linux 上准备 Mac 应用的启动文件
+
+Mac 应用通过 Apple 的 Virtualization.framework 启动一套小型 Linux 系统。
+系统的 CPU 架构跟随 Mac。Apple 芯片使用 arm64 内核和 QEMU 的 i386 用户态解释器，
+Intel 使用 amd64 内核的 32 位兼容模式。两者共用同一份 Linux i386 程序包。
+启动文件里不含游戏程序、游戏素材、存档或用户配置。
+
+## 生成和检查
+
+在 Linux 主机上的仓库根目录执行，普通用户即可。需要 Python 3.9 或更新版本、
+curl、bsdtar 和支持 xz 的 depmod。Ubuntu 24.04 对应的软件包为
+`python3 ca-certificates curl libarchive-tools kmod`。
+第一次下载 arm64 约 198 MiB，amd64 约 148 MiB。仅需生成目标 Mac 对应的一套。
+
+```sh
+# Apple 芯片
+python3 macos/guest/build.py --arch arm64 build/mac/guest-arm64
+python3 macos/guest/build_test.py build/mac/guest-arm64
+
+# Intel
+python3 macos/guest/build.py --arch amd64 build/mac/guest-amd64
+python3 macos/guest/build_test.py build/mac/guest-amd64
+```
+
+输出目录必须不存在。将整个目录交给 [macos/build.sh](../build.sh)。
+`Image` 是内核，`rootfs.cpio.gz` 是内存文件系统。单独启动这两个文件缺少
+`/init`，打包时 [image.py](../image.py) 会追加引擎、[init](init) 和
+[session.py](session.py)。压缩数据与后面的未压缩 newc 文件之间需补零到 4 字节的倍数。
+
+`build_test.py` 检查离线缓存拒绝缺失或损坏的包，核对输出文件 SHA-256，
+再从压缩包里检查 Python、显示、输入和声音所需文件，以及每个保留模块的依赖。
+该检查不启动虚拟机。实际启动时，先加载内核模块，再用 Xorg 的 modesetting
+驱动软件绘制，Matchbox 管理窗口。
+
+Intel 版直接通过 ALSA 访问虚拟声卡。在 Apple 芯片上实测时，QEMU 运行的 32 位程序
+无法直接打开虚拟声卡。arm64 版由来宾中的 64 位 PulseAudio 打开
+`hw:0,0`，SDL 用来宾内的 Unix 套接字连接它。包里只保留声卡输出、本地协议和
+空闲暂停所需的模块，没有 TCP 监听模块。可用 `pactl list short sinks` 检查输出设备。
+套接字和认证文件仅放在来宾内存中的 `/run/pulse`，退出后随之消失。
+
+BusyBox 的 shell 会优先使用自带命令，在启动脚本里要用 `/sbin/modprobe`
+调用支持解压 xz 模块的 kmod。
+
+## 缓存、来源和许可
+
+默认缓存目录为 `build/mac/debs`。用 `--cache` 可改到其他目录，
+`--offline` 仅使用已有缓存。下载地址默认是 Debian 镜像，若文件已下架则尝试
+[Debian Snapshot](https://snapshot.debian.org/)。也可以给 `--mirror` 指定
+另一个 Debian 镜像，例如 `--mirror https://mirrors.bfsu.edu.cn/debian`。
+每次使用缓存前都会核对 SHA-256。校验失败时脚本会保留文件并报出文件名。
+
+[arm64](packages-arm64.txt) 和 [amd64](packages-amd64.txt) 两份清单取自
+Debian 13.8 的 trixie/main，列出每个二进制包的 SHA-256、下载位置、源码包和版本。
+更新清单时，使用 Debian 的 archive keyring 和 `gpgv` 核对
+`dists/trixie/InRelease` 的签名，再按签名文件中的 SHA-256 核对
+`main/binary-<架构>/Packages.xz`。这个索引的 SHA-256 记录在对应清单开头。
+
+脚本只解包，不运行 Debian 安装脚本。输出目录保留 `packages.txt`、
+`kernel.config`、`licenses/` 中各包的版权说明和通用许可文本，以及
+`licenses/sources.txt` 中对应版本的源码链接。不同版本的 depmod 可能生成不同的
+模块索引，因此应使用每次构建生成的 `SHA256SUMS` 检查复制后的文件。

@@ -4,7 +4,9 @@
 import json
 import os
 from pathlib import Path
+import resource
 import shutil
+import signal
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -37,16 +39,18 @@ tmp.replace(trace)
 """, encoding="utf-8")
         tool.chmod(0o755)
 
-    def run(root, command, fail=False):
+    def run(root, command, fail=False, before=None):
         result = subprocess.run([sys.executable, root / script, command], cwd=home, env=env,
-                                timeout=10, capture_output=True, text=True)
+                                timeout=10, capture_output=True, text=True, preexec_fn=before)
         assert result.returncode == int(fail), (result.stdout, result.stderr)
+
+    gio = shutil.which("gio")
 
     def launch(path, *words):
         trace.unlink(missing_ok=True)
-        if not shutil.which("gio"):
+        if not gio:
             return
-        subprocess.run(["gio", "launch", path], cwd=home, env=env, check=True, timeout=10)
+        subprocess.run([gio, "launch", path], cwd=home, env=env, check=True, timeout=10)
         deadline = time.monotonic() + 5
         while not trace.exists() and time.monotonic() < deadline:
             time.sleep(0.02)
@@ -55,6 +59,15 @@ tmp.replace(trace)
 
     run(first, "remove")
     assert not data.exists()
+
+    # Let the actual installer write eight bytes, then force a short write
+    # without affecting this process or any other test.
+    def limit_file_size():
+        signal.signal(signal.SIGXFSZ, signal.SIG_IGN)
+        resource.setrlimit(resource.RLIMIT_FSIZE, (8, 8))
+
+    run(first, "install", fail=True, before=limit_file_size)
+    assert not list(menu.parent.iterdir())
     run(first, "install")
     original = menu.read_bytes()
     assert b"MimeType=" not in original and b"Terminal=false" in original
@@ -105,7 +118,11 @@ tmp.replace(trace)
     assert menu.read_bytes() == updated
     run(second, "remove")
     assert not menu.exists()
-    print("Portable menu install, launch arguments, move, remove and user edits OK")
+    print("Portable menu install, move, remove and user edits OK")
+    if not gio:
+        print("Skipping launch arguments: gio is unavailable")
+        raise SystemExit(77)
+    print("Portable menu launch arguments OK")
 
 
 if __name__ == "__main__":

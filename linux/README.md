@@ -75,6 +75,8 @@ linux/toolchain/run.sh --mission-test --base-battle --language zh
 
 ### 将程序带到另一台电脑
 
+也可以直接下载 [GitHub Actions 自动生成的 Linux 包](toolchain/README.md#github-actions-自动打包)。
+
 编译完成后，可以把程序、32 位库、演练脚本和许可文件一起打包。以下命令不包含游戏数据、用户设置或存档。
 
 ```sh
@@ -875,6 +877,8 @@ PAL 需为 768 字节的 6 位 RGB 调色板。预览按索引直接显示颜色
 和阴影。32 位编译也会生成该程序，可用 `linux/toolchain/run.sh ra2-preview` 启动。
 
 ### macOS
+
+要在 Mac 上运行游戏，下载[完整的 RA2.app](../macos/README.md)。下列命令只编译独立预览器。
 
 Intel 和 Apple 芯片的 Mac 都可以用同一份源码编译 `ra2-preview`。
 它能预览地图缩略图、SHP 动画帧和未加密 MIX 中的素材。
