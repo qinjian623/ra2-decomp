@@ -67,15 +67,17 @@ jobs:
       - name: Verify and extract the tested engine
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libarchive-tools kmod binutils
+          sudo apt-get install -y --no-install-recommends libarchive-tools kmod binutils \
+            qemu-system-arm qemu-system-x86 qemu-system-data
           (cd build/linux && sha256sum -c SHA256SUMS && tar xzf ra2-linux.tar.gz)
           python3 macos/test_image.py
           python3 macos/image.py engine build/linux/ra2-linux build/mac-inputs/engine.cpio.gz
-      - name: Assemble and test the guest files
+      - name: Boot both macOS guest systems and run the SDL input test
         run: |
           for arch in arm64 amd64; do
             python3 macos/guest/build.py --arch "$arch" "build/mac-inputs/guest-$arch"
             python3 macos/guest/build_test.py "build/mac-inputs/guest-$arch"
+            macos/guest/boot-test.sh "$arch" "build/mac-inputs/guest-$arch" build/mac-inputs/engine.cpio.gz
           done
           (cd build/mac-inputs && sha256sum engine.cpio.gz > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

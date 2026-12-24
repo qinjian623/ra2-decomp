@@ -4,6 +4,7 @@ import os
 from pathlib import Path
 import platform
 import subprocess
+import sys
 import time
 
 ROOT = Path("/opt/ra2")
@@ -187,6 +188,16 @@ def play(command):
         raise RuntimeError(f"Game exited with code {code}")
 
 
+def game_arguments(mode, resolution):
+    # The original game and the tools menu each keep their own video settings.
+    if mode == "original":
+        return ["--game-dir", MEDIA, "--original-menu"]
+    if mode == "tools":
+        return ["--tools"]
+    trial = {"battle": "--base-battle", "river": "--river"}[mode]
+    return ["--mission-test", trial, "--resolution", resolution]
+
+
 def main():
     args = arguments()
     setup_files(args)
@@ -201,27 +212,27 @@ def main():
         return
     desktop()
     audio()
-    if mode == "test":
+    if mode in ("test", "smoke"):
         run("xdotool", "mousemove", "27", "113")
         point = run("xdotool", "getmouselocation", "--shell", stdout=subprocess.PIPE, text=True)
         if not {"X=27", "Y=113"}.issubset(point.stdout.splitlines()):
             raise RuntimeError("Pointer coordinates are inconsistent")
         print("RA2VM ready")
-        # Exercise real X11 and the relocated 32-bit loader, then start a
-        # separate engine process through the packaged Python scenario tools.
-        run(launcher, "--self-test", timeout=90)
-        run(launcher, "--language", language, "--tools", "--self-test", timeout=90)
-        run(launcher, "--mission-test", "--language", language, "--self-test", timeout=180)
+        # Under software emulation the timed menu and battle tests can be
+        # slower than their input deadlines. Run those on the actual Mac.
+        run(launcher, "--self-test", timeout=180 if mode == "smoke" else 90)
+        if mode == "test":
+            run(launcher, "--language", language, "--tools", "--self-test", timeout=90)
+            run(launcher, "--mission-test", "--language", language, "--self-test", timeout=180)
         print("RA2VM tested")
         return
-    commands = {
-        "original": ["--game-dir", MEDIA, "--original-menu"],
-        "tools": ["--tools"],
-        "battle": ["--mission-test", "--base-battle"],
-        "river": ["--mission-test", "--river"],
-    }
-    play([launcher, "--language", language, *commands[mode]])
+    play([launcher, "--language", language, *game_arguments(mode, args.get("resolution", "1280x800"))])
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        main()
+    except (OSError, RuntimeError, subprocess.SubprocessError) as error:
+        # Keep the engine's own error in the launcher's short console excerpt.
+        print(f"RA2VM: {error}", file=sys.stderr)
+        sys.exit(1)

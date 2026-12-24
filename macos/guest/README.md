@@ -29,8 +29,19 @@ python3 macos/guest/build_test.py build/mac/guest-amd64
 
 `build_test.py` 检查离线缓存拒绝缺失或损坏的包，核对输出文件 SHA-256，
 再从压缩包里检查 Python、显示、输入和声音所需文件，以及每个保留模块的依赖。
-该检查不启动虚拟机。实际启动时，先加载内核模块，再用 Xorg 的 modesetting
-驱动软件绘制，Matchbox 管理窗口。
+CI 还会用 QEMU 分别启动两种架构的内核、文件系统和游戏引擎。先加载内核模块，
+再用 Xorg 的 modesetting 驱动软件绘制，由 Matchbox 管理窗口。测试检查鼠标坐标、
+SDL 键盘事件和正常关机，不连接网络和宿主机目录，也不需要 KVM 权限。
+在 Ubuntu 24.04 上安装 `qemu-system-arm qemu-system-x86 qemu-system-data`，
+按 [Mac 打包说明](../README.md#从源码打包)生成引擎后，可执行下面的命令。
+
+```sh
+macos/guest/boot-test.sh arm64 build/mac/guest-arm64 build/mac/engine.cpio.gz
+macos/guest/boot-test.sh amd64 build/mac/guest-amd64 build/mac/engine.cpio.gz
+```
+
+这两个测试不包含 Swift 窗口、Mac 共享目录和真实声音输出。完整的菜单与演练自测
+仍通过 Mac 应用的 `--self-test` 执行。
 
 Intel 版直接通过 ALSA 访问虚拟声卡。在 Apple 芯片上实测时，QEMU 运行的 32 位程序
 无法直接打开虚拟声卡。arm64 版由来宾中的 64 位 PulseAudio 打开

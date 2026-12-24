@@ -66,7 +66,8 @@ final class Session: NSObject, VZVirtualMachineDelegate {
         let boot = VZLinuxBootLoader(kernelURL: kernel)
         boot.initialRamdiskURL = ramdisk
         var args = ["rdinit=/init", "console=hvc0", "panic=-1", "quiet",
-                    "ra2.mode=\(options.mode.rawValue)", "ra2.lang=\(options.language)"]
+                    "ra2.mode=\(options.mode.rawValue)", "ra2.lang=\(options.language)",
+                    "ra2.resolution=\(options.size.0)x\(options.size.1)"]
         state = options.mode.diagnostic
             ? fm.temporaryDirectory.appendingPathComponent("ra2-test-" + UUID().uuidString)
             : Self.saveDirectory

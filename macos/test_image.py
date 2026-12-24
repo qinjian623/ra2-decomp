@@ -85,6 +85,15 @@ class ImageTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 image.checked_files(root)
 
+    def test_launch_modes(self):
+        for mode, flag in (("battle", "--base-battle"), ("river", "--river")):
+            for size in ("1024x768", "1280x800", "1600x900", "1920x1080"):
+                self.assertEqual(session.game_arguments(mode, size),
+                                 ["--mission-test", flag, "--resolution", size])
+        self.assertEqual(session.game_arguments("tools", "1280x800"), ["--tools"])
+        self.assertEqual(session.game_arguments("original", "1280x800"),
+                         ["--game-dir", Path("/media"), "--original-menu"])
+
     def test_usb_capabilities(self):
         for event, ev, key in (("event3", "120013", "1 40000000"),
                                ("event1", "1b", "10000 0 0 0 0"),
