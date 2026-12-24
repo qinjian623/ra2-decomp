@@ -89,23 +89,11 @@ jobs:
           retention-days: 1
 
   macos:
-    name: macOS (${{ matrix.arch }})
+    name: Package macOS for Apple Silicon and Intel
     needs: mac-ingredients
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - arch: arm64
-            guest: arm64
-            runner: macos-26
-            alternate: macos-26-intel
-          - arch: x86_64
-            guest: amd64
-            runner: macos-26-intel
-            alternate: macos-26
-    # A hosted Mac may time out in the queue before any steps run. On a
-    # retry use the other host architecture but keep the same build target.
-    runs-on: ${{ github.run_attempt == 1 && matrix.runner || matrix.alternate }}
+    # One Mac can build and sign both apps. Do not wait for a second
+    # architecture's runner queue or download the same files twice.
+    runs-on: macos-26-intel
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -115,17 +103,29 @@ jobs:
         with:
           name: mac-build-inputs-${{ github.sha }}
           path: build/mac-inputs
-      - name: Build, sign and check the extracted app
+      - name: Build, sign and verify both extracted apps
         run: |
           (cd build/mac-inputs && shasum -a 256 -c SHA256SUMS)
-          echo "Mac host $(uname -m), target ${{ matrix.arch }}"
-          macos/build.sh build/mac-inputs/guest-${{ matrix.guest }} build/mac-inputs/engine.cpio.gz build/mac-dist "${{ matrix.arch }}"
-          macos/verify.sh build/mac-dist "${{ matrix.arch }}"
+          for arch in x86_64 arm64; do
+            guest="$arch"
+            if [[ "$arch" = x86_64 ]]; then guest=amd64; fi
+            echo "Mac host $(uname -m), target $arch"
+            macos/build.sh "build/mac-inputs/guest-$guest" build/mac-inputs/engine.cpio.gz "build/mac-dist/$arch" "$arch"
+            macos/verify.sh "build/mac-dist/$arch" "$arch"
+          done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ra2-macos-${{ matrix.arch }}-${{ github.sha }}
+          name: ra2-macos-arm64-${{ github.sha }}
           path: |
-            build/mac-dist/RA2-macOS-${{ matrix.arch }}.zip
-            build/mac-dist/SHA256SUMS
+            build/mac-dist/arm64/RA2-macOS-arm64.zip
+            build/mac-dist/arm64/SHA256SUMS
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ra2-macos-x86_64-${{ github.sha }}
+          path: |
+            build/mac-dist/x86_64/RA2-macOS-x86_64.zip
+            build/mac-dist/x86_64/SHA256SUMS
           if-no-files-found: error
           compression-level: 0

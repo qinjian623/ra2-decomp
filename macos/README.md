@@ -23,9 +23,9 @@ Mac 版使用软件绘制。若帧率偏低，可将分辨率降至 1024 × 768�
 
 ## 从源码打包
 
-[打包脚本](../.github/workflows/packages.yml)在推送到 `linux-native`、`main` 或 `v*` 标签时自动运行。先在 Linux 上完成编译、CTest 和解压测试，再用同一个 Linux 包分别启动两种架构的运行环境并测试键盘和显示。GitHub 的两个 Mac 任务分别编译 Swift 程序、签名、压缩、解压并核对可执行文件架构和签名。中间文件 `mac-build-inputs-` 只供打包任务使用。受 GitHub 托管 Mac 的[虚拟化限制](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners)影响，应用内的完整启动自测需要在支持虚拟化的真机执行。
+[打包脚本](../.github/workflows/packages.yml)在推送到 `linux-native`、`main` 或 `v*` 标签时自动运行。先在 Linux 上完成编译、CTest 和解压测试，再用同一个 Linux 包分别启动两种架构的运行环境并测试键盘和显示。GitHub 在一台 macOS 26 Intel 主机上编译两份 Swift 启动器，分别签名、压缩、解压并核对可执行文件架构、虚拟化权限和签名。中间文件 `mac-build-inputs-` 只供打包任务使用。受 GitHub 托管 Mac 的[虚拟化限制](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#limitations-for-arm64-macos-runners)影响，应用内的完整启动自测需要在支持虚拟化的真机执行。
 
-GitHub 首次在对应架构的 macOS 26 主机上打包。若排队超时且日志显示 `The job was not acquired by Runner`，选择 **Re-run failed jobs**。重试时改用另一种 Mac 交叉编译，安装包的架构和最低系统要求不变。两种方式都会检查解压后的签名、虚拟化权限和处理器类型。主机与目标架构一致时还会运行启动器的 `--help`。
+两个架构的 ZIP 分开上传。Intel 版在打包主机上额外执行 `--help`。Apple 芯片版由同一台 Mac 交叉编译，不需要等待第二台 Mac。若 GitHub 没分配到托管机器，可用 **Re-run failed jobs** 只重试失败的任务。
 
 自行编译时先在 Linux 上准备[桌面版迁移包](../linux/toolchain/README.md#github-actions-自动打包)和[启动文件](guest/README.md)。需要 Python 3.9 以上版本、GNU binutils、bsdtar、curl 和 kmod。下面以 Apple 芯片为例。
 
