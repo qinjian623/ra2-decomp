@@ -17,6 +17,7 @@
 #include "units/battlefield.h"
 #include <stdexcept>
 #include "game_archive.h"
+#include "file_picker.h"
 #include "settings.h"
 #include "../audio/library.h"
 #include "../map/tiles/tiles.h"
@@ -131,7 +132,8 @@ try {
     return 1;
 }
 
-int engine_check(View view, const char* file, bool self_test, const NetworkMatch* match, const char* palette)
+int engine_check(View view, const char* file, bool self_test, const NetworkMatch* match, const char* palette,
+                 bool* selected_installation)
 {
     auto fail = [](const char* what) {
         std::fprintf(stderr, "ra2: %s failed\n", what);
@@ -156,6 +158,15 @@ int engine_check(View view, const char* file, bool self_test, const NetworkMatch
     } cleanup;
     if (!MainWindow) return fail("Create_Main_Window");
     if (!check_dialog()) return fail("game dialog 226");
+    if (selected_installation) {
+        using ra2::game::SetupResult;
+        const auto result = ra2::game::pick_installation();
+        if (result == SetupResult::error) return fail("installation folder picker");
+        if (result != SetupResult::back) {
+            *selected_installation = result == SetupResult::start;
+            return 0;
+        }
+    }
     if (view == View::menu) return menu_view(self_test);
     if (view == View::production || view == View::skirmish)
         return production_view(self_test, view == View::skirmish, false, file);

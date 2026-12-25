@@ -118,6 +118,8 @@
 {"Game folder", "游戏目录"},
 {"Game files", "游戏文件"},
 {"Choose game folder", "选择游戏目录"},
+{"Choose Steam 1.001 game folder", "选择 Steam 1.001 游戏目录"},
+{"Choose a complete Steam 1.001 installation.", "请选择完整的 Steam 1.001 安装目录。"},
 {"Select or paste a folder, then choose Use folder", "选中目录或粘贴路径，再点“使用此目录”"},
 {"Use folder", "使用此目录"},
 {"Find Steam game", "查找 Steam 游戏"},

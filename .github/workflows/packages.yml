@@ -10,6 +10,10 @@ on:
         description: Also build the older virtual-machine packages
         type: boolean
         default: false
+      apple_silicon_runner:
+        description: Run arm64 tests on an Apple silicon host when available
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -54,17 +58,19 @@ jobs:
 
   macos-native:
     name: Package Apple silicon with Metal
-    runs-on: macos-26
+    # Hosted arm64 jobs can time out before a runner becomes available.
+    # Both host types build and verify the same arm64-only application.
+    runs-on: ${{ inputs.apple_silicon_runner && 'macos-26' || 'macos-26-intel' }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Check Apple silicon and install missing build tools
+      - name: Install missing macOS build tools
         shell: bash
         run: |
           set -euo pipefail
-          test "$(uname -m)" = arm64
+          echo "Build host $(uname -m), application arm64"
           for tool in cmake ninja zstd; do
             command -v "$tool" >/dev/null || brew install "$tool"
           done

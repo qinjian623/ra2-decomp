@@ -103,8 +103,13 @@ def check(exe, root):
     default_data = home / ".local/share"
     regular = library(default_data / "Steam")
     hidden = library(home / ".steam/steam")
+    debian = library(home / ".steam/debian-installation")
+    snap = library(home / "snap/steam/common/.local/share/Steam")
     flatpak = library(home / ".var/app/com.valvesoftware.Steam/.local/share/Steam")
-    run(default_data, regular, hidden, flatpak)
+    run(default_data, regular, hidden, debian, snap, flatpak)
+    if sys.platform == "darwin":
+        native = library(home / "Library/Application Support/Steam")
+        run(default_data, regular, hidden, debian, snap, flatpak, native)
 
 
 if __name__ == "__main__":

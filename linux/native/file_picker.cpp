@@ -7,6 +7,8 @@
 #include <strings.h>
 #include "always.h"
 #include "file_picker.h"
+#include "launch_folder.h"
+#include "settings.h"
 #include "steam_folders.h"
 #include "image_view.h"
 #include "file_path.h"
@@ -102,6 +104,7 @@ struct Picker {
     fs::path folder, chosen, container;
     std::vector<Item> items;
     std::size_t next_steam = 0;
+    bool installation = false;
 
     explicit Picker(FileKind type) : kind(type) {}
     ~Picker() { if (handle) UI::EndDialog(handle); }
@@ -203,6 +206,17 @@ struct Picker {
         } else if (separator == std::string::npos && fs::is_directory(path, error)) {
             if (!visit(path)) message("Cannot open this folder");
             else if (confirm_folder && kind == FileKind::folder) {
+                if (installation) {
+                    const auto found = try_installation(folder);
+                    if (found == InstallResult::error) {
+                        result = SetupResult::error;
+                        return;
+                    }
+                    if (found == InstallResult::missing) {
+                        message("Choose a complete Steam 1.001 installation.");
+                        return;
+                    }
+                }
                 chosen = folder;
                 result = SetupResult::start;
             }
@@ -285,7 +299,7 @@ struct Picker {
             c.box(624,0,1,600,border);
             c.box(639,138,156,3,cyan);
             c.box(34,24,48,4,cyan);
-            c.label(34,41,prompt(kind),paper,3);
+            c.label(34,41,installation ? "Choose Steam 1.001 game folder" : prompt(kind),paper,3);
             c.box(34,522,552,1,border);
         })) return false;
         handle = UI::BeginDialog(297, process, 0);
@@ -341,6 +355,20 @@ SetupResult pick_file(FileKind kind, std::string& path)
     const auto result = picker.run();
     if (result == SetupResult::start) path = picker.chosen.string();
     return result;
+}
+
+SetupResult pick_installation()
+{
+    Picker picker(FileKind::folder);
+    picker.installation = true;
+    if (!picker.open(".")) return SetupResult::error;
+    const auto result = picker.run();
+    if (result != SetupResult::start) return result;
+    const auto saved = change_menu_directory(picker.chosen.string());
+    if (saved == FolderResult::unavailable) return SetupResult::error;
+    if (saved == FolderResult::temporary)
+        std::fputs("ra2: game folder selected for this session only\n", stderr);
+    return SetupResult::start;
 }
 
 const char* source_option(FileKind kind)
@@ -406,6 +434,16 @@ bool exercise_file_picker()
         if (!click(picker,open_id) || picker.result != SetupResult::pending) return false;
         SetDlgItemTextA(picker.handle,location,field.c_str());
         if (!click(picker,open_id) || picker.result != SetupResult::start || picker.chosen != field) return false;
+    }
+    {
+        // A partial install must not replace the active folder. The regular
+        // tools picker below can still select an arbitrary data directory.
+        Picker picker(FileKind::folder);
+        picker.installation = true;
+        if (!picker.open(root.dir) || !click(picker, list, 0) || !click(picker, use_folder) ||
+            picker.result != SetupResult::pending || !picker.chosen.empty() || picker.folder != child ||
+            fs::current_path(error) != previous || error || !click(picker, back) ||
+            picker.result != SetupResult::back) return false;
     }
     {
         Picker picker(FileKind::folder);

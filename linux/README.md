@@ -3,19 +3,23 @@
 在 x86-64 Linux 上编译和运行 32 位 x86 程序。窗口支持 X11 和 Wayland，
 运行时不需要 Wine。仓库不含商业游戏文件。
 
-**有《尤里的复仇》安装文件时，默认打开原版界面。** 指定含 `RA2MD.MIX` 的安装目录后，
-程序运行原引擎的主菜单、单人、战役难度、遭遇战、选项、影片和退出对话框。
-界面和配音沿用安装文件中的语言。便携包用 `./ra2` 替换以下命令的 `linux/toolchain/run.sh`。
+**自动查找需要《尤里的复仇》Steam 版 1.001。** 便携包解压后双击 `ra2`，或在解压目录运行 `./ra2`。
+无参数启动和 `--menu` 依次检查已保存的目录、启动工作目录、启动器旁的 `GameData`、工作目录下的 `GameData`，再查本机 Steam 登记的安装目录。
+支持 Linux 常规安装、Flatpak、Snap 和其他磁盘上的 Steam 库。找到通过检查的目录后直接打开原版菜单。界面和配音沿用安装文件中的语言。
+
+没有找到时，选中安装目录或在窗口上方粘贴路径，点 `Use folder`（使用此目录）。检查通过后程序会记住这个目录并立即进入游戏。
+点 `Back`（返回）可进入 Linux 工具页。`--find-game` 可列出 Steam 登记的目录，不检查版本或修改选择。
+光盘版或仅为本次启动指定目录时使用 `--game-dir`。便携包用 `./ra2` 替换以下命令的 `linux/toolchain/run.sh`。
 
 ```sh
 game="/path/to/game"
+linux/toolchain/run.sh
 linux/toolchain/run.sh --low-cpu --game-dir "$game"
 linux/toolchain/run.sh --game-dir "$game" --check-install
 linux/toolchain/run.sh --game-dir "$game" --original-menu --self-test
 linux/toolchain/run.sh --low-cpu --game-dir "$game" --language zh --tools
 ```
 
-`--menu` 和无参数入口都会在指定或已保存的游戏目录中查找资料片。
 `--original-menu` 明确请求原版界面。`--tools` 单独打开 Linux 的文件选择、资源检查和演练页。
 `--language zh` 用于 Linux 工具。游戏目录可以只读，原版菜单的设置和按键文件写到
 `$XDG_CONFIG_HOME/ra2-decomp/original/`，存档在 `$XDG_DATA_HOME/ra2-decomp/saves/`。
@@ -518,7 +522,7 @@ Linux 主菜单可以读取安装目录里的界面图片。目录中的独立�
 命令行指定的难度、存档和录像记录的难度优先于菜单设置。联机速度仍由房主控制。
 
 保存的目录只用于菜单和从菜单开始的对局。`--game-dir` 优先，单独指定它不会修改已保存的选择。
-若目录已被移走，菜单改用启动目录。启用 `RA2_CONFIG_READONLY=1` 时，手动切换目录只在本次启动有效。
+若已保存的目录不可用，默认入口会继续自动查找，`--tools` 改用启动目录。启用 `RA2_CONFIG_READONLY=1` 时，手动切换目录只在本次启动有效。
 命令行直接运行对局、地图预览或安装检查时，用 `--game-dir` 指定目录。
 
 原引擎的 `RawFileClass` 在 Linux 上用 `flock` 控制文件共享。多个游戏进程可以同时读同一个文件。只要还有进程在读，其他游戏进程就不能写入或删除它。写入时其他游戏进程也不能打开该文件。这些限制只对使用相同锁的程序有效。

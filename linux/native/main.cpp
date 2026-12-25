@@ -13,6 +13,7 @@
 #include "engine_session.h"
 #include "installed_game.h"
 #include "game_directory.h"
+#include "launch_folder.h"
 #include "steam_folders.h"
 #include "settings.h"
 #include "window.h"
@@ -53,7 +54,8 @@ static int usage(FILE* out)
         "       ra2 [--game-dir DIR] [--self-test] (--host | --join) [ROOM] [--port N] [--battlefield FILE]\n"
         "       ra2 --display-test | --font-license\n"
         "Add --language zh or --language en to choose a Linux interface language.\n"
-        "With an installed expansion the original game menu opens by default. Otherwise the Linux tools open.\n"
+        "With no arguments, look for Steam 1.001 in your saved folder, GameData and Steam libraries.\n"
+        "If needed, choose the installation folder or go back to the Linux tools.\n"
         "Use -- alone to test WinMain (requires the Windows launcher).\n"
         "--list-content   List maps, movies, images, voxel models, saved games and replays.\n"
         "--list-unit-art  Check local unit graphics and show matching [UnitArt] settings.\n"
@@ -284,6 +286,7 @@ int main(int argc, char** argv)
         std::perror(dir ? dir : ".");
         return 1;
     }
+    const auto startup = ra2::files::game_root();
     if (!self_test && !original && (action == Action::game || view == View::menu))
         ra2::game::init_menu_directory(!dir);
     ra2::EngineComponents components;
@@ -303,11 +306,24 @@ int main(int argc, char** argv)
     if (action == Action::map_info) return ra2::game::check_map(file);
     if (action == Action::save) return check_save(file);
     if (view == View::none && !self_test && !original) view = View::menu;
-    if (!original && view == View::menu && !tools &&
-        (force_menu || (!self_test && ra2::game::installed_menu_available())))
-        return ra2::game::play_installed_menu(self_test);
+    bool prompt = false, selected = false;
+    if (!original && view == View::menu && !tools) {
+        if (force_menu || (!self_test && dir && ra2::game::installed_menu_available()))
+            return ra2::game::play_installed_menu(self_test);
+        if (!self_test && !dir) {
+            using ra2::game::InstallResult;
+            const auto found = ra2::game::find_installation(startup);
+            if (found == InstallResult::error) return 1;
+            if (found == InstallResult::selected) return ra2::game::play_installed_menu(false);
+            prompt = true;
+        }
+    }
     const int result = original ? WinMain(GetModuleHandleA(nullptr), nullptr, command.data(), SW_SHOWNORMAL)
-                                : engine_check(view, file, self_test, network ? &match : nullptr, palette);
+                                : engine_check(view, file, self_test, network ? &match : nullptr, palette,
+                                               prompt ? &selected : nullptr);
+    // The picker has released its window and keyboard. Keep the registered
+    // dialog classes alive for the original menu, which owns SDL shutdown.
+    if (selected) return ra2::game::play_installed_menu(false);
     ra2::window::shutdown();
     return result;
 }

@@ -101,6 +101,17 @@ for exe in "$bin/RA2" "$bin/ffmpeg"; do
         exit 1
     }'
 done
+if [[ "$2" == --private ]]; then
+    [[ $(bundle_property RA2BundledMedia) == true && -d "$res/GameData" ]]
+    python3 -B "$here/../local_game.py" "$res/GameData"
+else
+    [[ $(bundle_property RA2BundledMedia) == false && ! -e "$res/GameData" && ! -L "$res/GameData" ]]
+fi
+if [[ $(uname -m) != arm64 ]]; then
+    echo "$out/$archive: arm64 archive, signatures and dependencies verified ($2)."
+    echo "Runtime checks require Apple silicon and were not run on this host."
+    exit 0
+fi
 "$bin/ffmpeg" -hide_banner -decoders >"$work/decoders"
 for name in binkvideo binkaudio_dct binkaudio_rdft; do
     grep -qw "$name" "$work/decoders"
@@ -110,11 +121,9 @@ done
 mkdir -p "$work/player" "$work/tmp"
 cd "$work"
 export HOME="$work/player" TMPDIR="$work/tmp"
-unset XDG_CONFIG_HOME RA2_FFMPEG
+unset XDG_CONFIG_HOME XDG_DATA_HOME RA2_FFMPEG
 "$bin/RA2" --version
 if [[ "$2" == --private ]]; then
-    [[ $(bundle_property RA2BundledMedia) == true && -d "$res/GameData" ]]
-    python3 -B "$here/../local_game.py" "$res/GameData"
     "$bin/RA2" --check-install
     # Also check the statically linked SDL queue and the menu's RGB565
     # texture in a freshly extracted build. Earlier binaries lack this flag.
@@ -123,8 +132,6 @@ if [[ "$2" == --private ]]; then
     else
         "$bin/RA2" --self-test
     fi
-else
-    [[ $(bundle_property RA2BundledMedia) == false && ! -e "$res/GameData" && ! -L "$res/GameData" ]]
 fi
 if [[ $(bundle_property CFBundleVersion) -ge 3 ]]; then
     check_invalid_args() {
@@ -141,5 +148,18 @@ if [[ $(bundle_property CFBundleVersion) -ge 3 ]]; then
     check_invalid_args --play-campaign ALL1 --self-test --test-frames -1
     check_invalid_args --test-skirmish 8 --test-resolution 800x601
     check_invalid_args --self-test --verify-metal --cpu-render
+    if [[ $(bundle_property CFBundleVersion) -ge 4 ]]; then
+        check_invalid_args --choose-game --game-dir .
+        check_invalid_args --choose-game --self-test
+        check_invalid_args --choose-game --check-install
+        check_invalid_args --game-dir ""
+        if [[ "$2" == --public ]]; then
+            # On a fresh system CLI checks must fail promptly, without a picker.
+            rc=0
+            "$bin/RA2" --check-install >"$work/empty.log" 2>&1 || rc=$?
+            [[ "$rc" == 1 ]]
+            grep -qF 'no complete Steam 1.001 installation found' "$work/empty.log"
+        fi
+    fi
 fi
 echo "$out/$archive: extracted app checks passed ($2)"

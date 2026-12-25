@@ -91,7 +91,11 @@ std::vector<std::filesystem::path> steam_folders()
     Folders clients;
     if (const char* data = std::getenv("XDG_DATA_HOME")) append(clients,fs::path(data)/"Steam");
     if (const char* home = std::getenv("HOME")) {
+#ifdef __APPLE__
+        append(clients,fs::path(home)/"Library/Application Support/Steam");
+#endif
         for (const char* name : {".local/share/Steam", ".steam/steam", ".steam/root",
+                                  ".steam/debian-installation", "snap/steam/common/.local/share/Steam",
                                   ".var/app/com.valvesoftware.Steam/.local/share/Steam"})
             append(clients,fs::path(home)/name);
     }

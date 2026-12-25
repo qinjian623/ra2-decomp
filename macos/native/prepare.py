@@ -167,8 +167,8 @@ def prepare(args):
                     print(f"Already prepared: {out}")
                     return
             raise RuntimeError(f"Different or incomplete dependencies in {out}. Choose an empty directory.")
-        if (platform.system(), platform.machine()) != ("Darwin", "arm64"):
-            raise RuntimeError("Build on Apple silicon, or use --download-only to prepare the cache.")
+        if platform.system() != "Darwin" or platform.machine() not in ("arm64", "x86_64"):
+            raise RuntimeError("Build on macOS, or use --download-only to prepare the cache.")
     if not args.offline:
         cache.mkdir(parents=True, exist_ok=True)
     archives = {key: BOOTSTRAP["fetch"](pkg, cache, args.offline) for key, pkg in pins.items()}

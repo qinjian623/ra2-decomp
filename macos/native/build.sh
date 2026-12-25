@@ -1,13 +1,13 @@
 #!/bin/bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build and test on Apple silicon. Verify the finished ZIP with verify.sh.
+# Build for Apple silicon. Verify the finished ZIP with verify.sh.
 set -euo pipefail
 if [[ $# -lt 2 || $# -gt 3 || -z "$1" || -z "$2" ]]; then
     echo "Usage: $0 DEPS NEW_OUTPUT [STEAM_GAME_DIR]" >&2
     exit 64
 fi
-if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
-    echo "Build the native Mac app on Apple silicon." >&2
+if [[ $(uname -s) != Darwin ]]; then
+    echo "Build the native Apple silicon app on macOS." >&2
     exit 1
 fi
 here=$(cd "$(dirname "$0")" && pwd -P)
@@ -51,6 +51,12 @@ targets=(ra2 "${gpu_tests[@]}" arm64_lcw_test arm64_lzo_test arm64_digest_test
          registry_test storage_test resources_test ddraw_test sprite_rle_test
          ra2_random_test mix_test map_preview_test ra2_surface_test)
 cmake --build "$build" --parallel 4 --target "${targets[@]}"
+if [[ $(uname -m) != arm64 ]]; then
+    # We still compile all tests. Only an arm64 host can execute the build.
+    echo "Cross-compiled for arm64. Run the engine and Metal tests on Apple silicon."
+    bash "$here/package.sh" "$deps" "$build/ra2" "$out" "$@"
+    exit 0
+fi
 tests='arm64_.*|engine_assembly|utf16_strings|linux_handles|linux_system|linux_sync|linux_sync_ipc'
 tests+='|native_dsound|native_dsound_no_device|game_audio_driver'
 tests+='|native_files|linux_udp_loopback|win32_file_calls|linux_registry|native_storage|linux_resources'

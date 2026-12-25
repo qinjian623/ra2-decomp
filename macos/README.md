@@ -1,6 +1,10 @@
 # 在 Apple 芯片的 Mac 上运行 RA2
 
-带有自己安装文件的个人版可以直接拖入“应用程序”。双击 `RA2.app` 进入《尤里的复仇》原版主菜单。应用需要 Apple 芯片和 macOS 13 或更新版本，运行时无需安装开发工具或启动虚拟机。
+把 `RA2.app` 拖到“应用程序”，双击进入《尤里的复仇》原版主菜单。需要 Apple 芯片、macOS 13 或更新版本及自己的 Steam 1.001 游戏文件。运行时无需安装开发工具或启动虚拟机。
+
+应用优先读取个人版包内的文件，然后查找上次选择的目录、应用旁的 `GameData`、`~/Library/Application Support/RA2 Native/GameData` 以及 Steam 已登记的本地库。它会核对游戏版本和所需文件。都找不到时，选一次含 `GAMEMD.EXE`、`RA2.MIX` 和 `RA2MD.MIX` 的完整安装目录。确认后会记住位置，无需把文件拷进应用。取消选择会退出应用。
+
+要换目录可在终端执行 `~/Applications/RA2.app/Contents/MacOS/RA2 --choose-game`，按实际位置修改应用路径。`--game-dir DIR` 只对当次启动生效。`--find-game` 列出本机 Steam 登记的目录。命令行检查和自测不会弹出选择框。
 
 游戏引擎和影片解码器都以 arm64 运行。Metal 绘制地图、迷雾、单位和建筑精灵、体素模型及阴影、文字、鼠标、雷达、地图预览和特效，也负责影片帧的调色与缩放。游戏画面保留原版的 RGB565 颜色格式。引擎与 SDL 共用 Metal 命令队列，GPU 把主画面写入窗口纹理，再由 SDL 合成和显示。
 
@@ -10,7 +14,7 @@ CPU 仍负责游戏规则、AI、输入、音频、素材解压、影片解码�
 
 [Platform packages](../.github/workflows/packages.yml) 中的 `ra2-macos-native-arm64-<提交 SHA>` 是公开包，不含原版安装文件。解开外层 ZIP，在里面执行 `shasum -a 256 -c SHA256SUMS`，再解压 `RA2-macOS-arm64.zip`。
 
-若要双击启动，请准备 Steam 1.001 的游戏目录、Python 3 和 Xcode 命令行工具。从本仓库根目录运行下面的命令。将两个示例路径换成解压出的应用和自己的游戏文件夹，输出目录必须尚未创建。
+若要把自己的安装文件和程序一起保存在同一个应用里，请准备 Steam 1.001 的游戏目录、Python 3 和 Xcode 命令行工具。从本仓库根目录运行下面的命令。将两个示例路径换成解压出的应用和自己的游戏文件夹，输出目录必须尚未创建。
 
 ```sh
 bash macos/with-game.sh "/path/to/RA2.app" "/path/to/game" build/personal
@@ -50,7 +54,9 @@ bash macos/native/verify.sh build/personal --private
 
 依赖脚本会核对下载文件的 SHA-256，编译 SDL 3 和精简的 FFmpeg，并用 llvm-rc 编译对话框资源。脚本在 SDL 的临时源码中为 Metal 队列和纹理添加只供此应用使用的属性。旧版依赖目录或系统 SDL 缺少这些属性，请用新的输出目录重新生成依赖。可用 `--llvm-rc PATH` 指定工具，也可用 `--resources FILE` 提供与源码匹配的 `gamemd.res`。离线主机可先在联网机器上用 `--download-only --cache DIR` 下载，再将缓存复制到 Mac，运行 `bash macos/native/dependencies.sh build/native-deps --offline --cache DIR`。
 
-[GitHub Actions](../.github/workflows/packages.yml) 在推送至 `linux-native`、`main` 或 `v*` 标签时分别打包 Linux 和原生 macOS。手动运行时可额外勾选 `legacy_vms`。Mac 任务使用 [GitHub 的 arm64 主机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)，运行独立测试并检查解压后的应用。主机缺少 Metal 设备时，日志会标明未执行 GPU 测试。公开任务不会读取玩家安装文件。
+[GitHub Actions](../.github/workflows/packages.yml) 在推送至 `linux-native`、`main` 或 `v*` 标签时分别打包 Linux 和原生 macOS。Mac 任务默认用 [GitHub 的 macOS Intel 主机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)交叉编译 arm64，解压后核对架构、签名、系统库和文件清单。生成的应用只能在 Apple 芯片上运行。
+
+手动运行时可勾选 `apple_silicon_runner` 使用 arm64 主机，执行独立测试和解压后的启动检查。主机缺少 Metal 设备时，日志会标明未执行 GPU 测试。公开任务不读取玩家安装文件。`legacy_vms` 仅额外打包旧虚拟机版。
 
 ## 在真机检查原版游戏
 

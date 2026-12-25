@@ -9,8 +9,8 @@ if [[ $# != 1 || -z "$1" ]]; then
 fi
 # Use only macOS and Xcode Command Line Tools, even on a Homebrew machine.
 export PATH=/usr/bin:/bin:/usr/sbin:/sbin LC_ALL=C MACOSX_DEPLOYMENT_TARGET=13.0
-if [[ $(uname -s) != Darwin || $(uname -m) != arm64 ]]; then
-    echo "Run with native arm64 tools on Apple silicon." >&2
+if [[ $(uname -s) != Darwin ]]; then
+    echo "Build the arm64 decoder on macOS." >&2
     exit 1
 fi
 
@@ -39,7 +39,7 @@ fi
 printf '%s  %s\n' "$sha" "$archive" | shasum -a 256 -c -
 tar -xf "$archive"
 cd "ffmpeg-$version"
-./configure --prefix=/usr --arch=aarch64 --target-os=darwin \
+./configure --prefix=/usr --enable-cross-compile --arch=aarch64 --target-os=darwin \
     --cc='clang -target arm64-apple-macos13.0' --host-cc=clang \
     --disable-everything --disable-autodetect --enable-static --disable-shared \
     --disable-network --disable-debug --disable-doc --disable-ffplay --disable-ffprobe \
@@ -64,7 +64,7 @@ otool -L ./ffmpeg | awk 'NR > 1 && $1 !~ /^\/(usr\/lib|System\/Library)\// {
     print "Unexpected FFmpeg dependency: " $1 > "/dev/stderr"
     exit 1
 }'
-./ffmpeg -version
+if [[ $(uname -m) == arm64 ]]; then ./ffmpeg -version; fi
 
 mkdir -p "$out/bin" "$share"
 install -m 0644 "$work/$archive" LICENSE.md COPYING.LGPLv2.1 "$share/"

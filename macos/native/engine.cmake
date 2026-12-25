@@ -1,8 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # The Mac executable runs the installed game directly. The standalone Linux
 # tools and their generated training missions are separate entry points.
+add_library(ra2_game_picker STATIC macos/native/choose_game.mm linux/native/steam_folders.cpp)
+set_target_properties(ra2_game_picker PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
+target_compile_features(ra2_game_picker PRIVATE cxx_std_17)
+target_compile_options(ra2_game_picker PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fobjc-arc>")
+target_link_libraries(ra2_game_picker PRIVATE "-framework AppKit")
 add_executable(ra2
-    macos/native/main.cpp macos/native/playtest.cpp
+    macos/native/main.cpp macos/native/playtest.cpp macos/native/find_game.cpp
     linux/native/installed_game.cpp linux/native/engine_session.cpp
     linux/native/settings.cpp linux/native/shortcuts.cpp linux/native/art_profile.cpp
     linux/native/game_archive.cpp linux/native/pcx_image.cpp
@@ -13,10 +18,13 @@ add_executable(ra2
 target_include_directories(ra2 PRIVATE linux/native linux/simulation)
 target_compile_definitions(ra2 PRIVATE RA2_ZIP_READER="zip_maps.py")
 link_game(ra2)
-target_link_libraries(ra2 PRIVATE ra2_codec ra2_metal)
+target_link_libraries(ra2 PRIVATE ra2_codec ra2_metal ra2_game_picker)
 include(linux/font/localization.cmake)
 
 if(BUILD_TESTING)
+    add_test(NAME arm64_steam_folders COMMAND "${Python3_EXECUTABLE}" -B
+        "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/steam_test.py" "$<TARGET_FILE:ra2>")
+    set_tests_properties(arm64_steam_folders PROPERTIES TIMEOUT 45)
     add_executable(arm64_save_test linux/storage/save_game_test.cpp linux/storage/check_save.cpp)
     link_game(arm64_save_test)
     target_link_libraries(arm64_save_test PRIVATE ra2_codec ra2_metal)

@@ -2,17 +2,21 @@
 
 [自制任务说明](linux/native/scenarios.md) 包含外部地图、任务消息、增援和战役的用法。
 
-将整个 ra2-linux 目录放在能运行 i386 ELF 的 x86-64 Linux 机器上。进入该目录后，通过 ./ra2 启动。可以移动目录或使用带中文和空格的路径。不要单独复制 build 内的程序，它们仍记录了编译时的加载器地址。
+在支持 i386 ELF 的 x86-64 Linux 上解压，双击 `ra2-linux` 中的 `ra2`，或在该目录运行 `./ra2`。如果文件管理器只打开文本编辑器，可用终端运行 `./ra2 --install-desktop`，再从应用菜单启动。整个目录可以移动，路径可含中文和空格。不要单独复制 `build` 内的程序。
 
 ## 用自己的《尤里的复仇》安装目录
 
-解压后，在 `ra2-linux` 目录里执行下面的命令，把路径改为你的安装目录。
+**自动查找需要 Steam 版 1.001。** 程序依次检查上次选择的目录、启动工作目录、与 `ra2` 同级的 `GameData`、工作目录下的 `GameData`，再查本机 Steam 登记的游戏库，包括其他磁盘、Flatpak 和 Snap 安装。找到可用目录就打开原版主菜单。已有 Steam 安装时不用复制文件。
+
+找不到时，在弹出的窗口中选中或粘贴安装目录，点 `Use folder`（使用此目录）。程序检查通过后记住选择，并立即打开原版菜单。点 `Back`（返回）可进入 Linux 工具。想更换已记住的目录，运行 `./ra2 --tools --language zh`，点“游戏文件 → 更换目录”。
+
+如果使用光盘版，或只想为本次启动指定目录，可以运行以下命令。
 
 ```sh
 ./ra2 --low-cpu --game-dir "/path/to/game"
 ```
 
-保留 Steam 1.001 安装目录中的 `gamemd.exe`、本体和资料片的 MIX 文件。程序只读原文件以确认版本和载入素材，在 Linux 上直接打开原版主菜单。这个包不含商业游戏文件。
+保留 Steam 1.001 安装目录中的 `gamemd.exe`、本体和资料片的 MIX 文件。程序用 `/usr/bin/sha256sum` 检查版本，不会运行 Windows 程序或下载游戏素材。便携包不含商业游戏文件。
 原版菜单保持 800×600。用 `Options → Set Game Resolution` 选择对局分辨率，点 `Main Menu` 保存，下一局生效。支持 3840×2160。按 Alt+Enter 切换全屏，按 Esc 暂停并释放鼠标。
 终端的 `ra2: video` 一行会显示图形驱动。看到 `opengl` 和显卡型号时，显卡负责颜色转换和缩放，原引擎用 CPU 绘制地图、单位和侧栏。看到 `llvmpipe` 表示软件渲染。
 在原版界面用 `Save Game` 保存、`Load Game` 读取。默认配置目录是 `~/.config/ra2-decomp/original/`，存档目录是 `~/.local/share/ra2-decomp/saves/`。
@@ -40,7 +44,7 @@
 
 ```sh
 sha256sum -c --quiet SHA256SUMS
-./ra2 --language zh --menu
+./ra2 --language zh --tools
 ./ra2 --mission-test --language zh --base-battle --resolution 1280x720
 ./ra2 --mission-test --language zh --base-battle --side blue --starting-units 6 --air-support --shields
 ./ra2 --mission-test --language zh --base-battle --naval-support --engine-sidebar

@@ -10,6 +10,8 @@
 #include "components.h"
 #include "engine_session.h"
 #include "game_directory.h"
+#include "find_game.h"
+#include "steam_folders.h"
 #include "installed_game.h"
 #include "metal.h"
 #include "metal_batch.h"
@@ -34,10 +36,16 @@ int main(int argc, char** argv)
 {
     std::setvbuf(stdout, nullptr, _IOLBF, 0);
     std::setvbuf(stderr, nullptr, _IOLBF, 0);
+    if (argc == 2 && std::string_view(argv[1]) == "--find-game") {
+        const auto paths = ra2::game::steam_folders();
+        for (const auto& path : paths) std::puts(path.c_str());
+        return paths.empty() ? 1 : 0;
+    }
     SDL_SetAppMetadata("RA2", "1.001", "org.ra2-decomp.native");
     enum class Mode { menu, verify, startup, campaign, resume };
     Mode mode = Mode::menu;
     fs::path game;
+    bool choose = false;
     const char* mission = nullptr;
     const char* test_slot = nullptr;
     bool self_test = false;
@@ -48,7 +56,11 @@ int main(int argc, char** argv)
     bool show_stats = false, cpu = false, verify = false;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg(argv[i]);
-        if (arg == "--game-dir" && i + 1 < argc) game = argv[++i];
+        if (arg == "--game-dir" && i + 1 < argc) {
+            game = argv[++i];
+            if (game.empty()) return 64;
+        }
+        else if (arg == "--choose-game") choose = true;
         else if (arg == "--test-resolution" && i + 1 < argc) {
             const std::string_view size(argv[++i]);
             if (test_size) return 64;
@@ -99,7 +111,8 @@ int main(int argc, char** argv)
             std::puts("RA2 macOS arm64 / Metal, engine 1.001");
             return 0;
         } else {
-            std::fprintf(stderr, "RA2 [--game-dir DIR] [--check-install | --check-startup | --original-menu | "
+            std::fprintf(stderr, "RA2 --find-game\n"
+                         "RA2 [--game-dir DIR | --choose-game] [--check-install | --check-startup | --original-menu | "
                          "--play-campaign ID | --resume-campaign ID] [--self-test] [--test-save-in DIR] "
                          "[--test-frames N] [--test-resolution WIDTHxHEIGHT] "
                          "[--test-skirmish 2|8 [--test-pointer | --test-timed-pointer]] "
@@ -108,6 +121,7 @@ int main(int argc, char** argv)
         }
     }
     const bool testing_campaign = self_test && (mode == Mode::campaign || mode == Mode::resume);
+    if (choose && (!game.empty() || mode != Mode::menu || self_test)) return 64;
     if (((test_slot || frame_limit) && !testing_campaign) || (players && mode != Mode::menu)) return 64;
     if ((cpu && verify) || (motion_test && !players)) return 64;
     if (test_size && !players && !testing_campaign) return 64;
@@ -129,9 +143,14 @@ int main(int argc, char** argv)
     if (game.empty()) {
         const char* root = SDL_GetBasePath();
         if (!root) return 1;
-        game = fs::path(root) / "GameData";
-    }
-    if (!ra2::platform::set_game_directory(game.c_str())) {
+        const auto picker = !self_test && mode == Mode::menu ? ra2::mac::choose_game : nullptr;
+        auto selected = ra2::mac::find_game(root, picker, choose);
+        if (selected == ra2::mac::Selection::cancelled) return 0;
+        if (selected != ra2::mac::Selection::ready) {
+            std::fputs("RA2: no complete Steam 1.001 installation found. Use --game-dir DIR.\n", stderr);
+            return 1;
+        }
+    } else if (!ra2::platform::set_game_directory(game.c_str())) {
         std::perror(game.c_str());
         return 1;
     }
