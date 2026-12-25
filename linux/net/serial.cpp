@@ -8,11 +8,13 @@
 #include <cstdint>
 #include <cstdlib>
 #include <fcntl.h>
+#ifndef __APPLE__
 #include <linux/serial.h>
+#endif
 #include <mutex>
 #include <poll.h>
 #include <string_view>
-#include <sys/eventfd.h>
+#include "wakeup.h"
 #include <sys/file.h>
 #include <sys/ioctl.h>
 #include <termios.h>
@@ -61,8 +63,17 @@ char port_number(const char *name)
 bool device_path(std::string_view path)
 {
     // A game option can only select a COM number, never an arbitrary system file.
+#ifdef __APPLE__
+    for (std::string_view prefix : {"/dev/tty.", "/dev/cu."}) {
+        if (path.size() > prefix.size() && path.substr(0, prefix.size()) == prefix &&
+            path.find('/', prefix.size()) == std::string_view::npos)
+            return true;
+    }
+    for (std::string_view prefix : {"/dev/ttys"}) {
+#else
     for (std::string_view prefix : {"/dev/ttyS", "/dev/ttyUSB", "/dev/ttyACM",
                                     "/dev/ttyAMA", "/dev/rfcomm", "/dev/pts/"}) {
+#endif
         if (path.size() > prefix.size() && path.substr(0, prefix.size()) == prefix &&
             path.find_first_not_of("0123456789", prefix.size()) == std::string_view::npos)
             return true;
@@ -130,11 +141,13 @@ struct Transfer {
 // An idle port sleeps on the wake descriptor, including after a peer disconnects.
 struct Port final : ra2::platform::Handle {
     int fd = -1;
-    int wake = -1;
+    ra2::net::Wakeup wake;
     termios saved{};
     bool configured = false;
+#ifndef __APPLE__
     serial_icounter_struct counters{};
     bool has_counters = false;
+#endif
     DCB state{};
     COMMTIMEOUTS timeouts{};
     Transfer rx, tx;
@@ -145,7 +158,7 @@ struct Port final : ra2::platform::Handle {
 
     void notify()
     {
-        while (eventfd_write(wake, 1) < 0 && errno == EINTR) {}
+        wake.signal();
     }
 
     void run()
@@ -162,7 +175,7 @@ struct Port final : ra2::platform::Handle {
                 events |= POLLOUT;
                 end = std::min(end, tx.deadline);
             }
-            pollfd fds[] = {{wake, POLLIN, 0}, {events ? fd : -1, events, 0}};
+            pollfd fds[] = {{wake.descriptor(), POLLIN, 0}, {events ? fd : -1, events, 0}};
             int wait = -1;
             if (end != Clock::time_point::max())
                 wait = std::clamp<long long>(std::chrono::ceil<Millis>(end - Clock::now()).count(),
@@ -170,8 +183,7 @@ struct Port final : ra2::platform::Handle {
             lock.unlock();
             int ready = poll(fds, 2, wait);
             if (ready > 0 && fds[0].revents) {
-                eventfd_t value;
-                eventfd_read(wake, &value);
+                wake.drain();
             }
             lock.lock();
             if (stopping)
@@ -204,8 +216,6 @@ struct Port final : ra2::platform::Handle {
             }
             worker.join();
         }
-        if (wake >= 0)
-            close(wake);
         if (configured)
             tcsetattr(fd, TCSANOW, &saved);
         if (fd >= 0)
@@ -289,9 +299,10 @@ HANDLE open(const char *name)
         if (port->fd < 0 || flock(port->fd, LOCK_EX | LOCK_NB) < 0 ||
             tcgetattr(port->fd, &port->saved) < 0)
             return failure(io_error());
+#ifndef __APPLE__
         port->has_counters = ioctl(port->fd, TIOCGICOUNT, &port->counters) == 0;
-        port->wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-        if (port->wake < 0)
+#endif
+        if (!port->wake.create())
             return failure(io_error());
         auto &dcb = port->state;
         dcb.DCBlength = sizeof dcb;
@@ -416,7 +427,10 @@ BOOL WINAPI SetCommState(HANDLE key, DCB *dcb)
     std::lock_guard<std::mutex> lock(port->mutex);
     auto tty = port->saved;
     cfmakeraw(&tty);
-    tty.c_cflag &= ~(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS | CMSPAR);
+    tty.c_cflag &= ~(CSIZE | PARENB | PARODD | CSTOPB | CRTSCTS);
+#ifdef CMSPAR
+    tty.c_cflag &= ~CMSPAR;
+#endif
     constexpr tcflag_t bits[] = {CS5, CS6, CS7, CS8};
     tty.c_cflag |= CLOCAL | CREAD | bits[dcb->ByteSize - 5];
     if (dcb->StopBits == TWOSTOPBITS)
@@ -470,6 +484,7 @@ BOOL WINAPI ClearCommError(HANDLE key, DWORD *errors, COMSTAT *status)
         return FALSE;
     std::lock_guard<std::mutex> lock(port->mutex);
     DWORD flags = 0;
+#ifndef __APPLE__
     if (port->has_counters) {
         serial_icounter_struct now{};
         if (ioctl(port->fd, TIOCGICOUNT, &now))
@@ -482,6 +497,7 @@ BOOL WINAPI ClearCommError(HANDLE key, DWORD *errors, COMSTAT *status)
         if (now.parity != prev.parity) flags |= CE_RXPARITY;
         port->counters = now;
     }
+#endif
     if (errors)
         *errors = flags;
     if (status) {

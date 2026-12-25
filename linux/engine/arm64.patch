@@ -1,0 +1,4385 @@
+--- a/include/abstract.h
++++ b/include/abstract.h
+@@ -50,5 +50,5 @@
+ 		unsigned char : 8;
+ 		unsigned char : 8;
+-		int unknown_18;
++		void * unknown_18;
+ 
+ 		LONG RefCount;
+@@ -72,5 +72,5 @@
+ 		virtual int STDMETHODCALLTYPE Fetch_ID(void) const override;
+ 		virtual void STDMETHODCALLTYPE Create_ID(void) override;
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+ 		virtual void Set_Callback(INoticeSink * callback) override;
+ 
+--- a/include/aircraft.h
++++ b/include/aircraft.h
+@@ -86,5 +86,5 @@
+ 		virtual FireErrorType Can_Fire(AbstractClass * target, int which, bool check_range) const override;
+ 		virtual bool Should_Delete_Off_Map(void) override;
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+ 
+ 		AbstractClass * New_LZ(AbstractClass * oldlz) const;
+@@ -111,5 +111,5 @@
+ 		virtual void AI(void) override;
+ 		virtual bool Enter_Idle_Mode(bool initial = false, bool = true) override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
+ 		virtual void Scatter(Coord const & threat, bool forced=false, bool nokidding=false) override;
+ 
+--- a/include/audchan.h
++++ b/include/audchan.h
+@@ -49,5 +49,5 @@
+ 	int (__fastcall * pause)(AudioChannel * chan);
+ 	int (__fastcall * resume)(AudioChannel * chan);
+-	void * unknown1C;
++	int (__fastcall * check)(AudioChannel * chan);
+ 	int (__fastcall * update)(AudioChannel * chan);
+ 	int (__fastcall * queueIt)(AudioChannel * chan);
+@@ -75,5 +75,5 @@
+ 	AudioChannelDriver * driver;
+ 	AudioAttribs attribs;
+-	char pad158[4];
++	struct AudioDriverChannel * drvData;
+ 	AudioChannelCB drvCBNextFrame;
+ 	AudioChannelCB drvCBNextSample;
+@@ -87,5 +87,6 @@
+ 	int format_changed;
+ 	int drv_format_changed;
+-	char pad1A4[0x1c];
++	TimeStamp frameTime;
++	TimeStamp bufferTime;
+ };
+ 
+--- a/include/auddsnd.h
++++ b/include/auddsnd.h
+@@ -13,130 +13,8 @@
+ #include <dsound.h>
+ 
+-#define vNO_ERROR 0
+-#define ERROR_CODE_FAIL 0x80040000
+-#define AUDIO_COMPRESS_NONE 0
+-#define AUDIO_COMPRESS_IMA_ADPCM 1
+-#define AUDIO_COMPRESS_MS_ADPCM 2
+-#define mAUDIO_CTRL_PLAYING 1
+-#define mAUDIO_CTRL_ACTIVE 5
+-
+-struct AudioFormat
+-{
+-	unsigned Flags;
+-	int Compression;
+-	int Rate;
+-	int Channels;
+-	int SampleWidth;
+-	int BytesPerSecond;
+-	int BlockSize;
+-	unsigned : 32;
+-};
+-
+-struct AudioSample
+-{
+-	unsigned gap0[5];
+-	AudioFormat * Format;
+-};
+-
+-struct AudioChannel;
+-struct AudioDevice;
+-struct AudioDriver;
+-
+-struct AudioSearch
+-{
+-	unsigned data[2];
+-};
+-
+-struct AudioLock
+-{
+-	volatile int count;
+-};
+-
+-typedef int(__fastcall AudioDeviceCB)(AudioDevice * dev);
+-
+-struct AudioDevice
+-{
+-	unsigned gap0[17];
+-	AudioFormat DefaultFormat;
+-	unsigned gap1[36];
+-	int maxChannels;
+-	unsigned gap2[3];
+-	AudioLock channelAccess;
+-	unsigned Reserved8;
+-	AudioDeviceCB * deviceHandler;
+-	AudioServiceInfo attribsUpdate;
+-	AudioServiceInfo mixerUpdate;
+-	AudioDriver * driver;
+-	unsigned Reserved6;
+-	int frames;
+-	int over_sample;
+-	int frame_lag;
+-	unsigned Reserved7;
+-};
+-
+-typedef int(__fastcall AudioChannelCB)(AudioChannel * chan);
+-
+-struct AudioChannel
+-{
+-	unsigned gap0[41];
+-	volatile unsigned Status;
+-	unsigned gap1;
+-	AudioDevice * Device;
+-	unsigned gap2[10];
+-	AudioAttribs attribs;
+-	struct AudioDriverChannel * drvData;
+-	AudioChannelCB * drvCBNextFrame;
+-	AudioChannelCB * drvCBNextSample;
+-	AudioChannelCB * drvCBSampleDone;
+-	AudioSample * sample;
+-	unsigned gap4;
+-	void * frameData;
+-	int bytesInFrame;
+-	unsigned gap5;
+-	AudioFormat current_format;
+-	unsigned gap6;
+-	int drv_format_changed;
+-	unsigned gap7;
+-	TimeStamp time_min_frame;
+-	TimeStamp time_buffer;
+-};
+-
+-struct AudioSystem
+-{
+-	unsigned gap0[6];
+-	int numUnits;
+-};
+-
+-typedef int(__fastcall AudioDriverChannelFn)(AudioChannel * chan);
+-
+-struct AudioDriver
+-{
+-	void * data;
+-	AudioDriverChannelFn * openChannel;
+-	AudioDriverChannelFn * closeChannel;
+-	AudioDriverChannelFn * start;
+-	AudioDriverChannelFn * stop;
+-	AudioDriverChannelFn * pause;
+-	AudioDriverChannelFn * resume;
+-	AudioDriverChannelFn * check;
+-	AudioDriverChannelFn * update;
+-	AudioDriverChannelFn * queueIt;
+-	AudioDriverChannelFn * lock;
+-	AudioDriverChannelFn * unlock;
+-};
+-
+-struct AudioSystemMaster
+-{
+-	const char * name;
+-	unsigned reserved;
+-	unsigned props;
+-	unsigned state;
+-	unsigned stamp;
+-	int(__fastcall * load)(AudioSystem * system);
+-	void(__fastcall * unload)(AudioSystem * system);
+-	int(__fastcall * open)(AudioDevice * dev);
+-	void(__fastcall * close)(AudioDevice * dev);
+-	AudioDriver * driver;
+-};
++// The driver, mixer and streamer must use the same native structure layout.
++// i386 padding arrays alias pointers and callback slots on a 64-bit host.
++#include "auddev.h"
++#define mAUDIO_CTRL_ACTIVE (mAUDIO_CTRL_PLAYING | mAUDIO_CTRL_PAUSED)
+ 
+ void __cdecl DebugString(const char * fmt, ...);
+--- a/include/audlist.h
++++ b/include/audlist.h
+@@ -5,5 +5,5 @@
+ #pragma once
+ 
+-typedef int Priority;
++typedef std::intptr_t Priority;
+ 
+ struct ListNode
+--- a/include/building.h
++++ b/include/building.h
+@@ -301,5 +301,5 @@
+ 		virtual void Repair(int control) override;
+ 		virtual void Sell_Back(int control) override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
+ 		virtual void AI(void) override;
+ 		virtual void Cloaking_AI(bool fast) override;
+--- a/include/cdcntrl.h
++++ b/include/cdcntrl.h
+@@ -64,5 +64,5 @@
+ typedef struct _DIOC_REGISTERS {
+     DWORD reg_EBX;
+-    DWORD reg_EDX;
++    DWORD_PTR reg_EDX;
+     DWORD reg_ECX;
+     DWORD reg_EAX;
+--- a/include/csf.h
++++ b/include/csf.h
+@@ -25,11 +25,13 @@
+ struct CSFHeader
+ {
+-	unsigned long Signature;
++	std::uint32_t Signature;
+ 	int CSFVersion;
+ 	int NumLabels;
+ 	int NumValues;
+-	unsigned long Unused;
++	std::uint32_t Unused;
+ 	CSFLanguages Language;
+ };
++
++static_assert(sizeof(CSFHeader) == 24);
+ 
+ struct CSFLabel
+--- a/include/foot.h
++++ b/include/foot.h
+@@ -229,5 +229,5 @@
+ 		virtual void Compute_CRC(CRCEngine &) const override;
+ 		virtual Coord Destination_Coord(TechnoClass * docker = NULL) const override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
+ 		virtual bool Can_Demolish(void) const override;
+ 		bool Is_Recruitable(HouseClass const * house=NULL) const;
+--- a/include/globals.h
++++ b/include/globals.h
+@@ -242,5 +242,5 @@
+ extern GroundType  				Ground[LAND_COUNT];
+ 
+-extern int LParam;
++extern std::intptr_t LParam;
+ 
+ extern char const *							LandName[LAND_COUNT];
+--- a/include/infantry.h
++++ b/include/infantry.h
+@@ -94,5 +94,5 @@
+ 		virtual bool CanCheer(void) const override;
+ 		virtual void Cheer(bool force) override;
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+ 		virtual bool IsDisguisedAs(HouseClass * house) const override;
+ 		virtual ObjectTypeClass * GetDisguise(bool against_allies) const override;
+--- a/include/ipxgconn.h
++++ b/include/ipxgconn.h
+@@ -51,5 +51,5 @@
+ 		virtual int Get_Packet (void * buf, int *buflen,
+ 			IPXAddressClass *address, unsigned short *product_id);
+-		virtual int vt_entry_38(int a1, int a2, int a3, int a4, int a5, int a6);
++		virtual int vt_entry_38(int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6);
+ 		virtual void vt_entry_3C(int a1);
+ 		virtual int vt_entry_40(IPXAddressClass *address, unsigned short port);
+--- a/include/ipxmgr.h
++++ b/include/ipxmgr.h
+@@ -57,5 +57,5 @@
+ 		int Get_Global_Message (void *buf, int *buflen, IPXAddressClass *address,
+ 			unsigned short *product_id);
+-		int Global_Channel_Op (int a1, int a2, int a3, int a4, int a5, int a6);
++		int Global_Channel_Op (int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6);
+ 		void Global_Channel_Op_3C (int a1);
+ 		int Send_Lobby_Message (void *buf, int buflen, bool ack_req);
+--- a/include/isotype.h
++++ b/include/isotype.h
+@@ -68,9 +68,11 @@
+ 		IsoTileRecord const * Fetch_Record_Pointer(int index) const
+ 		{
+-			return(Tiles[index % Tile_Count()]);
++			return Fetch_Record_Pointer_Unsafe(index % Tile_Count());
+ 		}
+ 		IsoTileRecord const * Fetch_Record_Pointer_Unsafe(int index) const
+ 		{
+-			return(Tiles[index]);
++			// TMP records are addressed by 32-bit offsets from the file header.
++			const auto offset = Tiles[index];
++			return offset ? reinterpret_cast<const IsoTileRecord *>(reinterpret_cast<const unsigned char *>(this) + offset) : nullptr;
+ 		}
+ 
+@@ -102,5 +104,5 @@
+ 		int Height;
+ 
+-		IsoTileRecord *Tiles[1];
++		std::uint32_t Tiles[1];
+ 
+ 	private:
+@@ -110,4 +112,6 @@
+ };
+ #pragma pack()
++
++static_assert(sizeof(IsoTileSet) == 20);
+ 
+ class IsometricTileTypeClass : public ObjectTypeClass
+--- a/include/iswizzle.h
++++ b/include/iswizzle.h
+@@ -22,6 +22,6 @@
+ 	virtual HRESULT STDMETHODCALLTYPE Reset(void) = 0;
+ 	virtual HRESULT STDMETHODCALLTYPE Swizzle(void *__RPC_FAR *pointer) = 0;
+-	virtual HRESULT STDMETHODCALLTYPE Fetch_Swizzle_ID(void *pointer, LONG *id) = 0;
+-	virtual HRESULT STDMETHODCALLTYPE Here_I_Am(LONG id, void *pointer) = 0;
++	virtual HRESULT STDMETHODCALLTYPE Fetch_Swizzle_ID(void *pointer, LONG_PTR *id) = 0;
++	virtual HRESULT STDMETHODCALLTYPE Here_I_Am(LONG_PTR id, void *pointer) = 0;
+ 	virtual HRESULT STDMETHODCALLTYPE Save_Interface(IStream *stream, IUnknown *pointer) = 0;
+ 	virtual HRESULT STDMETHODCALLTYPE Load_Interface(IStream *stream, GUID *riid, void **pointer) = 0;
+--- a/include/keyboard.h
++++ b/include/keyboard.h
+@@ -35,5 +35,5 @@
+ 		bool Down(unsigned short key);
+ 
+-		int Message_Handler(HWND hwnd, UINT message, UINT wParam, LONG lParam);
++		int Message_Handler(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam);
+ 
+ 		int MouseQX;
+--- a/include/ldprgmgr.h
++++ b/include/ldprgmgr.h
+@@ -22,5 +22,5 @@
+ 		void FUN_00554370(void);
+ 
+-		virtual bool INoticeSink_Unknown(DWORD message, DWORD extra);
++		virtual bool INoticeSink_Unknown(DWORD message, DWORD_PTR extra);
+ 
+ 
+--- a/include/mixfile.h
++++ b/include/mixfile.h
+@@ -57,4 +57,6 @@
+ 		#pragma pack()
+ 
++		static_assert(sizeof(FileHeader) == 6 && sizeof(SubBlock) == 12);
++
+ 		int Count;
+ 
+--- a/include/mpcoop.h
++++ b/include/mpcoop.h
+@@ -42,8 +42,8 @@
+ 		virtual void DrawTeamDropdown(HWND hwnd, DynamicVectorClass<MultiMission const *> * maps, MultiMission const * map) override;
+ 		virtual void PopulateTeamDropdownForPlayer(HWND hwnd, int index) override;
+-		virtual bool vt_entry_5C(unsigned a, unsigned b, unsigned c) override;
++		virtual bool vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c) override;
+ 		virtual bool vt_entry_60(void) override;
+ 		virtual bool vt_entry_64(void) override;
+-		virtual void vt_entry_74(unsigned a, unsigned b) override;
++		virtual void vt_entry_74(unsigned a, std::uintptr_t b) override;
+ 		virtual void vt_entry_78(HWND dialog) override;
+ 		virtual bool UnfixAlliances(void) override;
+--- a/include/mpsiege.h
++++ b/include/mpsiege.h
+@@ -42,4 +42,4 @@
+ 		virtual bool StartingPositionsToHouseBaseCells2(bool arg) override;
+ 		virtual void CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * teams) override;
+-		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused) override;
++		virtual bool SpawnBaseUnits(HouseClass * house, std::uintptr_t unused) override;
+ };
+--- a/include/mpunholyalliance.h
++++ b/include/mpunholyalliance.h
+@@ -16,4 +16,4 @@
+ 		virtual bool vt_entry_14(WideWstring * message) override;
+ 		virtual bool vt_entry_18(void) override;
+-		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused) override;
++		virtual bool SpawnBaseUnits(HouseClass * house, std::uintptr_t unused) override;
+ };
+--- a/include/msanim.h
++++ b/include/msanim.h
+@@ -63,4 +63,6 @@
+ };
+ 
++static_assert(sizeof(SHPStruct) == 8 && sizeof(SHPFrame) == 24);
++
+ class SHPFile : public SHPStruct
+ {
+--- a/include/multiplayer.h
++++ b/include/multiplayer.h
+@@ -77,5 +77,5 @@
+ 		virtual bool vt_entry_54(int index, DynamicVectorClass<int> picks);
+ 		virtual bool vt_entry_58(int index, DynamicVectorClass<int> picks, char const * map, char const * name);
+-		virtual bool vt_entry_5C(unsigned a, unsigned b, unsigned c);
++		virtual bool vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c);
+ 		virtual bool vt_entry_60(void);
+ 		virtual bool vt_entry_64(void);
+@@ -83,5 +83,5 @@
+ 		virtual int RandomHumanCountryIndex(void);
+ 		virtual int RandomAICountryIndex(void);
+-		virtual void vt_entry_74(unsigned a, unsigned b);
++		virtual void vt_entry_74(unsigned a, std::uintptr_t b);
+ 		virtual void vt_entry_78(HWND dialog);
+ 		virtual bool UnfixAlliances(void);
+@@ -104,5 +104,5 @@
+ 		virtual void CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * teams);
+ 		virtual Cell * AssignStartingPositionsToHouse(Cell * result, int house, DynamicVectorClass<Cell> * coords, unsigned char * satisfied);
+-		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused);
++		virtual bool SpawnBaseUnits(HouseClass * house, std::uintptr_t unused);
+ 		virtual bool GenerateStartingUnits(HouseClass * house, int & amount);
+ 
+--- a/include/notice.h
++++ b/include/notice.h
+@@ -9,5 +9,5 @@
+ {
+ 	public:
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) = 0;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) = 0;
+ };
+ 
+--- a/include/object.h
++++ b/include/object.h
+@@ -250,5 +250,5 @@
+ 		virtual void Per_Cell_Process(PCPType) {}
+ 		virtual BuildingClass * Who_Can_Build_Me(bool intheory, bool legal) const;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param);
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param);
+ 		virtual bool Revealed(HouseClass * house);
+ 		virtual void Repair(int);
+--- a/include/ownrdraw.h
++++ b/include/ownrdraw.h
+@@ -16,5 +16,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -104,5 +104,5 @@
+ 	struct WinNode {
+ 		WinNode *next;
+-		int id;
++		LPARAM id;
+ 		wchar_t *text;
+ 		int data;
+--- a/include/priority.h
++++ b/include/priority.h
+@@ -50,6 +50,6 @@
+ 		T ** Heap;
+ 
+-		unsigned MaxNodePointer;
+-		unsigned MinNodePointer;
++		std::uintptr_t MaxNodePointer;
++		std::uintptr_t MinNodePointer;
+ };
+ 
+@@ -58,5 +58,5 @@
+ {
+ 	MaxNodePointer = 0;
+-	MinNodePointer = UINT_MAX;
++	MinNodePointer = UINTPTR_MAX;
+ 	ActiveCount = 0;
+ 	Size = size;
+@@ -105,10 +105,10 @@
+ 	ActiveCount++;
+ 
+-	if ((unsigned)&node > MaxNodePointer) {
+-		MaxNodePointer = (unsigned)&node;
+-	}
+-
+-	if ((unsigned)&node < MinNodePointer) {
+-		MinNodePointer = (unsigned)&node;
++	if ((std::uintptr_t)&node > MaxNodePointer) {
++		MaxNodePointer = (std::uintptr_t)&node;
++	}
++
++	if ((std::uintptr_t)&node < MinNodePointer) {
++		MinNodePointer = (std::uintptr_t)&node;
+ 	}
+ 
+@@ -174,5 +174,5 @@
+ 					Heap[index] = last;
+ 					for (int i = 1; i <= ActiveCount; i++) {
+-						if ((unsigned)Heap[i] < MinNodePointer || (unsigned)Heap[i] > MaxNodePointer) {
++						if ((std::uintptr_t)Heap[i] < MinNodePointer || (std::uintptr_t)Heap[i] > MaxNodePointer) {
+ 							volatile int div_zero = 0;
+ 							div_zero = 1 / div_zero;
+@@ -183,5 +183,5 @@
+ 					Heapify(index);
+ 					for (int i = 1; i <= ActiveCount; i++) {
+-						if ((unsigned)Heap[i] < MinNodePointer || (unsigned)Heap[i] > MaxNodePointer) {
++						if ((std::uintptr_t)Heap[i] < MinNodePointer || (std::uintptr_t)Heap[i] > MaxNodePointer) {
+ 							volatile int div_zero = 0;
+ 							div_zero = 1 / div_zero;
+--- a/include/progress.h
++++ b/include/progress.h
+@@ -64,5 +64,5 @@
+ 		void * Buffer;
+ 		bool BufferOwned;
+-		int Background;
++		std::intptr_t Background;
+ 		bool IsActive;
+ 		char PlayerCount;
+--- a/include/radio.h
++++ b/include/radio.h
+@@ -50,6 +50,6 @@
+ 		virtual void Detach(AbstractClass const * target, bool all = true) override;
+ 		virtual void Compute_CRC(CRCEngine &) const override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
+-		virtual RadioMessageType Transmit_Message(RadioMessageType message, int & param, RadioClass * to=NULL);
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
++		virtual RadioMessageType Transmit_Message(RadioMessageType message, std::intptr_t & param, RadioClass * to=NULL);
+ 		virtual RadioMessageType Transmit_Message(RadioMessageType message, RadioClass * to);
+ 		virtual RadioMessageType Transmit_Message(RadioMessageType message);
+--- a/include/scroll.h
++++ b/include/scroll.h
+@@ -46,5 +46,5 @@
+ 		ActionType What_Action(Cell const & cell, ObjectClass * object, bool check_fog);
+ 
+-		void Message_Handler(HWND hwnd, UINT & message, UINT & wParam, LONG & lParam);
++		void Message_Handler(HWND hwnd, UINT & message, WPARAM & wParam, LPARAM & lParam);
+ 
+ 	protected:
+--- a/include/sha.h
++++ b/include/sha.h
+@@ -69,7 +69,8 @@
+ 
+ 		typedef union {
+-			unsigned long Long[5];
++			std::uint32_t Long[5];
+ 			unsigned char Char[20];
+ 		} SHADigest;
++		static_assert(sizeof(SHADigest) == 20, "CCINI and MIX reserve 20 digest bytes");
+ 
+ 		/*
+--- a/include/shapeset.h
++++ b/include/shapeset.h
+@@ -74,4 +74,6 @@
+ 		};
+ 
++		static_assert(sizeof(ShapeRecord) == 24);
++
+ 		bool Is_Shape_Index_Valid(int index) const {return(unsigned(index) < unsigned(Count));}
+ 
+@@ -89,4 +91,6 @@
+ };
+ #pragma pack(pop)
++
++static_assert(sizeof(ShapeSet) == 8);
+ 
+ inline void * ShapeSet::Get_Data(int shape) const
+--- a/include/swizzle.h
++++ b/include/swizzle.h
+@@ -17,5 +17,5 @@
+ {
+ 	public:
+-		SwizzlePointerClass(LONG id = 0, void *pointer = NULL) : ID(id), Pointer(pointer) {}
++		SwizzlePointerClass(LONG_PTR id = 0, void *pointer = NULL) : ID(id), Pointer(pointer) {}
+ 
+ 		bool operator==(const SwizzlePointerClass &that) const { return(ID == that.ID); }
+@@ -29,5 +29,5 @@
+ 		 * they can be walked in step.
+ 		 */
+-		LONG ID;
++		LONG_PTR ID;
+ 
+ 		/*
+@@ -52,6 +52,6 @@
+ 
+ 		virtual HRESULT STDMETHODCALLTYPE Swizzle(void **pointer);
+-		virtual HRESULT STDMETHODCALLTYPE Fetch_Swizzle_ID(void *pointer, LONG *id) override;
+-		virtual HRESULT STDMETHODCALLTYPE Here_I_Am(LONG id, void *pointer) override;
++		virtual HRESULT STDMETHODCALLTYPE Fetch_Swizzle_ID(void *pointer, LONG_PTR *id) override;
++		virtual HRESULT STDMETHODCALLTYPE Here_I_Am(LONG_PTR id, void *pointer) override;
+ 		virtual HRESULT STDMETHODCALLTYPE Save_Interface(IStream *stream, IUnknown *pointer) override { return(E_NOTIMPL); }
+ 		virtual HRESULT STDMETHODCALLTYPE Load_Interface(IStream *stream, CLSID *riid, void **pointer) { return(E_NOTIMPL); }
+@@ -86,5 +86,5 @@
+ 
+ template<class T>
+-inline void Swizzle_Here_I_Am(LONG id, T *ptr)
++inline void Swizzle_Here_I_Am(LONG_PTR id, T *ptr)
+ {
+ 	Swizzler.Here_I_Am(id, (void*)ptr);
+--- a/include/tab.h
++++ b/include/tab.h
+@@ -23,5 +23,5 @@
+ 		virtual void DisposeOfArt(void) override;
+ 		virtual bool Activate(int control) override;
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+ 
+ 		void Draw_Credits_Tab(void);
+--- a/include/techno.h
++++ b/include/techno.h
+@@ -657,5 +657,5 @@
+ 		virtual void AI(void) override;
+ 		virtual bool Revealed(HouseClass * house) override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
+ 
+ #ifdef _DEBUG
+--- a/include/tooltip.h
++++ b/include/tooltip.h
+@@ -23,5 +23,5 @@
+ 	Rect Region;
+ 
+-	int Text;
++	std::intptr_t Text;
+ 
+ 	bool Flag;
+--- a/include/unit.h
++++ b/include/unit.h
+@@ -111,5 +111,5 @@
+ 
+ 		virtual FacingType Desired_Load_Dir(ObjectClass * passenger, Cell & moveto) const override;
+-		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
++		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
+ 
+ 		virtual void AI(void) override;
+@@ -147,5 +147,5 @@
+ 		virtual MoveType Can_Enter_Cell(CellClass const * cell, FacingType dir = FACING_NONE, int cell_height = -1, CellClass const * = 0, bool = true) const override;
+ 		virtual void Per_Cell_Process(PCPType why) override;
+-		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
++		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+ 
+ 		static void Read_INI(CCINIClass & ini);
+--- a/include/unvqtblc.h
++++ b/include/unvqtblc.h
+@@ -14,7 +14,7 @@
+ void Hicolor_Translate(void *buffer, int size);
+ 
+-void __cdecl UnVQ2_4x4_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
+-void __cdecl UnVQ2_4x2_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
++void __cdecl UnVQ2_4x4_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
++void __cdecl UnVQ2_4x2_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
+ 
+-void __cdecl UnVQ1_4x4_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
+-void __cdecl UnVQ1_4x2_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
++void __cdecl UnVQ1_4x4_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
++void __cdecl UnVQ1_4x2_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
+--- a/include/vqalib/cmp.h
++++ b/include/vqalib/cmp.h
+@@ -24,7 +24,7 @@
+ 
+ {
+-	long dwPredicted;
++	int dwPredicted;
+ 	short wIndex;
+-	long dwPredicted2;
++	int dwPredicted2;
+ 	short wIndex2;
+ };
+@@ -34,5 +34,5 @@
+ 
+ extern "C" {
+-unsigned long __cdecl VQA_LCW_Uncompress(char const *source, char *dest, unsigned long length);
++unsigned int __cdecl VQA_LCW_Uncompress(char const *source, char *dest, unsigned int length);
+ }
+ 
+@@ -40,5 +40,5 @@
+ 
+ extern "C" {
+-long __cdecl AudioUnzap(void *source, void *dest, long);
++int __cdecl AudioUnzap(void *source, void *dest, int);
+ }
+ 
+@@ -46,5 +46,5 @@
+ void __cdecl sosCODECInitStream_VQASNJ(_VQA_SOS_COMPRESS_INFO *, unsigned short idx, unsigned int pred);
+ void __cdecl VQA_sosCODECInitStream(_VQA_SOS_COMPRESS_INFO *);
+-void __cdecl VQA_sosCODECDecompressData(void *src, void *dst, unsigned short wBitSize, unsigned short wChannels, unsigned long dwUnCompSize, _VQA_SOS_COMPRESS_INFO *sosinfo);
++void __cdecl VQA_sosCODECDecompressData(void *src, void *dst, unsigned short wBitSize, unsigned short wChannels, unsigned int dwUnCompSize, _VQA_SOS_COMPRESS_INFO *sosinfo);
+ }
+ 
+--- a/include/vqalib/unvq.h
++++ b/include/vqalib/unvq.h
+@@ -42,42 +42,42 @@
+ 
+ void __cdecl UnVQ2_C1_4x4(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ1_C4_4x4(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C4_4x4(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ1_C4_4x2(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C4_4x2(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C0_4x4_TRANS(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C0_4x4_KEY(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C0_4x4_TRANS_HALF(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C0_4x2_TRANS(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl UnVQ2_C0_4x2_KEY(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ 
+@@ -86,42 +86,42 @@
+ #endif
+ void __cdecl ASM_UnVQ1_C1_TABLE(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ1_C1_TABLE_ALT(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_4x2(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_4x4(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_4x4_HALF(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_6(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ1_C1_4x4(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_8(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_9(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ void __cdecl ASM_UnVQ_10(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ #ifdef __cplusplus
+--- a/include/vqalib/vqafile.h
++++ b/include/vqalib/vqafile.h
+@@ -39,5 +39,5 @@
+ #include "iff.h"
+ 
+-#if defined(__WATCOMC__) || defined(_MSC_VER) || defined(__linux__)
++#if defined(__WATCOMC__) || defined(_MSC_VER) || defined(__linux__) || defined(__APPLE__)
+ #pragma pack(push,1)
+ #endif
+@@ -100,5 +100,5 @@
+ 	 * still allocates correctly.
+ 	 */
+-	unsigned long MaxCBSize;
++	unsigned int MaxCBSize;
+ 
+ 	/*
+@@ -108,6 +108,7 @@
+ 	 * VQAHDF_SNDJUMP flag and this is zero, half a second is assumed.
+ 	 */
+-	unsigned long AudioPreload;
++	unsigned int AudioPreload;
+ } VQAHeader;
++static_assert(sizeof(VQAHeader) == 42);
+ 
+ /* Version type. */
+@@ -237,5 +238,5 @@
+ #define ID_VPDZ MAKE_ID('V','P','D','Z')
+ 
+-#if defined(__WATCOMC__) || defined(_MSC_VER) || defined(__linux__)
++#if defined(__WATCOMC__) || defined(_MSC_VER) || defined(__linux__) || defined(__APPLE__)
+ #pragma pack(pop)
+ #endif
+--- a/include/vqalib/vqaplay.h
++++ b/include/vqalib/vqaplay.h
+@@ -159,5 +159,5 @@
+ 
+ // UnVQ functions must be this type
+-typedef void  (__cdecl *UNVQ_FUNC)(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
++typedef void  (__cdecl *UNVQ_FUNC)(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
+ 
+ // Handlers must be this type
+--- a/include/vqalib/vqaplayp.h
++++ b/include/vqalib/vqaplayp.h
+@@ -109,6 +109,6 @@
+  */
+ typedef struct _ChunkHeader {
+-	unsigned long id;
+-	unsigned long size;
++	unsigned int id;
++	unsigned int size;
+ } ChunkHeader;
+ 
+@@ -127,7 +127,9 @@
+ 
+ typedef struct _VQAClipper {
+-	unsigned long Width;
+-	unsigned long Height;
++	unsigned int Width;
++	unsigned int Height;
+ } VQAClipper;
++
++static_assert(sizeof(ChunkHeader) == 8 && sizeof(ZAPHeader) == 4 && sizeof(VQAClipper) == 8);
+ 
+ 
+@@ -458,5 +460,5 @@
+ 	struct HEADER {
+ 		unsigned short Count;
+-		unsigned long Flags;
++		unsigned int Flags;
+ 		unsigned short Pad;
+ 	};
+@@ -477,5 +479,5 @@
+ 	struct HEADER {
+ 		unsigned short Count;
+-		unsigned long Flags;
++		unsigned int Flags;
+ 		unsigned short Pad;
+ 	};
+@@ -507,6 +509,6 @@
+ struct VQAMFCInfo {
+ 	struct HEADER {
+-		unsigned long StaticCount;
+-		unsigned long Count;
++		unsigned int StaticCount;
++		unsigned int Count;
+ 
+ 		/// Unused
+@@ -523,5 +525,5 @@
+ 		int     KeyFrame;
+ 
+-		unsigned long ChunkID;
++		unsigned int ChunkID;
+ 		char    Pad[0x10];
+ 	};
+@@ -529,5 +531,5 @@
+ 
+ 	struct TABLE {
+-		unsigned long ChunkID;
++		unsigned int ChunkID;
+ 
+ 		/*
+@@ -549,5 +551,5 @@
+ 
+ 	struct DATA2 {
+-		unsigned long Count;
++		unsigned int Count;
+ 
+ 		/*
+@@ -559,6 +561,6 @@
+ 		struct DATA {
+ 			char    *Buffer;
+-			unsigned long Size;
+-			long Frame;
++			unsigned int Size;
++			int Frame;
+ 		};
+ 		DATA *Data;
+@@ -569,5 +571,5 @@
+ struct VQAMSCInfo {
+ 	struct HEADER {
+-		unsigned long Count;
++		unsigned int Count;
+ 
+ 		/// Unused
+@@ -577,5 +579,5 @@
+ 
+ 	struct TABLE {
+-		unsigned long ChunkID;
++		unsigned int ChunkID;
+ 
+ 		/*
+@@ -592,5 +594,5 @@
+ 
+ 	struct DATA2 {
+-		unsigned long Count;
++		unsigned int Count;
+ 
+ 		/*
+@@ -602,6 +604,6 @@
+ 		struct DATA {
+ 			char    *Buffer;
+-			unsigned long Size;
+-			long Frame;
++			unsigned int Size;
++			int Frame;
+ 		};
+ 		DATA *Data;
+@@ -723,5 +725,5 @@
+ 	VQACodebookInfo CodebookInfo;
+ 	VQAPaletteInfo	PaletteInfo;
+-	long			*Foff;
++	int			*Foff;
+ 	long			Max_CB_Size;
+ 	long			Max_Ptr_Size;
+--- a/include/wspipx.h
++++ b/include/wspipx.h
+@@ -17,5 +17,5 @@
+ 		IPXInterfaceClass (void);
+ 		int Get_Network_Card_Address (int card_number, SOCKADDR_IPX *addr);
+-		virtual int Message_Handler(HWND window, UINT message, UINT wParam, LONG lParam) override;
++		virtual int Message_Handler(HWND window, UINT message, WPARAM wParam, LPARAM lParam) override;
+ 		virtual bool Open_Socket ( SOCKET socketnum ) override;
+ 
+--- a/include/wsproto.h
++++ b/include/wsproto.h
+@@ -80,5 +80,5 @@
+ 		};
+ 
+-		virtual int Message_Handler(HWND, UINT, UINT, LONG) {
++		virtual int Message_Handler(HWND, UINT, WPARAM, LPARAM) {
+ 			return(1);
+ 		}
+--- a/include/wspudp.h
++++ b/include/wspudp.h
+@@ -27,5 +27,5 @@
+ 		virtual int Protocol_Event_Message (SOCKET socketnum) override;
+ 		virtual bool Open_Socket ( SOCKET socketnum ) override;
+-		virtual int Message_Handler(HWND window, UINT message, UINT wParam, LONG lParam) override;
++		virtual int Message_Handler(HWND window, UINT message, WPARAM wParam, LPARAM lParam) override;
+ 		virtual int Get_Num_Local_Addresses(void) override;
+ 		virtual unsigned char *Get_Local_Address(int index) override;
+--- a/src/abstract.cpp
++++ b/src/abstract.cpp
+@@ -137,5 +137,5 @@
+ 	}
+ 
+-	ULONG id = (ULONG)this;
++	ULONG_PTR id = (ULONG_PTR)this;
+ 
+ 	HRESULT result = stream->Write(&id, sizeof(id), NULL);
+@@ -160,5 +160,5 @@
+ 	}
+ 
+-	ULONG id;
++	ULONG_PTR id;
+ 
+ 	HRESULT result = stream->Read(&id, sizeof(id), NULL);
+@@ -181,5 +181,5 @@
+ 	}
+ 
+-	pcbSize->QuadPart = sizeof(int) + Fetch_Object_Size();
++	pcbSize->QuadPart = sizeof(ULONG_PTR) + Fetch_Object_Size();
+ 	return(S_OK);
+ }
+@@ -271,5 +271,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00410580
+-bool AbstractClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
++bool AbstractClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+ {
+ 	return(false);
+--- a/src/abstype.cpp
++++ b/src/abstype.cpp
+@@ -50,6 +50,6 @@
+ {
+ 	if (ininame == NULL) {
+-		char pstr[16];
+-		sprintf(pstr, "%08X", (unsigned int)this);
++		char pstr[24];
++		snprintf(pstr, sizeof(pstr), "%p", (void*)this);
+ 		IniName = TStringID<24>(pstr);
+ 	} else {
+--- a/src/ahandle.cpp
++++ b/src/ahandle.cpp
+@@ -44,5 +44,5 @@
+ long __cdecl Resume_Audio_Handler(VQAHandleP *vqap);
+ long __cdecl Load_Audio_Handler(VQAHandleP *vqap, void *buffer, long nbytes);
+-void CALLBACK AudioCallback(UINT uTimerID, UINT, DWORD dwUser, DWORD, DWORD);
++void CALLBACK AudioCallback(UINT uTimerID, UINT, DWORD_PTR dwUser, DWORD_PTR, DWORD_PTR);
+ 
+ inline unsigned long Get_Playback_Position(VQAHandle *vqa, Ahandle *audio, VQAConfig *config)
+@@ -298,5 +298,5 @@
+ 		if (timeBeginPeriod(1000/VQA_TIMETICKS) != TIMERR_NOCANDO) {
+ 			DebugString("Creating VQ audio timer thread\n");
+-			handle->TimerHandle = timeSetEvent ( 1000/VQA_TIMETICKS , 1 , AudioCallback , (DWORD)vqap , TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
++			handle->TimerHandle = timeSetEvent ( 1000/VQA_TIMETICKS , 1 , AudioCallback , (DWORD_PTR)vqap , TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
+ 			DebugString("VQ audio handler opened OK\n");
+ 			if (handle->TimerHandle != 0) {
+@@ -500,5 +500,5 @@
+ 
+ // FUNCTION: GAMEMD 0x004123A0
+-void CALLBACK AudioCallback ( UINT uTimerID, UINT, DWORD dwUser, DWORD, DWORD )
++void CALLBACK AudioCallback ( UINT uTimerID, UINT, DWORD_PTR dwUser, DWORD_PTR, DWORD_PTR )
+ {
+ 	Ahandle  	*audio;
+--- a/src/aircraft.cpp
++++ b/src/aircraft.cpp
+@@ -2006,5 +2006,5 @@
+ 
+ // FUNCTION: GAMEMD 0x004190B0
+-RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	AbstractClass * target;
+@@ -2114,5 +2114,5 @@
+ 
+ 					if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER) {
+-						param = (int)this;
++						param = reinterpret_cast<std::intptr_t>(this);
+ 						if (Transmit_Message(RADIO_MOVE_HERE, param, from) != RADIO_ROGER) {
+ 							Transmit_Message(RADIO_OVER_OUT, from);
+@@ -3149,5 +3149,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0041BC30
+-bool AircraftClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
++bool AircraftClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+ {
+ 	if (IsAttackedByLocomotor) {
+--- a/src/bfiofile2.cpp
++++ b/src/bfiofile2.cpp
+@@ -26,6 +26,6 @@
+ extern "C" {
+ __declspec(dllimport) BinkInfo * __stdcall BinkOpen(void const *, unsigned int);
+-__declspec(dllimport) int __stdcall BinkSetSoundSystem(void *, unsigned int);
+-__declspec(dllimport) void * __stdcall BinkOpenDirectSound(unsigned int);
++__declspec(dllimport) int __stdcall BinkSetSoundSystem(void *, UINT_PTR);
++__declspec(dllimport) void * __stdcall BinkOpenDirectSound(UINT_PTR);
+ __declspec(dllimport) int __stdcall BinkSetVolume(BinkInfo *, int);
+ __declspec(dllimport) int __stdcall BinkDDSurfaceType(void *);
+@@ -104,5 +104,5 @@
+ 	StartFrame = 0;
+ 	if (FUN_00407000()) {
+-		BinkSetSoundSystem(reinterpret_cast<void*>(BinkOpenDirectSound), (unsigned int)GetDirectSoundObject());
++		BinkSetSoundSystem(reinterpret_cast<void*>(BinkOpenDirectSound), (UINT_PTR)GetDirectSoundObject());
+ 	}
+ 	bool exists = (RawFileClass(name).Is_Available(0) == 1);
+--- a/src/building.cpp
++++ b/src/building.cpp
+@@ -461,5 +461,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0043C2D0
+-RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	switch (message) {
+@@ -576,5 +576,5 @@
+ 					return(RADIO_NEGATIVE);
+ 				}
+-				param = (int)&Map[Get_Coord()];
++				param = (std::intptr_t)&Map[Get_Coord()];
+ 				Transmit_Message(RADIO_MOVE_HERE, param, from);
+ 				return(RADIO_ROGER);
+@@ -608,7 +608,7 @@
+ 
+ 			if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER || needs_to_move) {
+-				param = (int)this;
++				param = reinterpret_cast<std::intptr_t>(this);
+ 				if (Class->IsDockUnload || Class->IsWeeder) {
+-					param = (int)&Map[Get_Cell() + Cell(3, 1)];
++					param = (std::intptr_t)&Map[Get_Cell() + Cell(3, 1)];
+ 
+ 					if (Transmit_Message(RADIO_MOVE_HERE, param, from) == RADIO_YEA_NOW_WHAT) {
+@@ -619,5 +619,5 @@
+ 					}
+ 				} else if (Class->IsHelipad) {
+-					param = (int)this;
++					param = reinterpret_cast<std::intptr_t>(this);
+ 					if (Transmit_Message(RADIO_MOVE_HERE, param, from) == RADIO_YEA_NOW_WHAT) {
+ 						Transmit_Message(RADIO_TETHER);
+--- a/src/campscor.cpp
++++ b/src/campscor.cpp
+@@ -551,5 +551,5 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ namespace OwnerDraw {
+@@ -656,5 +656,5 @@
+ 	HWND item;
+ 	int i;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return rc;
+@@ -1063,5 +1063,5 @@
+ void __fastcall FUN_00603D30(HWND item, Surface * surface);
+ void __fastcall Darken_Surface(Surface * surface, bool flag);
+-int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+ void Call_Back(void);
+ 
+@@ -1171,5 +1171,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ }
+@@ -1427,5 +1427,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ namespace OwnerDraw {
+@@ -1443,5 +1443,5 @@
+ 	HWND item;
+ 	int i;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return rc;
+--- a/src/cdcntrl.cpp
++++ b/src/cdcntrl.cpp
+@@ -330,5 +330,5 @@
+ 	regs.reg_EBX = drive;
+ 	regs.reg_ECX = MAKEWORD(0x48, 0x08);
+-	regs.reg_EDX = (DWORD)&unlock_params;
++	regs.reg_EDX = (DWORD_PTR)&unlock_params;
+ 
+ 	result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
+@@ -356,5 +356,5 @@
+ 		regs.reg_EBX = drive;
+ 		regs.reg_ECX = MAKEWORD(0x48, 0x08);
+-		regs.reg_EDX = (DWORD)&unlock_params;
++		regs.reg_EDX = (DWORD_PTR)&unlock_params;
+ 
+ 		result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
+@@ -383,5 +383,5 @@
+ 	regs.reg_EBX = drive;
+ 	regs.reg_ECX = MAKEWORD(0x48, 0x08);
+-	regs.reg_EDX = (DWORD)&unlock_params;
++	regs.reg_EDX = (DWORD_PTR)&unlock_params;
+ 
+ 	result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
+--- a/src/cell.cpp
++++ b/src/cell.cpp
+@@ -2347,5 +2347,5 @@
+ 			int value = tiberium->CreditValue;
+ 			if (pregame) {
+-				Overlay = (OverlayType)Random_Pick((int)tiberium->Overlay, (int)&tiberium->Overlay[tiberium->Variety - 1]);
++				Overlay = (OverlayType)(tiberium->Overlay->Fetch_Heap_ID() + Random_Pick(0, tiberium->Variety - 1));
+ 			}
+ 
+--- a/src/display.cpp
++++ b/src/display.cpp
+@@ -2513,5 +2513,5 @@
+ 		if (cptr->Tag != NULL) {
+ 			if (cptr->Tag->Class != NULL) {
+-				tag = (unsigned int)cptr->Tag->Class;
++				tag = static_cast<unsigned>(cptr->Tag->Class->Fetch_Heap_ID());
+ 			}
+ 		}
+--- a/src/facing.cpp
++++ b/src/facing.cpp
+@@ -334,5 +334,5 @@
+ 
+ 	unsigned char symbol[256];
+-	unsigned long displacement;
++	DWORD displacement;
+ 	IMAGEHLP_SYMBOL *symptr = (IMAGEHLP_SYMBOL *)&symbol;
+ 
+@@ -374,18 +374,18 @@
+ 	symptr->MaxNameLength = 256 - sizeof(IMAGEHLP_SYMBOL);
+ 	symptr->Size = 0;
+-	symptr->Address = context->Eip;
+-
+-	if (!IsBadCodePtr((FARPROC)context->Eip)) {
+-		if (_SymGetSymFromAddr != NULL && _SymGetSymFromAddr(GetCurrentProcess(), context->Eip, &displacement, symptr)) {
+-			wsprintf(scrap, "Exception occurred at %08X - %s + %08X\r\n", context->Eip, symptr->Name, displacement);
++	symptr->Address = context->Pc;
++
++	if (!IsBadCodePtr((FARPROC)context->Pc)) {
++		if (_SymGetSymFromAddr != NULL && _SymGetSymFromAddr(GetCurrentProcess(), context->Pc, &displacement, symptr)) {
++			wsprintf(scrap, "Exception occurred at %016llX - %s + %08X\r\n", context->Pc, symptr->Name, displacement);
+ 		} else {
+-			DebugString("Failed to get symbol for EIP\r\n");
++			DebugString("Failed to get symbol for PC\r\n");
+ 			if (_SymGetSymFromAddr != NULL) {
+ 				DebugString("SymGetSymFromAddr failed with code %d - %s\n", GetLastError(), Last_Error_Text());
+ 			}
+-			wsprintf(scrap, "Exception occurred at %08X\r\n", context->Eip);
++			wsprintf(scrap, "Exception occurred at %016llX\r\n", context->Pc);
+ 		}
+ 	} else {
+-		DebugString("context->Eip is bad code pointer\n");
++		DebugString("context->Pc is bad code pointer\n");
+ 	}
+ 
+@@ -418,19 +418,15 @@
+ 	DebugString("Register dump...\n");
+ 
+-	wsprintf(scrap, "Eip:%08X\tEsp:%08X\tEbp:%08X\r\n", context->Eip, context->Esp, context->Ebp);
++	snprintf(scrap, sizeof(scrap), "PC:%016llX SP:%016llX CPSR:%08X\r\n", context->Pc, context->Sp, context->Cpsr);
+ 	Add_Txt(scrap);
+-	wsprintf(scrap, "Eax:%08X\tEbx:%08X\tEcx:%08X\r\n", context->Eax, context->Ebx, context->Ecx);
+-	Add_Txt(scrap);
+-	wsprintf(scrap, "Edx:%08X\tEsi:%08X\tEdi:%08X\r\n", context->Edx, context->Esi, context->Edi);
+-	Add_Txt(scrap);
+-	wsprintf(scrap, "EFlags:%08X \r\n", context->EFlags);
+-	Add_Txt(scrap);
+-	wsprintf(scrap, "CS:%04x  SS:%04x  DS:%04x  ES:%04x  FS:%04x  GS:%04x\r\n", context->SegCs, context->SegSs, context->SegDs, context->SegEs, context->SegFs, context->SegGs);
+-	Add_Txt(scrap);
+-
+-	DebugString("EIP bytes dump...\n");
+-	wsprintf(scrap, "\r\nBytes at CS:EIP (%08X)  : ", context->Eip);
+-
+-	unsigned char *eip_ptr = (unsigned char *)(context->Eip);
++	for (int i = 0; i < 31; ++i) {
++		snprintf(scrap, sizeof(scrap), "X%d:%016llX\r\n", i, context->X[i]);
++		Add_Txt(scrap);
++	}
++
++	DebugString("PC bytes dump...\n");
++	wsprintf(scrap, "\r\nBytes at PC (%016llX)  : ", context->Pc);
++
++	unsigned char *eip_ptr = (unsigned char *)(context->Pc);
+ 	char bytestr[32];
+ 
+@@ -450,16 +446,16 @@
+ 	DebugString("Stack dump...\n");
+ 	Add_Txt("Stack dump (* indicates possible code address) :\r\n");
+-	unsigned long *stackptr = (unsigned long *)context->Esp;
++	unsigned long *stackptr = (unsigned long *)context->Sp;
+ 
+ 	for (int j = 0; j < 1024; j++) {
+-		if (IsBadReadPtr(stackptr, 4)) {
+-			wsprintf(scrap, "%08X: ", stackptr);
++		if (IsBadReadPtr(stackptr, sizeof(*stackptr))) {
++			wsprintf(scrap, "%p: ", (void *)stackptr);
+ 			lstrcat(scrap, "????????\r\n");
+ 		} else {
+ 			if (IsBadCodePtr((FARPROC)*stackptr)) {
+-				wsprintf(scrap, "%08X: %08X ", stackptr, *stackptr);
++				wsprintf(scrap, "%p: %016lX ", (void *)stackptr, *stackptr);
+ 				lstrcat(scrap, "DATA_PTR\r\n");
+ 			} else {
+-				wsprintf(scrap, "%08X: %08X", stackptr, *stackptr);
++				wsprintf(scrap, "%p: %016lX", (void *)stackptr, *stackptr);
+ 
+ 				if (symbols_available) {
+@@ -526,5 +522,5 @@
+ 	}
+ 
+-	if (Any_Locked() && WinVersion.Is_Win9x() || GetCurrentThreadId() != (DWORD)MainThread) {
++	if (Any_Locked() && WinVersion.Is_Win9x() || GetCurrentThreadId() != (DWORD_PTR)MainThread) {
+ 		DebugString("Can't bring up exception dialog due to Win16 mutex or threading issues\n");
+ 		return(EXCEPTION_CONTINUE_SEARCH);
+--- a/src/fog.cpp
++++ b/src/fog.cpp
+@@ -528,5 +528,8 @@
+ 
+ 			Records.Add(record);
+-			Swizzle_Pointer(&Records[Records.Count()-1].TypeClass);
++		}
++		// Swizzle requests hold field addresses. Finish growing the array first.
++		for (int i = 0; i < Records.Count(); ++i) {
++			Swizzle_Pointer(&Records[i].TypeClass);
+ 		}
+ 
+--- a/src/foot.cpp
++++ b/src/foot.cpp
+@@ -1807,5 +1807,5 @@
+ 				wp_cell = Map.DraggedWaypointCoord;
+ 			}
+-			if (wp_cell + WaypointOffsetCell != WaypointTargetCell) {
++			if (Cell(wp_cell + WaypointOffsetCell) != WaypointTargetCell) {
+ 				Execute_Waypoint_Path(next_waypoint);
+ 			}
+@@ -1841,5 +1841,5 @@
+ 
+ // FUNCTION: GAMEMD 0x004D8FB0
+-RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	BuildingClass const * building = NULL;
+@@ -1880,5 +1880,5 @@
+ 
+ 		case RADIO_NEED_TO_MOVE:
+-			param = (int)NavCom;
++			param = reinterpret_cast<std::intptr_t>(NavCom);
+ 			if (NavCom == NULL || !Locomotion->Is_Moving()) {
+ 				return(RADIO_ROGER);
+--- a/src/gamedlg.cpp
++++ b/src/gamedlg.cpp
+@@ -37,5 +37,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall EndDialog(HWND window);
+ }
+@@ -192,5 +192,5 @@
+ 	HWND Tmp;
+ 
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+--- a/src/getcpu.cpp
++++ b/src/getcpu.cpp
+@@ -81,12 +81,4 @@
+ const char * Get_CPU_Type_Name(void)
+ {
+-	static const char * names[9] = {
+-		"486", "Pentium", "Pentium Pro", "Pentium II", "Pentium III",
+-		"Celeron", "Pentium 4", "AMD", "Cyrix"
+-	};
+-	int type = FUN_004E6190();
+-	if (type > -1 && type < 9) {
+-		return names[type];
+-	}
+-	return "Unknown";
++	return "Apple Silicon";
+ }
+--- a/src/globals.cpp
++++ b/src/globals.cpp
+@@ -1574,5 +1574,5 @@
+ 
+ 
+-int LParam;
++std::intptr_t LParam;
+ int MapTriggerID;
+ int NewMaxAheadFrame1;
+--- a/src/goptions.cpp
++++ b/src/goptions.cpp
+@@ -29,5 +29,5 @@
+ extern INT_PTR CALLBACK Abort_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ extern void __fastcall Restate_Mission(ScenarioClass * scen);
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ extern int WestwoodOnline_Tournament;
+@@ -233,5 +233,5 @@
+ INT_PTR CALLBACK Game_Options_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	HWND handle;
+@@ -346,5 +346,5 @@
+ 	HWND restart;
+ 
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+--- a/src/house.cpp
++++ b/src/house.cpp
+@@ -1133,5 +1133,5 @@
+ 	}
+ 	if (AIGeneral) {
+-		long frame_delay = 0;
++		LONG frame_delay = 0;
+ 		static_cast<IAIHouse *>(AIGeneral)->AI(&frame_delay);
+ 	}
+@@ -4995,5 +4995,5 @@
+ 		}
+ 		for (index = 0; index < ScoutNodes.Count(); index++) {
+-			Swizzle_Pointer(&ScoutNodes[ScoutNodes.Count() - 1].House);
++			Swizzle_Pointer(&ScoutNodes[index].House);
+ 		}
+ 
+@@ -5915,6 +5915,6 @@
+ 	for (index = 0; index < finalqueue.Count(); index++) {
+ 		BuildingTypeClass const * b = finalqueue[index];
+-		if ((int)b < 0 && (int)b >= -4) {
+-			Base.Nodes.Add(BaseNodeClass((StructType)(int)b, Cell(0, 0)));
++		if ((std::intptr_t)b < 0 && (std::intptr_t)b >= -4) {
++			Base.Nodes.Add(BaseNodeClass((StructType)(std::intptr_t)b, Cell(0, 0)));
+ 		} else {
+ 			Base.Nodes.Add(BaseNodeClass(b->HeapID, Cell(0, 0)));
+--- a/src/houstype.cpp
++++ b/src/houstype.cpp
+@@ -288,5 +288,5 @@
+ 
+ 	pcbSize->HighPart = 0;
+-	pcbSize->LowPart = sizeof(int) + sizeof(*this);
++	pcbSize->LowPart = sizeof(ULONG_PTR) + sizeof(*this);
+ 
+ 	return(S_OK);
+--- a/src/infantry.cpp
++++ b/src/infantry.cpp
+@@ -3882,5 +3882,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00522A60
+-bool InfantryClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
++bool InfantryClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+ {
+ 	if ((Class->BalloonHover || Class->JumpJet) && unknown == 0x117b && HasAnyLink()) {
+--- a/src/init.cpp
++++ b/src/init.cpp
+@@ -681,5 +681,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ 
+@@ -687,5 +687,5 @@
+ INT_PTR CALLBACK Single_Player_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -740,5 +740,5 @@
+ INT_PTR CALLBACK FUN_0052D790(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -786,10 +786,10 @@
+ 	bool changed = false;
+ 	HWND list = GetDlgItem(window, 0x744);
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+ 	}
+ 
+-	int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
++	INT_PTR * result = (INT_PTR *)GetWindowLongPtr(window, DWLP_USER);
+ 	switch (message) {
+ 		case 0x497:
+@@ -830,5 +830,5 @@
+ 		DAT_00825C80 = sel;
+ 		if (sel != -1) {
+-			int data = SendMessage(list, LB_GETITEMDATA, sel, 0);
++			LRESULT data = SendMessage(list, LB_GETITEMDATA, sel, 0);
+ 			if (data && result) {
+ 				*result = data;
+@@ -876,5 +876,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool __fastcall Updated(void);
+@@ -887,5 +887,5 @@
+ void FUN_0072D9A0(void);
+ void FUN_0072DAA0(void);
+-int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+ void __fastcall FUN_0053F1F0(int value);
+ int Game_Mode_Total(void);
+@@ -1513,5 +1513,5 @@
+ 		DAT_00A8F7B0 = NULL;
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -2552,5 +2552,5 @@
+ 	bool mmx;
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -2604,5 +2604,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall EndDialog(HWND window);
+ }
+@@ -2715,5 +2715,5 @@
+ 	int * res;
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return(rc);
+--- a/src/ipxaddr.cpp
++++ b/src/ipxaddr.cpp
+@@ -33,6 +33,6 @@
+ 		memcpy(NetworkNumber, net, 4);
+ 	} else {
+-		*(unsigned long *)NetworkNumber = 0;
+-		*(unsigned short *)NetworkNumber = port;
++		memset(NetworkNumber, 0, 4);
++		memcpy(NetworkNumber, &port, sizeof(port));
+ 	}
+ }
+@@ -45,6 +45,6 @@
+ 		memcpy(NetworkNumber, net, 4);
+ 	} else {
+-		*(unsigned long *)NetworkNumber = 0;
+-		*(unsigned short *)NetworkNumber = port;
++		memset(NetworkNumber, 0, 4);
++		memcpy(NetworkNumber, &port, sizeof(port));
+ 	}
+ }
+--- a/src/ipxgconn.cpp
++++ b/src/ipxgconn.cpp
+@@ -233,5 +233,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0053FFA0
+-int IPXGlobalConnClass::vt_entry_38(int index, int buf, int buflen, int address, int product_id, int packet_id)
++int IPXGlobalConnClass::vt_entry_38(int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id)
+ {
+ 	ReceiveQueueType *rec_entry;
+--- a/src/ipxmgr.cpp
++++ b/src/ipxmgr.cpp
+@@ -543,5 +543,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005413B0
+-int IPXManagerClass::Global_Channel_Op(int a1, int a2, int a3, int a4, int a5, int a6)
++int IPXManagerClass::Global_Channel_Op(int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6)
+ {
+ 	if (!IPXStatus || !Listening) return 0;
+@@ -665,5 +665,5 @@
+ 	char *from, unsigned short port)
+ {
+-	static unsigned long loopback[2] = {0, htonl(0x7F000001)};
++	static std::uint32_t loopback[3] = {0, htonl(0x7F000001), 0};
+ 
+ 	if (Session.Type == GAME_INTERNET && Session.ViaPacketRouter && OwnerTalk.RouterProcess) {
+@@ -1325,5 +1325,5 @@
+ {
+ 	if (LobbyChannel) {
+-		*(IPXAddressRaw *)((char *)LobbyChannel + 0x4c) = *(IPXAddressRaw *)address;
++		LobbyChannel->Address = *address;
+ 	}
+ }
+--- a/src/isotile.cpp
++++ b/src/isotile.cpp
+@@ -61,10 +61,10 @@
+ 					CellClass *cptr = &Map[cell];
+ 					int subtile = Class->SubTile_Index(x, y);
+-					if (set->Tiles[subtile] != NULL) {
++					if (set->Fetch_Record_Pointer_Unsafe(subtile) != NULL) {
+ 						if (mark == MARK_UP) {
+ 							if (cptr->ITType == Class->HeapID && cptr->SubTile == subtile) {
+ 								cptr->ITType = TILE_NONE;
+ 								cptr->SubTile = 0;
+-								cptr->Height -= set->Tiles[subtile]->Height;
++								cptr->Height -= set->Fetch_Record_Pointer_Unsafe(subtile)->Height;
+ 							}
+ 						} else if (mark == MARK_DOWN || mark == MARK_DOWN_FORCED) {
+@@ -131,5 +131,5 @@
+ 							cptr->Overlay = OVERLAY_NONE;
+ 							cptr->OverlayData = 0;
+-							cptr->Height += set->Tiles[subtile]->Height;
++							cptr->Height += set->Fetch_Record_Pointer_Unsafe(subtile)->Height;
+ 							cptr->Fixup_LAT();
+ 							cptr->Adjacent_Cell(FACING_N).Fixup_LAT();
+--- a/src/isotype.cpp
++++ b/src/isotype.cpp
+@@ -340,5 +340,5 @@
+ 
+ 	IsoTileSet const * tileset = (IsoTileSet const *)Get_Image_Data();
+-	if (tileset != NULL && tile >= 0 && tile < (tileset->Tile_Count()) && tileset->Tiles[tile] != NULL) {
++	if (tileset != NULL && tile >= 0 && tile < (tileset->Tile_Count()) && tileset->Fetch_Record_Pointer_Unsafe(tile) != NULL) {
+ 		return(true);
+ 	}
+@@ -957,10 +957,4 @@
+ 					tile->Width = (unsigned char)tileset->MapWidth;
+ 					tile->Height = (unsigned char)tileset->MapHeight;
+-					for (j = 0; j < mixfile_set->Tile_Count(); j++) {
+-						IsoTileRecord ** record = &mixfile_set->Tiles[j];
+-						if (*record != 0 && (unsigned int)*record < (unsigned int)mixfile_set) {
+-							*record = (IsoTileRecord *)((unsigned int)mixfile_set + (unsigned int)*record);
+-						}
+-					}
+ 					tile->Build_Preview_Tiles();
+ 				} else {
+@@ -1117,5 +1111,4 @@
+ 			if (record->IsHasZData && !fits(record->ExtraZOffset, area)) return 0;
+ 		}
+-		tileset->Tiles[i] = record;
+ 	}
+ 
+@@ -2213,5 +2206,5 @@
+ 	IsoTileSet const * tileset = (IsoTileSet const *)Get_Image_Data();
+ 	if (tileset != NULL && tile < tileset->Tile_Count()) {
+-		IsoTileRecord const * record = tileset->Tiles[tile];
++		IsoTileRecord const * record = tileset->Fetch_Record_Pointer_Unsafe(tile);
+ 		if (record != NULL) {
+ 			if ((record->IsHasExtraData) != 0) {
+@@ -2372,7 +2365,7 @@
+ 
+ 	for (i = 0; i < tileset->Tile_Count(); i++) {
+-		if (tileset->Tiles[i] != NULL) {
++		if (tileset->Fetch_Record_Pointer_Unsafe(i) != NULL) {
+ 			unsigned short * buffer = new unsigned short[24 + 2];
+-			IsoTileRecord const * record = tileset->Tiles[i];
++			IsoTileRecord const * record = tileset->Fetch_Record_Pointer_Unsafe(i);
+ 
+ 			PreviewTiles.Add(buffer);
+--- a/src/keyboard.cpp
++++ b/src/keyboard.cpp
+@@ -336,5 +336,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0054F790
+-int WWKeyboardClass::Message_Handler(HWND window, UINT message, UINT wParam, LONG lParam)
++int WWKeyboardClass::Message_Handler(HWND window, UINT message, WPARAM wParam, LPARAM lParam)
+ {
+ 	bool processed = false;
+--- a/src/layer.cpp
++++ b/src/layer.cpp
+@@ -103,5 +103,5 @@
+ 	if (SUCCEEDED(result)) {
+ 		for (int index = 0; index < count; index++) {
+-			result = stream->Write(&Vector[index], sizeof(int), NULL);
++			result = stream->Write(&Vector[index], sizeof(Vector[index]), NULL);
+ 			if (FAILED(result)) {
+ 				return(result);
+--- a/src/lcw.cpp
++++ b/src/lcw.cpp
+@@ -56,203 +56,2 @@
+ 	return 0;
+ }
+-
+-// FUNCTION: GAMEMD 0x00551E50
+-int LCW_Comp(void const * source, void * dest, int datasize)
+-{
+-	if (!source || !dest || datasize < 1) return 0;
+-	int inlen = 0;
+-	int a1stdest = 0;
+-	int a1stsrc = 0;
+-	int lenoff = 0;
+-	int ndest = 0;
+-	int count = 0;
+-	int matchoff = 0;
+-	int end_of_data = 0;
+-	int retval = 0;
+-#ifdef _DEBUG
+-	inlen = inlen;
+-	a1stdest = a1stdest;
+-	a1stsrc = a1stsrc;
+-	lenoff = lenoff;
+-	ndest = ndest;
+-	count = count;
+-	matchoff = matchoff;
+-	end_of_data = end_of_data;
+-#endif
+-
+-	__asm {
+-		cld
+-		mov	edi,[dest]
+-		mov	esi,[source]
+-		mov	edx,[datasize]
+-
+-
+-		mov	ebx,esi
+-		add	ebx,edx
+-		mov	[end_of_data],ebx
+-		mov	[inlen],1
+-		mov	[a1stdest],edi
+-		mov	[a1stsrc],esi
+-		mov	[lenoff],edi
+-		sub	eax,eax
+-		mov	al,081h
+-		stosb
+-		lodsb
+-		stosb
+-
+-		cmp	esi,[end_of_data]
+-		jae	outofhere
+-loopstart:
+-		mov	[ndest],edi
+-		mov	edi,[a1stsrc]
+-		mov	[count],1
+-searchloop:
+-		sub	eax,eax
+-		mov	al,[esi]
+-		mov	ecx,[end_of_data]
+-		sub	ecx,esi
+-		cmp	ecx,65
+-		jb	short notrunlength
+-		cmp	al,[esi+64]
+-		jne	short notrunlength
+-
+-		mov	ebx,edi
+-
+-		mov	edi,esi
+-		mov	ecx,[end_of_data]
+-		sub	ecx,edi
+-		repe	scasb
+-		dec	edi
+-		mov	ecx,edi
+-		sub	ecx,esi
+-		cmp	ecx,65
+-		jb	short notlongenough
+-
+-		mov	[inlen],0
+-		mov	esi,edi
+-		mov	edi,[ndest]
+-
+-		mov	ah,al
+-		mov	al,0FEh
+-		stosb
+-		xchg	ecx,eax
+-		stosw
+-		mov	al,ch
+-		stosb
+-
+-		mov	[ndest],edi
+-		mov	edi,ebx
+-		jmp	searchloop
+-notlongenough:
+-		mov	edi,ebx
+-notrunlength:
+-oploop:
+-		mov	ecx,esi
+-		sub	ecx,edi
+-		jz	short searchdone
+-
+-		repne	scasb
+-		jne	short searchdone
+-
+-		mov	ebx,[count]
+-		mov	ah,[esi+ebx-1]
+-		cmp	ah,[edi+ebx-2]
+-
+-		jne	oploop
+-
+-		mov	edx,esi
+-		mov	ebx,edi
+-		dec	edi
+-		mov	ecx,[end_of_data]
+-		sub	ecx,esi
+-
+-		repe	cmpsb
+-
+-		jne	short notend
+-
+-		inc	edi
+-notend:
+-		mov	esi,edx
+-		mov	eax,edi
+-		sub	eax,ebx
+-		mov	edi,ebx
+-		cmp	eax,[count]
+-		jb	searchloop
+-
+-		mov	[count],eax
+-		dec	ebx
+-		mov	[matchoff],ebx
+-		jmp	searchloop
+-searchdone:
+-		mov	ecx,[count]
+-		mov	edi,[ndest]
+-		cmp	ecx,2
+-		jbe	short lenin
+-
+-		cmp	ecx,10
+-		ja	short medrun
+-
+-		mov	eax,esi
+-		sub	eax,[matchoff]
+-		cmp	eax,0FFFh
+-		ja	short medrun
+-		sub	ebx,ebx
+-		mov	bl,cl
+-		sub	bl,3
+-		shl	bl,4
+-		add	ah,bl
+-		xchg	ah,al
+-		jmp	short srunnxt
+-medrun:
+-		cmp	ecx,64
+-		ja	short longrun
+-
+-		sub	cl,3
+-		or	cl,0C0h
+-		mov	al,cl
+-		stosb
+-		jmp	short medrunnxt
+-lenin:
+-		cmp	[inlen],0
+-		jnz	short len
+-lenin1:
+-		mov	[lenoff],edi
+-		mov	al,80h
+-		stosb
+-len:
+-		mov	ebx,[lenoff]
+-		cmp	byte ptr [ebx],0BFh
+-		je	lenin1
+-		inc	byte ptr [ebx]
+-		lodsb
+-		stosb
+-		mov	[inlen],1
+-		jmp	short nxt
+-longrun:
+-		mov	al,0ffh
+-		stosb
+-
+-		mov	eax,[count]
+-		stosw
+-medrunnxt:
+-		mov	eax,[matchoff]
+-		sub	eax,[a1stsrc]
+-srunnxt:
+-		stosw
+-		add	esi,[count]
+-		mov	[inlen],0
+-nxt:
+-		cmp	esi,[end_of_data]
+-		jae	short outofhere
+-
+-		jmp	loopstart
+-outofhere:
+-		mov	ax,080h
+-		stosb
+-		mov	eax,edi
+-		sub	eax,[a1stdest]
+-		mov	[retval],eax
+-	}
+-
+-	return(retval);
+-}
+--- a/src/lcwuncmp.cpp
++++ b/src/lcwuncmp.cpp
+@@ -50,5 +50,5 @@
+ 					source_ptr += 3;
+ 
+-					copy_ptr = dest_ptr + 4 - ((unsigned) dest_ptr & 0x3);
++					copy_ptr = dest_ptr + 4 - ((std::uintptr_t) dest_ptr & 0x3);
+ 					count -= (copy_ptr - dest_ptr);
+ 					while (dest_ptr < copy_ptr) *dest_ptr++ = data;
+--- a/src/ldprgmgr.cpp
++++ b/src/ldprgmgr.cpp
+@@ -684,5 +684,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00554400
+-bool LoadProgressMgr::INoticeSink_Unknown(DWORD message, DWORD extra)
++bool LoadProgressMgr::INoticeSink_Unknown(DWORD message, DWORD_PTR extra)
+ {
+ 	if (message == 0x11ae) {
+--- a/src/loaddlg.cpp
++++ b/src/loaddlg.cpp
+@@ -30,6 +30,6 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -209,5 +209,5 @@
+ INT_PTR CALLBACK LoadOptionsClass::Load_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+@@ -239,5 +239,5 @@
+ INT_PTR CALLBACK LoadOptionsClass::Save_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+@@ -274,5 +274,5 @@
+ INT_PTR CALLBACK LoadOptionsClass::Delete_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+--- a/src/loco.cpp
++++ b/src/loco.cpp
+@@ -202,5 +202,5 @@
+ 	}
+ 
+-	ULONG id = (ULONG)(this);
++	ULONG_PTR id = (ULONG_PTR)(this);
+ 
+ 	HRESULT result = stream->Write(&id, sizeof(id), NULL);
+@@ -224,5 +224,5 @@
+ 	}
+ 
+-	ULONG id;
++	ULONG_PTR id;
+ 	HRESULT result = stream->Read(&id, sizeof(id), NULL);
+ 	if (SUCCEEDED(result)) {
+--- a/src/lzopipe.cpp
++++ b/src/lzopipe.cpp
+@@ -78,5 +78,5 @@
+ 			if (Counter == BlockSize) {
+ 				unsigned int len = sizeof (Buffer2);
+-				char *dictionary = new char [64*1024];
++				char *dictionary = new char[LZO1X_MEM_COMPRESS]();
+ 				lzo1x_1_compress ((unsigned char*)Buffer, BlockSize, (unsigned char*)Buffer2, &len, dictionary);
+ 				delete [] dictionary;
+@@ -90,5 +90,5 @@
+ 		while (slen >= BlockSize) {
+ 			unsigned int len = 0;
+-			char *dictionary = new char [64*1024];
++			char *dictionary = new char[LZO1X_MEM_COMPRESS]();
+ 			lzo1x_1_compress ((unsigned char*)source, BlockSize, (unsigned char*)Buffer2, &len, dictionary);
+ 			delete [] dictionary;
+@@ -125,5 +125,5 @@
+ 		} else {
+ 			unsigned int len = 0;
+-			char *dictionary = new char [64*1024];
++			char *dictionary = new char[LZO1X_MEM_COMPRESS]();
+ 			lzo1x_1_compress ((unsigned char*)Buffer, Counter, (unsigned char *)Buffer2, &len, dictionary);
+ 			delete [] dictionary;
+--- a/src/lzostraw.cpp
++++ b/src/lzostraw.cpp
+@@ -76,5 +76,5 @@
+ 			BlockHeader.UncompCount = (unsigned short)BASECLASS::Get(Buffer, BlockSize);
+ 			if (BlockHeader.UncompCount == 0) break;
+-			char *dictionary = new char [64*1024];
++			char *dictionary = new char[LZO1X_MEM_COMPRESS]();
+ 			unsigned int length = sizeof (Buffer2) - sizeof (BlockHeader);
+ 			lzo1x_1_compress ((unsigned char*)Buffer, BlockHeader.UncompCount, (unsigned char*)(&Buffer2[sizeof(BlockHeader)]), &length, dictionary);
+--- a/src/mainopt.cpp
++++ b/src/mainopt.cpp
+@@ -81,5 +81,5 @@
+ INT_PTR CALLBACK Mode_Prompt_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc == 0) {
+ 		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
+@@ -110,5 +110,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall EndDialog(HWND window);
+ }
+@@ -287,5 +287,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ char const * DAT_0082A248[3] = {
+@@ -310,5 +310,5 @@
+ 	static int _mode_count = 0;
+ 	static bool _initialized = false;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc == 0) {
+ 		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
+@@ -510,5 +510,5 @@
+ 	char addr_string[32];
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+@@ -903,5 +903,5 @@
+ INT_PTR CALLBACK Confirm_Mode_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc == 0) {
+ 		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
+@@ -949,5 +949,5 @@
+ 	static bool _initialized = true;
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return(rc);
+--- a/src/mapgen.cpp
++++ b/src/mapgen.cpp
+@@ -135,5 +135,5 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -3174,5 +3174,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ char FUN_006067A0(HWND dialog);
+@@ -3183,5 +3183,5 @@
+ 	static int _unused = -1;
+ 
+-	BOOL result = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (result) {
+ 		return(result);
+--- a/src/modemgst.cpp
++++ b/src/modemgst.cpp
+@@ -47,5 +47,5 @@
+ void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
+ 
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x005B47A0 SYMBOL
+@@ -148,5 +148,5 @@
+ INT_PTR CALLBACK Modem_Guest_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+--- a/src/modemhst.cpp
++++ b/src/modemhst.cpp
+@@ -49,5 +49,5 @@
+ void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
+ 
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x005B75D0 SYMBOL
+@@ -171,5 +171,5 @@
+ INT_PTR CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc != 0) {
+--- a/src/mpbattle.cpp
++++ b/src/mpbattle.cpp
+@@ -70,5 +70,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005C0ED0
+-bool MultiplayerGameMode::vt_entry_5C(unsigned a, unsigned b, unsigned c)
++bool MultiplayerGameMode::vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c)
+ {
+ 	return(true);
+@@ -82,5 +82,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005C0EF0
+-void MultiplayerGameMode::vt_entry_74(unsigned a, unsigned b)
++void MultiplayerGameMode::vt_entry_74(unsigned a, std::uintptr_t b)
+ {
+ }
+--- a/src/mpcoop.cpp
++++ b/src/mpcoop.cpp
+@@ -506,5 +506,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005C2100
+-bool MPCooperative::vt_entry_5C(unsigned a, unsigned b, unsigned c)
++bool MPCooperative::vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c)
+ {
+ 	if (Current == NULL) {
+@@ -785,5 +785,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005C2A60
+-void MPCooperative::vt_entry_74(unsigned a, unsigned b)
++void MPCooperative::vt_entry_74(unsigned a, std::uintptr_t b)
+ {
+ 	if (a != 1) {
+--- a/src/mplayer.cpp
++++ b/src/mplayer.cpp
+@@ -21,5 +21,5 @@
+ #include "geometry.h"
+ 
+-namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ 
+ // SYNTHETIC: GAMEMD 0x005C5E70 SYMBOL
+@@ -55,5 +55,5 @@
+ INT_PTR CALLBACK Surrender_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+--- a/src/mpscore.cpp
++++ b/src/mpscore.cpp
+@@ -60,5 +60,5 @@
+ void __fastcall FUN_0072EAD0(Surface * surface, Rect const * rect);
+ void __fastcall Update_Visible_Surface(bool flip_mouse, Surface *surface, Rect *rect);
+-int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+ INT_PTR CALLBACK FUN_005C9B10(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ 
+@@ -209,5 +209,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ #include "windlg.h"
+@@ -240,5 +240,5 @@
+ 	HWND item;
+ 	int i;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return rc;
+--- a/src/mpsiege.cpp
++++ b/src/mpsiege.cpp
+@@ -184,5 +184,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005CAAC0
+-bool MultiplayerSiege::SpawnBaseUnits(HouseClass * house, unsigned unused)
++bool MultiplayerSiege::SpawnBaseUnits(HouseClass * house, std::uintptr_t unused)
+ {
+ 	int i = 0;
+--- a/src/mpu.cpp
++++ b/src/mpu.cpp
+@@ -35,116 +35,2 @@
+ 	return(0);
+ }
+-
+-#define ASM_RDTSC _asm _emit 0x0f _asm _emit 0x31
+-#define MAX_TRIES 20
+-#define ROUND_THRESHOLD 6
+-#define TOLERANCE 1
+-
+-static unsigned long TSC_High;
+-static unsigned long TSC_Low;
+-
+-// FUNCTION: GAMEMD 0x005CAFB0
+-void RDTSC(void)
+-{
+-	_asm
+-	{
+-		ASM_RDTSC;
+-		mov	TSC_Low, eax
+-		mov	TSC_High, edx
+-	}
+-}
+-
+-// FUNCTION: GAMEMD 0x005CAFC0
+-int Get_RDTSC_CPU_Speed(void)
+-{
+-	LARGE_INTEGER t0,t1;
+-	unsigned int	freq=0;
+-	unsigned int	freq2=0;
+-	unsigned int	freq3=0;
+-	unsigned int	total;
+-	int	tries=0;
+-
+-	unsigned int	total_cycles=0, cycles;
+-	unsigned int	stamp0, stamp1;
+-	unsigned int	total_ticks=0, ticks;
+-
+-	LARGE_INTEGER count_freq;
+-
+-	if ( !QueryPerformanceFrequency(&count_freq) ) return(0);
+-
+-#if 0
+-	HANDLE process = GetCurrentProcess();
+-	DWORD processPri = GetPriorityClass(process);
+-	SetPriorityClass(process, REALTIME_PRIORITY_CLASS);
+-
+-	HANDLE thread = GetCurrentThread();
+-	int threadPri = GetThreadPriority(thread);
+-	SetThreadPriority(thread, THREAD_PRIORITY_TIME_CRITICAL);
+-#endif
+-
+-	do	{
+-
+-		tries++;
+-
+-		freq3 = freq2;
+-		freq2 = freq;
+-
+-		QueryPerformanceCounter(&t0);
+-
+-		t1.LowPart = t0.LowPart;
+-		t1.HighPart = t0.HighPart;
+-
+-		while ( (unsigned int)t1.LowPart - (unsigned int)t0.LowPart<50) {
+-			QueryPerformanceCounter(&t1);
+-		}
+-
+-		ASM_RDTSC;
+-		_asm	mov	stamp0, EAX
+-
+-		t0.LowPart = t1.LowPart;
+-		t0.HighPart = t1.HighPart;
+-
+-		while ( (unsigned int)t1.LowPart - (unsigned int)t0.LowPart < 1000 ) {
+-			QueryPerformanceCounter(&t1);
+-		}
+-
+-		ASM_RDTSC;
+-		_asm	mov	stamp1, EAX
+-
+-		cycles = stamp1 - stamp0;
+-
+-		ticks = ((unsigned int)t1.LowPart - (unsigned int)t0.LowPart);
+-		ticks = ticks * 100000;
+-
+-		ticks = (unsigned int)(ticks / (count_freq.LowPart / 10));
+-
+-		total_ticks += ticks;
+-		total_cycles += cycles;
+-		if ( (ticks % count_freq.LowPart) > (count_freq.LowPart/2) ) ticks++;
+-
+-		freq = cycles/ticks;
+-
+-		if ( cycles%ticks > ticks/2 ) freq++;
+-
+-		total = ( freq + freq2 + freq3 );
+-
+-	} while ( (tries < 3 ) || (tries < 20) && ((abs((int)(3 * freq -total)) > 3*TOLERANCE )|| (abs((int)(3 * freq2-total)) > 3*TOLERANCE )|| (abs((int)(3 * freq3-total)) > 3*TOLERANCE )));
+-
+-#if 0
+-	SetThreadPriority(thread, threadPri);
+-	SetPriorityClass(process, processPri);
+-#endif
+-
+-	freq3 = ( total_cycles * 10 ) / total_ticks;
+-	freq2 = ( total_cycles * 100 ) / total_ticks;
+-
+-	if ( freq2 - (freq3 * 10) >= ROUND_THRESHOLD ) freq3++;
+-
+-	int norm_freq = total_cycles / total_ticks;
+-
+-	freq = norm_freq * 10;
+-	if ( (freq3 - freq) >= ROUND_THRESHOLD ) norm_freq++;
+-
+-	return (norm_freq);
+-
+-}
+--- a/src/mpunholyalliance.cpp
++++ b/src/mpunholyalliance.cpp
+@@ -80,5 +80,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005CB440
+-bool UnholyAlliance::SpawnBaseUnits(HouseClass * house, unsigned unused)
++bool UnholyAlliance::SpawnBaseUnits(HouseClass * house, std::uintptr_t unused)
+ {
+ 	bool failed = false;
+--- a/src/msgbox.cpp
++++ b/src/msgbox.cpp
+@@ -20,8 +20,8 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ 
+@@ -107,5 +107,5 @@
+ INT_PTR CALLBACK Message_Box_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == FALSE) {
+--- a/src/multiplayer.cpp
++++ b/src/multiplayer.cpp
+@@ -593,5 +593,5 @@
+ 			if (!Is_Observer(house)) {
+ 				amount = credits;
+-				if (!SpawnBaseUnits(house, (unsigned)&amount)) {
++				if (!SpawnBaseUnits(house, (std::uintptr_t)&amount)) {
+ 					return(false);
+ 				}
+@@ -616,5 +616,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005D7030
+-bool MultiplayerGameMode::SpawnBaseUnits(HouseClass * house, unsigned unused)
++bool MultiplayerGameMode::SpawnBaseUnits(HouseClass * house, std::uintptr_t unused)
+ {
+ 	if (!Session.Options.Bases) {
+--- a/src/multiplayerteam2.cpp
++++ b/src/multiplayerteam2.cpp
+@@ -149,5 +149,5 @@
+ 	unsigned short product_id;
+ 	int packet_len;
+-	int id;
++	unsigned int id;
+ 
+ 	CDTimerClass<SystemTimerClass> timeout(60);
+@@ -161,5 +161,5 @@
+ 			peek_packet = 0;
+ 		}
+-		if (Ipx.Global_Channel_Op(peek_packet, (int)&packet, (int)&packet_len, (int)&address, (int)&product_id, (int)&id)) {
++		if (Ipx.Global_Channel_Op(peek_packet, &packet, &packet_len, &address, &product_id, &id)) {
+ 			if (product_id == 0xaa04 && packet.Command == NET_MANGLER_RESPONSE) {
+ 				int original_port = packet.ManglerData.OriginalPortNumber;
+--- a/src/netshare.cpp
++++ b/src/netshare.cpp
+@@ -1123,5 +1123,5 @@
+ 						DebugString("Setting Campaign info for Mode %d: %s\n", m, FUN_007350C0(MultiplayerGameMode::Get(m)->UIName.text()));
+ 						if (MultiplayerGameMode::Get(m)->vt_entry_58(index, picks, map, mapname)) {
+-							MultiplayerGameMode::Get(m)->vt_entry_5C(a, b, (unsigned)stats);
++							MultiplayerGameMode::Get(m)->vt_entry_5C(a, b, (std::uintptr_t)stats);
+ 						}
+ 					}
+@@ -1136,5 +1136,5 @@
+ 							return(false);
+ 						}
+-						MultiplayerGameMode::Get(m)->vt_entry_74(string[1] - '0', (unsigned)&string[2]);
++						MultiplayerGameMode::Get(m)->vt_entry_74(string[1] - '0', (std::uintptr_t)&string[2]);
+ 					}
+ 				}
+@@ -1451,8 +1451,8 @@
+ 				for (i = 0; i < 8; i++) {
+ 					if (stricmp(handle, ra2::player::bytes(Session.Slots[i]->Name)) == 0) {
+-						unsigned long net = 0;
++						std::uint32_t net = 0;
+ 						NetNodeType node;
+ 						memset(node, 0, sizeof(node));
+-						*(unsigned long *)node = address;
++						memcpy(node, &address, 4);
+ 						Session.PlayerLocalAddress[i].Set_Address((unsigned char *)&net, node, 0);
+ 						token = strtok(NULL, ",:");
+@@ -3394,5 +3394,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005E9AA0
+-void __fastcall Select_Combo_By_Data(HWND dialog, int id, int data)
++void __fastcall Select_Combo_By_Data(HWND dialog, int id, LPARAM data)
+ {
+ 	HWND item = GetDlgItem(dialog, id);
+@@ -3414,5 +3414,5 @@
+ 		index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
+ 	}
+-	int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
++	LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
+ 	return((data == -1) ? NULL : (NodeNameType *)data);
+ }
+@@ -4275,5 +4275,5 @@
+ 		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
+ 		NodeNameType * node = (NodeNameType *)SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
+-		if ((int)node != -1 && node && node != LobbyOpenEntry && node != LobbyClosedEntry && node != LobbyObserverEntry && node != LobbyWaitingEntry) {
++		if ((std::intptr_t)node != -1 && node && node != LobbyOpenEntry && node != LobbyClosedEntry && node != LobbyObserverEntry && node != LobbyWaitingEntry) {
+ 			FUN_005EC9F0(dialog, id, node, false);
+ 		} else if (i != DAT_008316A4) {
+@@ -4440,5 +4440,5 @@
+ 		int id = Slot_Control_Id(i);
+ 		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
+-		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
++		LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
+ 		NodeNameType * node;
+ 		if (data == -1) {
+@@ -4506,5 +4506,5 @@
+ 				node = LobbyClosedEntry;
+ 			}
+-			Select_Combo_By_Data(dialog, id, (int)node);
++			Select_Combo_By_Data(dialog, id, (LPARAM)node);
+ 		}
+ 	} else if (wanted == LobbyObserverEntry) {
+@@ -4513,5 +4513,5 @@
+ 			if (i != slot && Is_AI_Entry(Session.Slots[i])) {
+ 				int other = Slot_Control_Id(i);
+-				Select_Combo_By_Data(dialog, other, (int)LobbyClosedEntry);
++				Select_Combo_By_Data(dialog, other, (LPARAM)LobbyClosedEntry);
+ 				FUN_005EC9F0(dialog, other, LobbyClosedEntry, 0);
+ 				booted = true;
+@@ -4671,5 +4671,5 @@
+ 		int id = Slot_Control_Id(i);
+ 		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
+-		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
++		LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
+ 		NodeNameType * node;
+ 		if (data == -1) {
+--- a/src/nulldlg.cpp
++++ b/src/nulldlg.cpp
+@@ -34,5 +34,5 @@
+ void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
+ 
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x005EF2D0 SYMBOL
+@@ -255,5 +255,5 @@
+ {
+ 	int *retval;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc == 0) {
+ 		switch (message) {
+@@ -391,5 +391,5 @@
+ 		SendPacket.Command = SERIAL_CONNECT;
+ 		SendPacket.ScenarioInfo.Seed = TickCount;
+-		SendPacket.ID = (int) buffer;
++		SendPacket.ID = static_cast<int>(reinterpret_cast<std::uintptr_t>(buffer));
+ 
+ 		NullModem.Send_Message(&SendPacket, sizeof(SendPacket), 1);
+--- a/src/object.cpp
++++ b/src/object.cpp
+@@ -742,5 +742,5 @@
+ 
+ // FUNCTION: GAMEMD 0x005F5320
+-RadioMessageType ObjectClass::Receive_Message(RadioClass *, RadioMessageType message, int & )
++RadioMessageType ObjectClass::Receive_Message(RadioClass *, RadioMessageType message, std::intptr_t & )
+ {
+ 	switch (message) {
+@@ -1100,5 +1100,5 @@
+ 		Swizzle_Pointer(&Tag);
+ 		Swizzle_Pointer(&AttachedBomb);
+-		Swizzle_Pointer((void **)&unknown_18);
++		Swizzle_Pointer(&unknown_18);
+ 		Swizzle_Pointer(&Parachute);
+ 		AmbientSoundController.Init();
+--- a/src/options.cpp
++++ b/src/options.cpp
+@@ -35,5 +35,5 @@
+ #include "stringtable.h"
+ 
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x005FA0D0 SYMBOL
+@@ -472,5 +472,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ 	void __fastcall GetKeyboardKeyString(unsigned short key, wchar_t * buffer);
+ }
+@@ -500,5 +500,5 @@
+ 	static int current_selection = -1;
+ 
+-	int result = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (result) {
+ 		return(result);
+--- a/src/ownrdraw.cpp
++++ b/src/ownrdraw.cpp
+@@ -373,5 +373,5 @@
+ unsigned int Hash_CtrlMsg(OwnerDraw::CtrlMsgData &key)
+ {
+-	return((unsigned int)((int)key.message * (int)key.window));
++	return((unsigned int)((int)key.message * (std::uintptr_t)key.window));
+ }
+ 
+@@ -1475,5 +1475,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00603810
+-int FUN_00603810(HWND dialog, HWND control)
++Surface *FUN_00603810(HWND dialog, HWND control)
+ {
+ 	OwnerDraw::WinData *data = NULL;
+@@ -4291,5 +4291,5 @@
+ 		if (!animated) {
+ 			if (data->image == NULL) {
+-				data->image = (Surface *)FUN_00603810(parent, window);
++				data->image = FUN_00603810(parent, window);
+ 			}
+ 		} else {
+@@ -5074,82 +5074,81 @@
+ 		return;
+ 	}
+-	char *p = (char *)data;
+-	int type = *(int *)(p + 0x6c);
++	int type = data->DialogID;
+ 	if (type == 0x94) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072DAE0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FA6C;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA6C;
++		data->StaticShapeDrawer = FUN_0072DAE0();
++		data->DialogBackground = DAT_00B0FA6C;
++		data->DialogBackgroundEx = DAT_00B0FA6C;
+ 	} else if (type == 0x103) {
+-		*(int *)(p + 0x74) = (int)FUN_0072D450();
+-		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
+-		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
++		data->StaticShapeDrawer = FUN_0072D450();
++		data->DialogBackground = DAT_00B0FB34;
++		data->DialogBackgroundEx = DAT_00B0FB34;
+ 	} else if (type == 0x108) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072D820();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB1C;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB1C;
++		data->StaticShapeDrawer = FUN_0072D820();
++		data->DialogBackground = DAT_00B0FB1C;
++		data->DialogBackgroundEx = DAT_00B0FB1C;
+ 	} else if (type == 0xbc6) {
+-		*(int *)(p + 0x74) = (int)FUN_0072D450();
+-		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
+-		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
++		data->StaticShapeDrawer = FUN_0072D450();
++		data->DialogBackground = DAT_00B0FB34;
++		data->DialogBackgroundEx = DAT_00B0FB34;
+ 	} else if (type == 0xbc7) {
+-		*(int *)(p + 0x74) = (int)FUN_0072D450();
+-		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
+-		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
++		data->StaticShapeDrawer = FUN_0072D450();
++		data->DialogBackground = DAT_00B0FB34;
++		data->DialogBackgroundEx = DAT_00B0FB34;
+ 	} else if (type == 0x6b) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072D210();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FAB8;
++		data->StaticShapeDrawer = FUN_0072D210();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FAB8;
+ 	} else if (type == 0x102 || type == 0xbc || type == 0xbd || type == 0xc2 || type == 0xc9) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072D030();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA18;
++		data->StaticShapeDrawer = FUN_0072D030();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA18;
+ 	} else if (type == 0x113) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072CE50();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FAAC;
++		data->StaticShapeDrawer = FUN_0072CE50();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FAAC;
+ 	} else if (type == 0x114) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072CAB0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA60;
++		data->StaticShapeDrawer = FUN_0072CAB0();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA60;
+ 	} else if (type == 0x10e || type == 0x11c) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072C8D0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0F9E8;
++		data->StaticShapeDrawer = FUN_0072C8D0();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0F9E8;
+ 	} else if (type == 0x10f || type == 0x11d) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072C6F0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB0C;
++		data->StaticShapeDrawer = FUN_0072C6F0();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FB0C;
+ 	} else if (type == 0xe6 || type == 0xf3 || type == 0xf4) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072C510();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA64;
++		data->StaticShapeDrawer = FUN_0072C510();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA64;
+ 	} else if (type == 0xe7) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072C330();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA30;
++		data->StaticShapeDrawer = FUN_0072C330();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA30;
+ 	} else if (type == 0x116) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072C150();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA4C;
++		data->StaticShapeDrawer = FUN_0072C150();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA4C;
+ 	} else if (type == 0x117) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072BF70();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA9C;
++		data->StaticShapeDrawer = FUN_0072BF70();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA9C;
+ 	} else if (type == 0x112) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072BD90();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA98;
++		data->StaticShapeDrawer = FUN_0072BD90();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA98;
+ 	} else if (type == 0x2bc) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072BBB0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB2C;
++		data->StaticShapeDrawer = FUN_0072BBB0();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FB2C;
+ 	} else if (type == 0xd6) {
+-		*(ConvertClass **)(p + 0x74) = FUN_0072B9D0();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB54;
++		data->StaticShapeDrawer = FUN_0072B9D0();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FB54;
+ 	} else {
+-		*(int *)(p + 0x74) = (int)FUN_0072E280();
+-		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
+-		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA04;
++		data->StaticShapeDrawer = FUN_0072E280();
++		data->DialogBackground = DAT_00B0FB50;
++		data->DialogBackgroundEx = DAT_00B0FA04;
+ 	}
+ }
+@@ -5173,12 +5172,12 @@
+ void __fastcall FUN_0052B9B0(HWND dialog);
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ }
+ 
+ // FUNCTION: GAMEMD 0x0060D380
+-int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus)
+-{
+-	int result;
++INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus)
++{
++	INT_PTR result;
+ 	HWND dialog = UI::BeginDialog(resource, proc, 0);
+ 	result = 0;
+@@ -5342,5 +5341,5 @@
+ 		max_top = item_count - (client.bottom - client.top) / item_height;
+ 		if (data) {
+-			if ((unsigned int)data->attachedWindow > 1) {
++			if ((std::uintptr_t)data->attachedWindow > 1) {
+ 				SCROLLINFO info;
+ 				info.fMask = 5;
+@@ -7495,5 +7494,5 @@
+ 		data->textLimit = wparam;
+ 		if (wparam) {
+-			data->editText->truncate(wparam);
++			data->editText->truncate(static_cast<unsigned>(wparam));
+ 		}
+ 	} else if (message == WM_USER + 181 || message == WM_USER + 179 || message == WM_GETTEXTLENGTH) {
+@@ -8920,5 +8919,5 @@
+ 			WNDPROC item_proc = Find_Original_Proc(owner);
+ 			_buffer[0] = 0;
+-			int item = CallWindowProc(item_proc, owner, 0x199, sel, 0);
++			LRESULT item = CallWindowProc(item_proc, owner, 0x199, sel, 0);
+ 			if (item == -1 || item == 0) {
+ 				item = CallWindowProc(item_proc, owner, CB_GETITEMDATA, sel, 0);
+@@ -9019,5 +9018,5 @@
+ 		needs_scrollbar = (count * item_height > client_rect.bottom - client_rect.top);
+ 		max_position = count - (client_rect.bottom - client_rect.top) / item_height;
+-		if ((unsigned int)data->attachedWindow > 1) {
++		if ((std::uintptr_t)data->attachedWindow > 1) {
+ 			SCROLLINFO info;
+ 			info.fMask = SIF_RANGE | SIF_POS;
+@@ -9577,5 +9576,5 @@
+ 
+ 		case WM_SIZE: {
+-			if ((int)data->attachedWindow > 1) {
++			if ((std::uintptr_t)data->attachedWindow > 1) {
+ 				parent = GetParent(window);
+ 				RECT parent_display;
+@@ -11931,7 +11930,7 @@
+ 
+ // FUNCTION: GAMEMD 0x00622650
+-HWND __fastcall UI::BeginDialog(int resource, DLGPROC proc, int param)
+-{
+-	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource((LPCSTR)(int)MAKEINTRESOURCE(resource), RT_DIALOG);
++HWND __fastcall UI::BeginDialog(int resource, DLGPROC proc, LPARAM param)
++{
++	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource(MAKEINTRESOURCE(resource), RT_DIALOG);
+ 	if (templ == NULL) {
+ 		return NULL;
+@@ -11945,5 +11944,5 @@
+ 	struct {
+ 		unsigned short id;
+-		int param;
++		LPARAM param;
+ 	} init;
+ 	init.id = (unsigned short)resource;
+@@ -11957,10 +11956,10 @@
+ 
+ 	g_Dialogs[index].handle = dialog;
+-	g_Dialogs[index].id = (int)MAKEINTRESOURCE(resource);
++	g_Dialogs[index].id = (unsigned short)resource;
+ 
+ 	Add_Modeless_Dialog(dialog);
+ 
+ 	g_TopWindow = dialog;
+-	g_TopWindowID = (int)MAKEINTRESOURCE(resource);
++	g_TopWindowID = (unsigned short)resource;
+ 	return dialog;
+ }
+@@ -12061,8 +12060,8 @@
+ 
+ 
+-namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ 
+ // FUNCTION: GAMEMD 0x00622B50
+-int __fastcall UI::StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
++LRESULT __fastcall UI::StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+ 	switch (message) {
+@@ -12111,5 +12110,5 @@
+ 		case WM_CTLCOLORSCROLLBAR:
+ 		case WM_CTLCOLORSTATIC:
+-			return (int)GetStockObject(BLACK_BRUSH);
++			return (INT_PTR)GetStockObject(BLACK_BRUSH);
+ 
+ 		case WM_NCHITTEST: {
+@@ -12208,5 +12207,5 @@
+ }
+ 
+-namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ 
+ // FUNCTION: GAMEMD 0x00623230
+@@ -12390,5 +12389,5 @@
+ 
+ INT_PTR CALLBACK FUN_00623DA0(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ 
+ namespace OwnerDraw {
+@@ -12581,5 +12580,5 @@
+ INT_PTR CALLBACK FUN_00623DA0(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int handled = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (handled) {
+ 		return handled;
+@@ -12755,5 +12754,5 @@
+ int __fastcall Run_Dialog_Control(int resource, DLGPROC proc, OwnerDraw::DialogControl *control)
+ {
+-	HWND dialog = UI::BeginDialog(resource, proc, (int)control);
++	HWND dialog = UI::BeginDialog(resource, proc, (LPARAM)control);
+ 	if (dialog == NULL) {
+ 		control->F1(NULL, 0);
+--- a/src/phoneed.cpp
++++ b/src/phoneed.cpp
+@@ -34,5 +34,5 @@
+ wchar_t * __fastcall wcstrim(wchar_t * buffer);
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ extern int __cdecl Phone_Compare(const void *p1, const void *p2);
+@@ -54,5 +54,5 @@
+ INT_PTR CALLBACK Phone_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ INT_PTR CALLBACK Edit_Phone_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x00630980 SYMBOL
+@@ -123,5 +123,5 @@
+ 	HWND handle;
+ 
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+--- a/src/planmgr.cpp
++++ b/src/planmgr.cpp
+@@ -1455,5 +1455,5 @@
+ bool DAT_00AC4CD0;
+ bool DAT_00AC4CC8;
+-int DAT_00AC4C3C;
++std::intptr_t DAT_00AC4C3C;
+ bool DAT_00AC4C08;
+ void __fastcall FUN_006DA740(Tactical * tactical);
+@@ -2036,5 +2036,5 @@
+ 
+ extern bool DAT_00AC4CB0;
+-extern int DAT_00AC4C3C;
++extern std::intptr_t DAT_00AC4C3C;
+ extern bool DAT_00AC4C08;
+ int __fastcall Planning_Selection_Node_State(PlanningNodeClass * node);
+@@ -2065,5 +2065,5 @@
+ 					&& Planning_Selection_Node_State(node) == -1) {
+ 				} else {
+-					DAT_00AC4C3C = (int)node;
++					DAT_00AC4C3C = (std::intptr_t)node;
+ 					node = 0;
+ 				}
+@@ -3177,5 +3177,5 @@
+ 
+ 
+-extern "C" __declspec(dllimport) unsigned long __stdcall timeGetTime(void);
++extern "C" __declspec(dllimport) DWORD __stdcall timeGetTime(void);
+ bool DAT_00836880[16] = {
+ 	true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false,
+--- a/src/progress.cpp
++++ b/src/progress.cpp
+@@ -199,5 +199,5 @@
+ 		if (Buffer != 0) {
+ 			if (background != 0) {
+-				Background = (int)background;
++				Background = (std::intptr_t)background;
+ 				Load_Title_Page(background, false);
+ 			}
+@@ -535,5 +535,5 @@
+ 		Fill_Notice(data, before, Get_Current_Progress());
+ 		if (Callback != 0 && IsActive) {
+-			Callback->INoticeSink_Unknown(0x11AE, (DWORD)data);
++			Callback->INoticeSink_Unknown(0x11AE, (DWORD_PTR)data);
+ 		}
+ 		if (Dialog != 0) {
+@@ -566,5 +566,5 @@
+ 	Fill_Notice(data, before, Get_Current_Progress());
+ 	if (Callback != 0) {
+-		Callback->INoticeSink_Unknown(0x11AE, (DWORD)data);
++		Callback->INoticeSink_Unknown(0x11AE, (DWORD_PTR)data);
+ 	}
+ }
+--- a/src/queue.cpp
++++ b/src/queue.cpp
+@@ -2165,5 +2165,5 @@
+ 		case WM_CTLCOLORSCROLLBAR:
+ 		case WM_CTLCOLORSTATIC:
+-			return((BOOL)GetStockObject(BLACK_BRUSH));
++			return((INT_PTR)GetStockObject(BLACK_BRUSH));
+ 
+ 		case 0x497: {
+--- a/src/radar.cpp
++++ b/src/radar.cpp
+@@ -823,7 +823,7 @@
+ 	ToolTip tip;
+ 	tip.ID = 242;
+-	tip.Text = (int)"Tip:BriefingButton";
++	tip.Text = (std::intptr_t)"Tip:BriefingButton";
+ 	if (Session.Type != GAME_NORMAL) {
+-		tip.Text = (int)"Tip:DiplomacyButton";
++		tip.Text = (std::intptr_t)"Tip:DiplomacyButton";
+ 	}
+ 	tip.Region.X = RadarStatics::DAT_00B04978.X;
+@@ -835,5 +835,5 @@
+ 
+ 	tip.ID = 243;
+-	tip.Text = (int)"Tip:OptionsButton";
++	tip.Text = (std::intptr_t)"Tip:OptionsButton";
+ 	tip.Region.X = RadarStatics::DAT_00B04910.X;
+ 	tip.Region.Y = RadarStatics::DAT_00B04910.Y;
+@@ -1272,5 +1272,5 @@
+ int RadarTrackingStruct::Hash_Old(RadarTrackingStruct const & s)
+ {
+-	return(((unsigned int)s.Object) + 251 * s.Position.X);
++	return(static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(s.Object)) + 251 * s.Position.X);
+ }
+ 
+@@ -2124,5 +2124,5 @@
+ INT_PTR CALLBACK Diplomacy_Dialog_Proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int handled = UI::StandardWndProc(dialog, message, wparam, lparam);
++	LRESULT handled = UI::StandardWndProc(dialog, message, wparam, lparam);
+ 	if (handled) {
+ 		return handled;
+@@ -2368,5 +2368,5 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+--- a/src/radio.cpp
++++ b/src/radio.cpp
+@@ -65,5 +65,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0065A820
+-RadioMessageType RadioClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType RadioClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	if (message != Old[0]) {
+@@ -97,5 +97,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0065A970
+-RadioMessageType RadioClass::Transmit_Message(RadioMessageType message, int & param, RadioClass * to)
++RadioMessageType RadioClass::Transmit_Message(RadioMessageType message, std::intptr_t & param, RadioClass * to)
+ {
+ 	if (to == NULL) {
+--- a/src/restate.cpp
++++ b/src/restate.cpp
+@@ -59,6 +59,6 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool __fastcall Updated(void);
+@@ -112,5 +112,5 @@
+ INT_PTR CALLBACK Restate_Mission_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return rc;
+--- a/src/rocket2.cpp
++++ b/src/rocket2.cpp
+@@ -67,5 +67,5 @@
+ 	unsigned char Command;
+ 	signed char ID;
+-	unsigned long Address;
++	std::uint32_t Address;
+ 	unsigned char Pad[0x3F8];
+ };
+@@ -153,5 +153,5 @@
+ 					NetNodeType node;
+ 					Session.Players[j]->Address.Get_Address(net, node);
+-					entry->Address = *(unsigned long *)node;
++					memcpy(&entry->Address, node, 4);
+ 					entry->Port = Session.PlayerPorts[j];
+ 					break;
+@@ -180,5 +180,5 @@
+ 	address->Get_Address(net, node);
+ 	for (int i = 0; i < ConnectionList.Count(); i++) {
+-		if (*(unsigned long *)node == ConnectionList[i]->Address) {
++		if (memcmp(node, &ConnectionList[i]->Address, 4) == 0) {
+ 			mask = ConnectionList[i]->Mask;
+ 			break;
+@@ -298,5 +298,5 @@
+ 				NetNodeType node;
+ 				memset(node, 0, sizeof(node));
+-				*(unsigned long *)node = RouterMessage.Address;
++				memcpy(node, &RouterMessage.Address, 4);
+ 				IPXAddressClass new_address;
+ 				new_address.Set_Address(net, node, 0);
+@@ -316,5 +316,5 @@
+ 	for (int i = 0; i < ConnectionList.Count(); i++) {
+ 		if (ConnectionList[i]->ID == id) {
+-			ConnectionList[i]->Address = *(unsigned long *)node;
++			memcpy(&ConnectionList[i]->Address, node, 4);
+ 			break;
+ 		}
+@@ -334,7 +334,7 @@
+ 	for (int i = 0; i < ConnectionList.Count(); i++) {
+ 		if (stricmp(ConnectionList[i]->Name, name) == 0) {
+-			NetNodeType found;
+-
+-			*(unsigned long *)found = ConnectionList[i]->Address;
++			NetNodeType found = {};
++
++			memcpy(found, &ConnectionList[i]->Address, 4);
+ 			address.Set_Node(found);
+ 			address.Set_Port(ConnectionList[i]->Port);
+--- a/src/saveload.cpp
++++ b/src/saveload.cpp
+@@ -1516,3 +1516,3 @@
+ // Saves contain raw class images. Clang/i386 and VC6 disagree on object
+ // sizes (e.g. RulesClass), so the two builds must not load each other's data.
+-unsigned int ExpectedGameVersion = 0x4C580001; // LX v1
++unsigned int ExpectedGameVersion = 0x4D410001; // MA v1: native Apple ARM64 objects use 8-byte pointers
+--- a/src/scroll.cpp
++++ b/src/scroll.cpp
+@@ -453,5 +453,5 @@
+ 
+ // FUNCTION: GAMEMD 0x006930A0
+-void ScrollClass::Message_Handler(HWND hwnd, UINT & message, UINT & wParam, LONG & lParam)
++void ScrollClass::Message_Handler(HWND hwnd, UINT & message, WPARAM & wParam, LPARAM & lParam)
+ {
+ 	if (TacticalActive == false) {
+--- a/src/serialed.cpp
++++ b/src/serialed.cpp
+@@ -38,5 +38,5 @@
+ #define ComboBox_GetLBText(h, i, s) ((int)SendMessage((h), 0x4bd, (i), (LPARAM)(s)))
+ 
+-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
++namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+ 
+ // SYNTHETIC: GAMEMD 0x006954C0 SYMBOL
+@@ -125,5 +125,5 @@
+ INT_PTR CALLBACK Com_Settings_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc != 0) {
+ 		return(rc);
+--- a/src/session.cpp
++++ b/src/session.cpp
+@@ -1924,5 +1924,5 @@
+ 
+ 	for (NodeNameType ** slot = Session.Slots;
+-		 (int)slot < (int)&Session.Slots[8];
++		 slot < Session.Slots + 8;
+ 		 i++, slot++) {
+ 		node = *slot;
+@@ -1940,5 +1940,5 @@
+ {
+ 	int i = 0;
+-	for (NodeNameType ** slot = Session.Slots; (int)slot < (int)&Session.Slots[8]; slot++, i++) {
++	for (NodeNameType ** slot = Session.Slots; slot < Session.Slots + 8; slot++, i++) {
+ 		if (stricmp(name, ra2::player::bytes((*slot)->Name)) == 0) {
+ 			return i;
+--- a/src/sidebar.cpp
++++ b/src/sidebar.cpp
+@@ -2791,10 +2791,10 @@
+ 		tooltip.Flag = false;
+ 		tooltip.ID = 102;
+-		tooltip.Text = (int)"TXT_SELL_MODE";
++		tooltip.Text = (std::intptr_t)"TXT_SELL_MODE";
+ 		tooltip.Region.Set(Power.X, Power.Y, Power.Width, Power.Height);
+ 		ToolTips->Remove(tooltip.ID);
+ 		ToolTips->Add(&tooltip);
+ 		tooltip.ID = 101;
+-		tooltip.Text = (int)"TXT_REPAIR_MODE";
++		tooltip.Text = (std::intptr_t)"TXT_REPAIR_MODE";
+ 		tooltip.Region.Set(Repair.X, Repair.Y, Repair.Width, Repair.Height);
+ 		ToolTips->Remove(tooltip.ID);
+--- a/src/skirmish.cpp
++++ b/src/skirmish.cpp
+@@ -645,5 +645,5 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -730,5 +730,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ 
+@@ -749,5 +749,5 @@
+ INT_PTR CALLBACK Skirmish_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	BOOL result = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (result) {
+ 		return result;
+--- a/src/sounddlg.cpp
++++ b/src/sounddlg.cpp
+@@ -24,5 +24,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -61,7 +61,7 @@
+ 
+ // FUNCTION: GAMEMD 0x006B6300
+-BOOL CALLBACK SoundControlsClass::Sound_Option_Dialog_Func(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
++INT_PTR CALLBACK SoundControlsClass::Sound_Option_Dialog_Func(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 
+ 	if (rc == 0) {
+--- a/src/stlscore.cpp
++++ b/src/stlscore.cpp
+@@ -59,7 +59,7 @@
+ void FUN_0072D350(void);
+ void __fastcall FUN_0072E9F0(Surface * surface, Rect const * rect);
+-int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+ INT_PTR CALLBACK Score_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ 
+ // SYNTHETIC: GAMEMD 0x006C8E50 SYMBOL
+@@ -119,5 +119,5 @@
+ INT_PTR CALLBACK Score_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int handled = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (handled) {
+ 		return handled;
+--- a/src/streamer.cpp
++++ b/src/streamer.cpp
+@@ -36,5 +36,5 @@
+ int DAT_00AA0444;
+ int DAT_00AA0448;
+-int * DAT_00AA044C;
++HWND * DAT_00AA044C;
+ int DAT_00AA0450;
+ STM_STREAM * DAT_00AA045C;
+@@ -43,5 +43,5 @@
+ FILE * DAT_00AA0468;
+ int DAT_00AA046C;
+-int DAT_00AA0470;
++HWND DAT_00AA0470;
+ int DAT_00AA0474;
+ CRITICAL_SECTION DAT_00AA0400;
+@@ -93,7 +93,6 @@
+ 	if (count > 0) {
+ 		if (size < 0x2800) size = 0x2800;
+-		DAT_00AA044C = new int[count];
++		DAT_00AA044C = new HWND[count]();
+ 		if (DAT_00AA044C) {
+-			memset(DAT_00AA044C, 0, count * 4);
+ 			DAT_00AA0450 = 0;
+ 			DAT_00AA0374 = count;
+@@ -179,5 +178,5 @@
+ 	}
+ 	if (DAT_00AA044C) {
+-		delete DAT_00AA044C;
++		delete[] DAT_00AA044C;
+ 		DAT_00AA044C = 0;
+ 	}
+@@ -214,15 +213,15 @@
+ {
+ 	if (DAT_00AA0448 && window) {
+-		int * slot = DAT_00AA044C;
+-		int * empty = 0;
++		HWND *slot = DAT_00AA044C;
++		HWND *empty = nullptr;
+ 		for (int i = 1; i < DAT_00AA0374; i++, slot++) {
+ 			if (!*slot) {
+ 				if (!empty) empty = slot;
+-			} else if (*slot == (int)window) {
++			} else if (*slot == window) {
+ 				return;
+ 			}
+ 		}
+ 		if (empty) {
+-			*empty = (int)window;
++			*empty = window;
+ 			DAT_00AA0450++;
+ 		}
+@@ -235,7 +234,7 @@
+ 	if (DAT_00AA0448 && window) {
+ 		int count = DAT_00AA0374;
+-		int * slot = DAT_00AA044C;
++		HWND *slot = DAT_00AA044C;
+ 		for (int i = 1; i < count; i++, slot++) {
+-			if (*slot == (int)window) {
++			if (*slot == window) {
+ 				*slot = 0;
+ 				DAT_00AA0450--;
+@@ -247,9 +246,9 @@
+ 
+ // FUNCTION: GAMEMD 0x0053E470
+-int __fastcall Audio_File_Find(int value)
++int __fastcall Audio_File_Find(HWND value)
+ {
+ 	if (DAT_00AA0448) {
+-		int cached = DAT_00AA0470;
+-		int * table = DAT_00AA044C;
++		HWND cached = DAT_00AA0470;
++		HWND *table = DAT_00AA044C;
+ 		if (value == cached) return DAT_00AA0474;
+ 		int count = DAT_00AA0374;
+@@ -266,5 +265,5 @@
+ 
+ // FUNCTION: GAMEMD 0x0053E4C0
+-int __fastcall Audio_File_Window(int index)
++HWND __fastcall Audio_File_Window(int index)
+ {
+ 	if (DAT_00AA0448 && index >= 0 && index < DAT_00AA0374) return DAT_00AA044C[index];
+@@ -415,5 +414,5 @@
+ 			} else {
+ 				STM_AccessTransfer(DAT_00AA0464, msg, 0x1c);
+-				msg->hwnd = (HWND)Audio_File_Window((int)msg->hwnd);
++				msg->hwnd = Audio_File_Window((std::intptr_t)msg->hwnd);
+ 				if (msg->hwnd) {
+ 					result = 1;
+@@ -427,5 +426,5 @@
+ 
+ 	if (DAT_00AA0444 == 1 && result) {
+-		int index = Audio_File_Find((int)msg->hwnd);
++		int index = Audio_File_Find(msg->hwnd);
+ 		if (index < 0) {
+ 			if (!remove) PeekMessageA(msg, window, filter_min, filter_max, 1);
+@@ -436,5 +435,5 @@
+ 		rec.message.Frame = ::Frame;
+ 		rec.message.Message = *msg;
+-		rec.message.Message.hwnd = (HWND)index;
++		rec.message.Message.hwnd = (HWND)(std::intptr_t)index;
+ 		STM_AccessTransfer(DAT_00AA0460, &rec, 0x28);
+ 	}
+--- a/src/swizzle.cpp
++++ b/src/swizzle.cpp
+@@ -43,5 +43,5 @@
+ 	}
+ 
+-	LONG id = LONG(*pointer);
++	LONG_PTR id = LONG_PTR(*pointer);
+ 	if (!id) {
+ 		return(S_OK);
+@@ -57,5 +57,5 @@
+ 
+ // FUNCTION: GAMEMD 0x006CF2C0
+-HRESULT STDMETHODCALLTYPE SwizzleManagerClass::Here_I_Am(LONG id, void *pointer)
++HRESULT STDMETHODCALLTYPE SwizzleManagerClass::Here_I_Am(LONG_PTR id, void *pointer)
+ {
+ 	SwizzlePointerClass pair;
+@@ -118,5 +118,5 @@
+ 	}
+ 
+-	*size = sizeof(int);
++	*size = sizeof(LONG_PTR);
+ 	return(S_OK);
+ }
+@@ -140,8 +140,8 @@
+ 
+ // FUNCTION: GAMEMD 0x006CF490
+-HRESULT STDMETHODCALLTYPE SwizzleManagerClass::Fetch_Swizzle_ID(void *pointer, LONG *id)
++HRESULT STDMETHODCALLTYPE SwizzleManagerClass::Fetch_Swizzle_ID(void *pointer, LONG_PTR *id)
+ {
+ 	if (pointer != NULL && id != 0) {
+-		*id = (LONG)pointer;
++		*id = (LONG_PTR)pointer;
+ 		return(S_OK);
+ 	}
+--- a/src/tab.cpp
++++ b/src/tab.cpp
+@@ -277,7 +277,7 @@
+ void TabClass::Add_Command_Buttons(void)
+ {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-		((ShapeButtonClass *)p)->Zap();
+-		Add_A_Button(*(ShapeButtonClass *)p);
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++		p->Zap();
++		Add_A_Button(*p);
+ 	}
+ }
+@@ -286,6 +286,6 @@
+ void TabClass::Remove_Command_Buttons(void)
+ {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-		Remove_A_Button(*(ShapeButtonClass *)p);
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++		Remove_A_Button(*p);
+ 	}
+ }
+@@ -421,5 +421,5 @@
+ 		ToolTip tip;
+ 		tip.ID = button->ID;
+-		tip.Text = (int)text;
++		tip.Text = (std::intptr_t)text;
+ 		tip.Region.X = button->X;
+ 		tip.Region.Y = button->Y;
+@@ -597,6 +597,6 @@
+ void TabClass::Setup_Command_Buttons(void)
+ {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-		((ShapeButtonClass *)p)->ShapeButtonClass::Set_Shape(NULL, 0, 0);
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++		p->ShapeButtonClass::Set_Shape(NULL, 0, 0);
+ 	}
+ 
+@@ -733,5 +733,5 @@
+ 
+ // FUNCTION: GAMEMD 0x006D1770
+-bool TabClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
++bool TabClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+ {
+ 	if (unknown == 0x11C7) {
+--- a/src/tactical.cpp
++++ b/src/tactical.cpp
+@@ -344,5 +344,5 @@
+ 	if (LastAIFrame != Frame) {
+ 		if (ScenarioActive) {
+-			if (MoveTo != COORD_NONE && MoveSpeed != 0) {
++			if (MoveTo != Point2D(COORD_NONE.X, COORD_NONE.Y) && MoveSpeed != 0) {
+ 				MoveFactor += MoveSpeed;
+ 				if (MoveFactor > 1.0) {
+--- a/src/techno.cpp
++++ b/src/techno.cpp
+@@ -940,5 +940,5 @@
+ 
+ // FUNCTION: GAMEMD 0x006F4AB0
+-RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	WeaponDataStruct const * weapon;
+--- a/src/uicmnds.cpp
++++ b/src/uicmnds.cpp
+@@ -768,5 +768,6 @@
+ 
+ // FUNCTION: GAMEMD 0x00732190
+-bool __fastcall All_Of(TechnoList * list, bool (__fastcall * test)(TechnoClass *, int), int arg)
++template<class Predicate, class Argument>
++bool All_Of(TechnoList *list, Predicate test, Argument arg)
+ {
+ 	int count = list->Count();
+@@ -780,5 +781,6 @@
+ 
+ // FUNCTION: GAMEMD 0x007321D0
+-bool __fastcall Any_Of(TechnoList * list, bool (__fastcall * test)(TechnoClass *, int), int arg)
++template<class Predicate, class Argument>
++bool Any_Of(TechnoList *list, Predicate test, Argument arg)
+ {
+ 	int count = list->Count();
+@@ -976,5 +978,5 @@
+ }
+ 
+-static bool __fastcall Named_Selection_Test(TechnoClass * techno, int context)
++static bool __fastcall Named_Selection_Test(TechnoClass * techno, NameList *context)
+ {
+ 	bool selectable = Is_Named_Selectable(techno, (NameList *)context);
+@@ -1000,5 +1002,5 @@
+ 	} else {
+ 		list = Collect_Owned_Visible();
+-		if (!Any_Of(list, Named_Selection_Test, (int)names)) {
++		if (!Any_Of(list, Named_Selection_Test, names)) {
+ 			DAT_00B0FE64 = true;
+ 		}
+@@ -1332,5 +1334,5 @@
+ 	wchar_t const * name = NULL;
+ 	SmartPtr<TechnoList> all(Collect_Selected());
+-	if (!All_Of(all, (bool (__fastcall *)(TechnoClass *, int))FUN_00733C60, (int)type)) {
++	if (!All_Of(all, FUN_00733C60, type)) {
+ 		name = StringTable::LoadString("MSG:Mixed", NULL, "D:\\ra2mdpost\\UICmnds.cpp", 0x6c3);
+ 	}
+--- a/src/unit.cpp
++++ b/src/unit.cpp
+@@ -755,5 +755,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00737430
+-RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
++RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
+ {
+ 	int maxpass;
+@@ -874,5 +874,5 @@
+ 				if (!Locomotion->Is_Moving() && !IsRotating && !IsTethered) {
+ 					if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER) {
+-						param = (int)this;
++						param = reinterpret_cast<std::intptr_t>(this);
+ 						if (Transmit_Message(RADIO_MOVE_HERE, param, from) != RADIO_ROGER) {
+ 							Transmit_Message(RADIO_OVER_OUT, from);
+@@ -5089,5 +5089,5 @@
+ extern BulletClass * __fastcall Create_Bullet(BulletTypeClass const * type, AbstractClass * target, TechnoClass * payback, int strength, WarheadTypeClass const * warhead, int max_speed, bool bright);
+ // FUNCTION: GAMEMD 0x00746100
+-bool UnitClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
++bool UnitClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+ {
+ 	if ((Class->BalloonHover || Class->JumpJet) && unknown == 0x117b && HasAnyLink()) {
+--- a/src/unvqtblc.cpp
++++ b/src/unvqtblc.cpp
+@@ -103,5 +103,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007483B0
+-void __cdecl UnVQ2_4x4_Table(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_4x4_Table(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth = 2 * bufwidth;
+@@ -274,5 +274,5 @@
+ 
+ // FUNCTION: GAMEMD 0x00748750
+-void __cdecl UnVQ2_4x2_Table(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_4x2_Table(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+@@ -424,5 +424,5 @@
+ // FUNCTION: GAMEMD 0x00748AF0
+ void __cdecl UnVQ1_4x4_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer,
+-                             unsigned long blocks_per_row, unsigned long rows, unsigned long width)
++                             unsigned int blocks_per_row, unsigned int rows, unsigned int width)
+ {
+ 	width *= 2;
+@@ -484,5 +484,5 @@
+ // FUNCTION: GAMEMD 0x00748C30
+ void __cdecl UnVQ1_4x2_Table(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer,
+-                             unsigned long blocks_per_row, unsigned long rows, unsigned long width)
++                             unsigned int blocks_per_row, unsigned int rows, unsigned int width)
+ {
+ 	width *= 2;
+--- a/src/vein.cpp
++++ b/src/vein.cpp
+@@ -806,5 +806,5 @@
+ 		VeinholeMonsterClass * monster = (VeinholeMonsterClass *)new char[sizeof(VeinholeMonsterClass)];
+ 
+-		LONG id;
++		LONG_PTR id;
+ 		if (FAILED(stream->Read(&id, sizeof(id), NULL))) {
+ 			return(false);
+@@ -859,5 +859,5 @@
+ 
+ 	for (int i = 0; i < monster_count; i++) {
+-		LONG id = (LONG)VeinholeMonsters[i];
++		LONG_PTR id = (LONG_PTR)VeinholeMonsters[i];
+ 		if (FAILED(stream->Write(&id, sizeof(id), NULL))) {
+ 			return(false);
+--- a/src/viewhtml.cpp
++++ b/src/viewhtml.cpp
+@@ -30,5 +30,5 @@
+ 			CloseHandle(file);
+ 
+-			int result = (int)FindExecutable(tempfile, NULL, exename);
++			INT_PTR result = (INT_PTR)FindExecutable(tempfile, NULL, exename);
+ 			DeleteFile(tempfile);
+ 			if (result > 32) {
+--- a/src/voc.cpp
++++ b/src/voc.cpp
+@@ -539,5 +539,5 @@
+ 
+ 	ListInit(&DAT_00B1D320);
+-	DAT_00B1D3A4 = MemoryPoolCreate(200, 60);
++	DAT_00B1D3A4 = MemoryPoolCreate(200, sizeof(SoundNode));
+ 	Audio_Static_Sound_Count = 0;
+ 	Audio_Static_Sound_Maximum = 0;
+--- a/src/vox.cpp
++++ b/src/vox.cpp
+@@ -220,5 +220,5 @@
+ void __fastcall Speech_Enqueue(VoxClass * vox, int type, int priority)
+ {
+-	VoxNode * node = (VoxNode *)operator new(0x20);
++	VoxNode * node = new VoxNode;
+ 	ListNodeInit(node);
+ 	node->Vox = vox;
+--- a/src/vqa.cpp
++++ b/src/vqa.cpp
+@@ -281,5 +281,5 @@
+ 		case VQACMD_SEEK:
+ 		case VQACMD_SEEKPEEK: {
+-			const int pos = VQA_Seek_Position((int)buffer, nbytes, Cache.file_buffer_pos, Cache.file_offset);
++			const int pos = VQA_Seek_Position((std::intptr_t)buffer, nbytes, Cache.file_buffer_pos, Cache.file_offset);
+ 			if (!Cache.file_buffer || pos < 0) return 1;
+ 			if (action == VQACMD_SEEKPEEK && nbytes <= 0 && pos == (int)Cache.file_offset) return 1;
+@@ -736,5 +736,5 @@
+ 		case VQACMD_SEEKPEEK: {
+ 			if (!IsFileOpen) return 1;
+-			const int target = VQA_Seek_Position((int)buffer, nbytes, FileHandle.Seek(0, SEEK_CUR), FileHandle.Size());
++			const int target = VQA_Seek_Position((std::intptr_t)buffer, nbytes, FileHandle.Seek(0, SEEK_CUR), FileHandle.Size());
+ 			if (target < 0) return 1;
+ 			if (action == VQACMD_SEEK) return FileHandle.Seek(target, SEEK_SET) != target;
+@@ -810,5 +810,5 @@
+ 	switch (action) {
+ 		case VQAMEM_ALLOC:
+-			error = (int)malloc(nbytes);
++			error = (std::intptr_t)malloc(nbytes);
+ 			break;
+ 
+@@ -820,5 +820,5 @@
+ 		case VQAMEM_LOCK:
+ 		case VQAMEM_UNLOCK:
+-			error = (int)buffer;
++			error = (std::intptr_t)buffer;
+ 			break;
+ 
+@@ -864,5 +864,5 @@
+ 
+ 		case VQAEVENT_LOCK:
+-			error = (int)_this->Handle_Lock_Event();
++			error = (std::intptr_t)_this->Handle_Lock_Event();
+ 			break;
+ 
+--- a/src/vqalib/buffer_.cpp
++++ b/src/vqalib/buffer_.cpp
+@@ -392,5 +392,5 @@
+ 	#endif
+ 
+-	vqap->Foff = (long *)config->MemoryHandler((VQAHandle *)vqap, VQAMEM_ALLOC, NULL, header->Frames * sizeof(*vqap->Foff));
++	vqap->Foff = (int *)config->MemoryHandler((VQAHandle *)vqap, VQAMEM_ALLOC, NULL, header->Frames * sizeof(*vqap->Foff));
+ 
+ 	if (vqap->Foff == NULL) {
+@@ -400,5 +400,5 @@
+ 	config->MemoryHandler((VQAHandle *)vqap, VQAMEM_LOCK, vqap->Foff, header->Frames * sizeof(*vqap->Foff));
+ 
+-	vqap->MemUsed += (header->Frames * sizeof(long));
++	vqap->MemUsed += (header->Frames * sizeof(int));
+ 
+ 	return(VQAERR_NONE);
+@@ -682,5 +682,5 @@
+ 
+ 		case VQAMEM_QUERYSIZE:
+-			*((long *)buffer) = -1;
++			*((int *)buffer) = -1;
+ 			break;
+ 	}
+--- a/src/vqalib/drawer.cpp
++++ b/src/vqalib/drawer.cpp
+@@ -24,5 +24,5 @@
+ long PageFlip_MCGA(VQAHandle *vqa);
+ 
+-void __cdecl UnVQ_Nop(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth);
++void __cdecl UnVQ_Nop(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth);
+ 
+ long PageFlip_Nop(VQAHandle *vqa);
+@@ -750,5 +750,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007BF220
+-void __cdecl UnVQ_Nop(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ_Nop(unsigned char *codebook, unsigned char *pointers, unsigned char *buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ }
+--- a/src/vqalib/dstream.cpp
++++ b/src/vqalib/dstream.cpp
+@@ -43,10 +43,10 @@
+ 		case VQACMD_SEEKPEEK:
+ 			if (nbytes > 0) {
+-				error = lseek(fh, nbytes - 1, (int)buffer) == -1;
++				error = lseek(fh, nbytes - 1, (std::intptr_t)buffer) == -1;
+ 				if (error == 0) {
+ 					error = read(fh, &temp, 1) != 1;
+ 				}
+ 			} else {
+-				error = lseek(fh, nbytes, (int)buffer) == -1;
++				error = lseek(fh, nbytes, (std::intptr_t)buffer) == -1;
+ 				if (error == 0) {
+ 					error = read(fh, &temp, 1) != 1;
+@@ -84,5 +84,5 @@
+ {
+ 	long error = 0;
+-	int p;
++	std::intptr_t p;
+ 	int bytes;
+ 	VQAHandleP *vqap = (VQAHandleP *)vqa;
+@@ -115,5 +115,5 @@
+ 
+ 				case 0:
+-					p = (int)cache->Buffer;
++					p = (std::intptr_t)cache->Buffer;
+ 					if (nbytes >= p) {
+ 						cache->Offset = nbytes - p;
+--- a/src/vqalib/loader.cpp
++++ b/src/vqalib/loader.cpp
+@@ -97,5 +97,5 @@
+ 	int tocache;
+ 	VQA_H_FUNC handler;
+-	unsigned int rc;
++	long rc;
+ 	int val4;
+ 	int fsize;
+@@ -108,5 +108,5 @@
+ 	config = &vqap->Config;
+ 	loader = &vqap->Loader;
+-	long *foff = vqap->Foff;
++	int *foff = vqap->Foff;
+ 	frame = loader->CurFrameNum;
+ 
+@@ -764,5 +764,5 @@
+ 	VQALoopCache *cache;
+ 	bool needs_seek = false;
+-	long *foff;
++	int *foff;
+ 
+ 	cache = &vqap->LoopCache;
+@@ -783,5 +783,5 @@
+ 
+ 	if (rc == VQAERR_NONE) {
+-		if (needs_seek && vqap->Config.StreamHandler((VQAHandle *)vqap, VQACMD_SEEKPEEK, 0, long((int)cache->Buffer + cache->Bytes)) != 0) {
++		if (needs_seek && vqap->Config.StreamHandler((VQAHandle *)vqap, VQACMD_SEEKPEEK, 0, long((std::intptr_t)cache->Buffer + cache->Bytes)) != 0) {
+ 			return(VQAERR_SEEK);
+ 		}
+@@ -1266,5 +1266,5 @@
+ 	int preload_frames;
+ 	int covered_bytes;
+-	unsigned int rc;
++	long rc;
+ 	bool bool2;
+ 	int loadflags;
+--- a/src/vqalib/task.cpp
++++ b/src/vqalib/task.cpp
+@@ -59,6 +59,6 @@
+ 
+ extern void __cdecl UnVQ_Nop(unsigned char *codebook, unsigned char *pointers,
+-		unsigned char *buffer, unsigned long blocksperrow,
+-		unsigned long numrows, unsigned long bufwidth);
++		unsigned char *buffer, unsigned int blocksperrow,
++		unsigned int numrows, unsigned int bufwidth);
+ 
+ // FUNCTION: GAMEMD 0x007C2590
+@@ -242,5 +242,5 @@
+ 
+ 			case ID_FINF:
+-				if (!header->Frames || chunk.size != header->Frames * sizeof(unsigned long) ||
++				if (!header->Frames || chunk.size != header->Frames * sizeof(*vqap->Foff) ||
+ 					!header->ImageWidth || !header->ImageHeight || !header->BlockWidth ||
+ 					!header->BlockHeight || !header->FPS || header->ImageWidth > 4096 ||
+@@ -336,6 +336,6 @@
+ 			VQALoopInfo *info = &vqap->LoopInfo;
+ 			if (info->Header.Count > 0) {
+-				long cached;
+-				long size;
++				int cached = -1;
++				int size = 0;
+ 				if (config->StreamHandler(vqa, VQACMD_SIZE, &size, 0) != 0) {
+ 					size = 0;
+--- a/src/vqalib/unvq.cpp
++++ b/src/vqalib/unvq.cpp
+@@ -15,5 +15,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C39C0
+-void __cdecl UnVQ2_C1_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C1_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+@@ -200,5 +200,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C3D60
+-void __cdecl UnVQ1_C4_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ1_C4_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+@@ -281,5 +281,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C3EB0
+-void __cdecl UnVQ2_C4_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C4_4x4(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+@@ -493,5 +493,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C4260
+-void __cdecl UnVQ1_C4_4x2(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ1_C4_4x2(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+@@ -574,5 +574,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C43A0
+-void __cdecl UnVQ2_C4_4x2(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C4_4x2(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	bufwidth *= 2u;
+--- a/src/vqalib/unvqtran.cpp
++++ b/src/vqalib/unvqtran.cpp
+@@ -15,5 +15,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C4730
+-void __cdecl UnVQ2_C0_4x4_TRANS(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C0_4x4_TRANS(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	uint16_t * src = (uint16_t *)pointers;
+@@ -258,5 +258,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C4B80
+-void __cdecl UnVQ2_C0_4x4_KEY(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C0_4x4_KEY(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	uint16_t * src = (uint16_t *)pointers;
+@@ -496,5 +496,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C4F90
+-void __cdecl UnVQ2_C0_4x4_TRANS_HALF(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C0_4x4_TRANS_HALF(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	uint16_t * src = (uint16_t *)pointers;
+@@ -739,5 +739,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C53A0
+-void __cdecl UnVQ2_C0_4x2_TRANS(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C0_4x2_TRANS(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	uint16_t * src = (uint16_t *)pointers;
+@@ -984,5 +984,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007C57D0
+-void __cdecl UnVQ2_C0_4x2_KEY(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned long blocksperrow, unsigned long numrows, unsigned long bufwidth)
++void __cdecl UnVQ2_C0_4x2_KEY(unsigned char * codebook, unsigned char * pointers, unsigned char * buffer, unsigned int blocksperrow, unsigned int numrows, unsigned int bufwidth)
+ {
+ 	uint16_t * src = (uint16_t *)pointers;
+--- a/src/webbrowser.cpp
++++ b/src/webbrowser.cpp
+@@ -68,6 +68,6 @@
+ namespace OwnerDraw { void Display_Dialog(HWND window); }
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall EndDialog(HWND window);
+ 	bool Updated(void);
+@@ -397,5 +397,5 @@
+ INT_PTR CALLBACK Web_Page_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+--- a/src/wincomm.cpp
++++ b/src/wincomm.cpp
+@@ -678,5 +678,5 @@
+ 
+ 			if (cr_ptr != buffer){
+-				copy_bytes = (int)cr_ptr - (int)buffer;
++				copy_bytes = static_cast<int>(cr_ptr - buffer);
+ 				memmove(buffer, cr_ptr, buffer_len - copy_bytes);
+ 				dest_ptr -= copy_bytes;
+--- a/src/windlg.cpp
++++ b/src/windlg.cpp
+@@ -70,5 +70,5 @@
+ 	g_Dialogs[g_DialogCount].id = 0;
+ 
+-	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource((LPCSTR)id, (LPCSTR)RT_DIALOG);
++	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource(MAKEINTRESOURCE(id), RT_DIALOG);
+ 
+ 	if (templ == NULL) {
+@@ -276,10 +276,10 @@
+ 
+ // FUNCTION: GAMEMD 0x00775B50
+-BOOL Get_Dialog_Resolution(unsigned short template_id, BOOL (__stdcall *dialog_proc)(HWND, UINT, WPARAM, LPARAM), int, POINT &pt)
++BOOL Get_Dialog_Resolution(unsigned short template_id, DLGPROC dialog_proc, int, POINT &pt)
+ {
+ 	HWND window;
+ 	tagRECT rcl;
+ 
+-	window = CreateDialogParam(ProgramInstance, (LPCSTR)template_id, 0, dialog_proc, 0);
++	window = CreateDialogParam(ProgramInstance, MAKEINTRESOURCE(template_id), 0, dialog_proc, 0);
+ 	GetClientRect(window, &rcl);
+ 	DestroyWindow(window);
+--- a/src/winfix.cpp
++++ b/src/winfix.cpp
+@@ -122,5 +122,5 @@
+ 	HWND hwnd1 = ChildWindowFromPoint((HWND)GetWindowLongPtr(TreeView_LastHandle, GWLP_HWNDPARENT), point);
+ 	HWND hwnd2 = (HWND)GetWindowLongPtr(hwnd1, GWLP_HWNDPARENT);
+-	if ((LONG)hwnd1 == GetWindowLongPtr(TreeView_LastHandle, GWLP_HWNDPARENT)) {
++	if ((LONG_PTR)hwnd1 == GetWindowLongPtr(TreeView_LastHandle, GWLP_HWNDPARENT)) {
+ 		hwnd2 = hwnd1;
+ 	}
+@@ -289,5 +289,5 @@
+ 	identifiers[0] = GetWindowLong((HWND)window, GWL_ID);
+ 	identifiers[1] = GetWindowContextHelpId((HWND)window);
+-	return(WinHelp((HWND)window, "SUN.HLP", HELP_CONTEXTMENU, (ULONG)identifiers));
++	return(WinHelp((HWND)window, "SUN.HLP", HELP_CONTEXTMENU, (ULONG_PTR)identifiers));
+ }
+ 
+--- a/src/winstub.cpp
++++ b/src/winstub.cpp
+@@ -173,5 +173,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007775C0
+-LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lParam)
++LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
+ {
+ 	if (PacketTransport) {
+@@ -498,11 +498,11 @@
+ 
+ struct IMECandidateList {
+-	unsigned long Size;
+-	unsigned long Style;
+-	unsigned long Count;
+-	unsigned long Selection;
+-	unsigned long PageStart;
+-	unsigned long PageSize;
+-	unsigned long Offset[1];
++	DWORD Size;
++	DWORD Style;
++	DWORD Count;
++	DWORD Selection;
++	DWORD PageStart;
++	DWORD PageSize;
++	DWORD Offset[1];
+ };
+ 
+@@ -622,5 +622,5 @@
+ namespace OwnerDraw {
+ 	int GetIMEResult(void);
+-	wchar_t ConvertIMECharToWide(unsigned int wparam, long lparam);
++	wchar_t ConvertIMECharToWide(WPARAM wparam, LPARAM lparam);
+ }
+ 
+@@ -668,5 +668,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007781B0
+-wchar_t OwnerDraw::ConvertIMECharToWide(unsigned int wparam, long lparam)
++wchar_t OwnerDraw::ConvertIMECharToWide(WPARAM wparam, LPARAM lparam)
+ {
+ 	char mb[4];
+--- a/src/wonline.cpp
++++ b/src/wonline.cpp
+@@ -518,5 +518,5 @@
+ 
+ namespace UI {
+-	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
+ 	bool Updated(void);
+ }
+@@ -717,5 +717,5 @@
+ {
+ 	char exeName[MAX_PATH + 1];
+-	int result = (int)FindExecutable("ra2.html", NULL, exeName);
++	INT_PTR result = (INT_PTR)FindExecutable("ra2.html", NULL, exeName);
+ 
+ 	if ((result > 32) && (no_ask || (ODMessageBox(StringTable::LoadString("TXT_LAUNCHBROWSER", NULL, "D:\\ra2mdpost\\wonline.cpp", 0x576), 4, FUN_0077D710, 0) == IDYES))) {
+@@ -6927,5 +6927,5 @@
+ 		FUN_0072C600();
+ 		Darken_Surface(NULL, true);
+-		HWND window = UI::BeginDialog(dialog_id, Wonline_Account_Dialog_Proc, (int)&control);
++		HWND window = UI::BeginDialog(dialog_id, Wonline_Account_Dialog_Proc, (LPARAM)&control);
+ 		OwnerDraw::Display_Dialog(window);
+ 		if (g_NickName.length() > 0 && g_LoginPassword.length() == 0) {
+@@ -8146,5 +8146,5 @@
+ 
+ namespace UI {
+-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ namespace OwnerDraw {
+@@ -8171,5 +8171,5 @@
+ INT_PTR CALLBACK WOL_Main_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -8793,5 +8793,5 @@
+ {
+ 	User user;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -8993,7 +8993,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -9048,7 +9048,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -9172,7 +9172,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -9462,5 +9462,5 @@
+ {
+ 	bool play;
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -9856,5 +9856,5 @@
+ {
+ 	int i;
+-	int handled = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (handled)
+ 		return handled;
+@@ -10693,5 +10693,5 @@
+ INT_PTR CALLBACK WOL_Guest_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int result = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (result) return result;
+ 	switch (message) {
+@@ -11344,5 +11344,5 @@
+ 		case WM_CTLCOLORSCROLLBAR:
+ 		case WM_CTLCOLORSTATIC:
+-			return (BOOL)GetStockObject(BLACK_BRUSH);
++			return (INT_PTR)GetStockObject(BLACK_BRUSH);
+ 
+ 		case 0x497:
+@@ -11741,5 +11741,5 @@
+ 						peek_packet = 0;
+ 					}
+-					if (Ipx.Global_Channel_Op(peek_packet, (int)&receive_packet, (int)&packet_len, (int)&address, (int)&product_id, 0) && product_id == 0xaa04) {
++					if (Ipx.Global_Channel_Op(peek_packet, &receive_packet, &packet_len, &address, &product_id, 0) && product_id == 0xaa04) {
+ 						if (receive_packet.Command == NET_PING || receive_packet.Command == NET_PORT_PROBE) {
+ 							if (receive_packet.Command == NET_PORT_PROBE) {
+@@ -11801,7 +11801,7 @@
+ struct tConnInfoStruct {
+ 	unsigned int State;
+-	unsigned long LocalIP;
++	std::uint32_t LocalIP;
+ 	unsigned short LocalPort;
+-	unsigned long RemoteIP;
++	std::uint32_t RemoteIP;
+ 	unsigned short RemotePort;
+ };
+@@ -12210,7 +12210,8 @@
+ 
+ 	memcpy(server_address, &host_info->h_addr_list[0][0], 4);
+-	unsigned long temp = *((unsigned long *)(&server_address[0]));
++	std::uint32_t temp;
++	memcpy(&temp, server_address, 4);
+ 	temp = ntohl(temp);
+-	*((unsigned long *)(&server_address[0])) = temp;
++	memcpy(server_address, &temp, 4);
+ 
+ 	DebugString("Host address is %d.%d.%d.%d\n", server_address[3], server_address[2], server_address[1], server_address[0]);
+@@ -12306,5 +12307,5 @@
+ 
+ 			case tcpConnLocalAddress:
+-				connection_list[index]->LocalIP = *((unsigned long *)bind_ptr->value.asnValue.address.stream);
++				memcpy(&connection_list[index]->LocalIP, bind_ptr->value.asnValue.address.stream, 4);
+ 				index++;
+ 				break;
+@@ -12316,5 +12317,5 @@
+ 
+ 			case tcpConnRemAddress:
+-				connection_list[index]->RemoteIP = *((unsigned long *)bind_ptr->value.asnValue.address.stream);
++				memcpy(&connection_list[index]->RemoteIP, bind_ptr->value.asnValue.address.stream, 4);
+ 				index++;
+ 				break;
+@@ -12613,5 +12614,5 @@
+ 		Call_Back();
+ 		packet_len = sizeof(packet);
+-		if (Ipx.Global_Channel_Op(0, (int)&packet, (int)&packet_len, (int)&sender_address, (int)&product_id, 0) && packet.Command == NET_PREVIEW_MODE) {
++		if (Ipx.Global_Channel_Op(0, &packet, &packet_len, &sender_address, &product_id, 0) && packet.Command == NET_PREVIEW_MODE) {
+ 			HWND dialog = WS_Find_Dialog(0xC9);
+ 			if (dialog) {
+@@ -12688,8 +12689,8 @@
+ 	if (message == WM_INITDIALOG) {
+ 		if (lparam) {
+-			SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-		}
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++			SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++		}
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -12849,5 +12850,5 @@
+ {
+ 	char computer[0x3F8];
+-	unsigned long size;
++	DWORD size;
+ 	bool flag;
+ 
+@@ -13327,7 +13328,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -13478,7 +13479,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -13702,8 +13703,8 @@
+ 	if (message == WM_INITDIALOG) {
+ 		if (lparam) {
+-			SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-		}
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++			SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++		}
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -14036,7 +14037,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -14376,7 +14377,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -14959,5 +14960,5 @@
+ INT_PTR CALLBACK WOL_Page_Buddy_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -15073,5 +15074,5 @@
+ INT_PTR CALLBACK FUN_0079DB50(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -15188,7 +15189,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -15261,7 +15262,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -15479,5 +15480,5 @@
+ 		SimpleWonlineDialogControl control;
+ 		Reset_Wait_Events();
+-		HWND dialog = UI::BeginDialog(0x116, Buddy_Dialog_Proc, (int)&control);
++		HWND dialog = UI::BeginDialog(0x116, Buddy_Dialog_Proc, (LPARAM)&control);
+ 		OwnerDraw::Display_Dialog(dialog);
+ 		while (!control.F2()) {
+@@ -16421,12 +16422,10 @@
+ 
+ // FUNCTION: GAMEMD 0x007A2230
+-void __fastcall Set_Player_Endpoint(char * name, char * ip, unsigned long second, unsigned long third)
+-{
+-	if (!name || !ip || !second || !third) {
++void __fastcall Set_Player_Endpoint(char * name, char * ip, const char *second_text, const char *third_text)
++{
++	if (!name || !ip || !second_text || !third_text) {
+ 		return;
+ 	}
+-	char * third_text = (char *)third;
+-	char * second_text = (char *)second;
+-	unsigned long third_value;
++	unsigned second, third, third_value;
+ 	second = 0;
+ 	third = 0;
+@@ -16437,8 +16436,8 @@
+ 	for (int i = 0; i < 8; i++) {
+ 		if (stricmp(name, FUN_007350C0(Session.Slots[i]->Name)) == 0) {
+-			unsigned long net = 0;
++			std::uint32_t net = 0;
+ 			unsigned char node[6];
+ 			memset(node, 0, 6);
+-			*(unsigned long *)node = second;
++			memcpy(node, &second, 4);
+ 			Session.PlayerLocalAddress[i].Set_Address((unsigned char *)&net, node, 0);
+ 			Session.PlayerFirewall[i] = third;
+@@ -16464,5 +16463,5 @@
+ 	char * second = strtok(NULL, ",");
+ 	char * third = strtok(NULL, ",");
+-	Set_Player_Endpoint(name, ip, (unsigned long)second, (unsigned long)third);
++	Set_Player_Endpoint(name, ip, second, third);
+ 	Assign_House_And_Color(name, country, color, -2, -2);
+ 	char * name2 = strtok(NULL, ",");
+@@ -16474,5 +16473,5 @@
+ 	char * second2 = strtok(NULL, ",");
+ 	char * third2 = strtok(NULL, ",");
+-	Set_Player_Endpoint(name2, ip2, (unsigned long)second2, (unsigned long)third2);
++	Set_Player_Endpoint(name2, ip2, second2, third2);
+ 	Assign_House_And_Color(name2, country2, color2, -2, -2);
+ 	RandomMapGen.SeedData.NumPlayers = 4;
+@@ -16507,5 +16506,5 @@
+ INT_PTR CALLBACK FUN_007A2600(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+ {
+-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -16644,7 +16643,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+--- a/src/worlddom.cpp
++++ b/src/worlddom.cpp
+@@ -183,8 +183,8 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam != 0) {
+-		SetWindowLongPtr(window, DWLP_USER, ((LONG *)lparam)[1]);
+-	}
+-
+-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++
++	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	if (rc == 0) {
+ 		WorldDominationTour::FactionSelectDialogControl * control = (WorldDominationTour::FactionSelectDialogControl *)GetWindowLongPtr(window, DWLP_USER);
+--- a/src/wpaudio/audcache.cpp
++++ b/src/wpaudio/audcache.cpp
+@@ -132,5 +132,5 @@
+ 				}
+ 
+-				data = (void *)((unsigned)frame + sizeof(AudioFrame));
++				data = (void *)((std::uintptr_t)frame + sizeof(AudioFrame));
+ 				AudioFrameInit(frame, data, bytes);
+ 				AudioSampleAddFrame(&item->sample, frame);
+--- a/src/wpaudio/audevent.cpp
++++ b/src/wpaudio/audevent.cpp
+@@ -292,4 +292,6 @@
+ 	pri = eclass->Priority + event->adjustPriority;
+ 	vol = AudioAttribsGetVolume(&event->attribs) / VOLUME_QUANTIZE;
++	// Integer division puts levels 16380 through 16384 in the next priority.
++	if (vol >= NUM_BUCKETS_VOL) vol = NUM_BUCKETS_VOL - 1;
+ 	ecb = &eClassBucket[pri];
+ 
+@@ -653,5 +655,5 @@
+ 			if (node) {
+ 				VocEvent * event = (VocEvent *)node;
+-				event = (VocEvent *)((unsigned)event - ((unsigned)&event->nodeVol - (unsigned)event));
++				event = (VocEvent *)((std::uintptr_t)event - offsetof(VocEvent, nodeVol));
+ 				return event;
+ 			}
+--- a/src/wpaudio/audmpool.cpp
++++ b/src/wpaudio/audmpool.cpp
+@@ -17,10 +17,10 @@
+ 
+ 	if ((pool = (AudioMemoryPool *)operator new(poolsize))) {
+-		item = (MemoryItem *)((unsigned)pool + (unsigned)sizeof(AudioMemoryPool));
++		item = (MemoryItem *)((std::uintptr_t)pool + (unsigned)sizeof(AudioMemoryPool));
+ 
+ 		pool->next = item;
+ 
+ 		for (i = 0; i < items - 1; i++) {
+-			item->next = (MemoryItem *)((unsigned)item + (unsigned)(sizeof(MemoryItem) + size));
++			item->next = (MemoryItem *)((std::uintptr_t)item + (unsigned)(sizeof(MemoryItem) + size));
+ 			item = item->next;
+ 		}
+@@ -49,5 +49,5 @@
+ 	pool->next = item->next;
+ 
+-	return (void *)((unsigned)item + (unsigned)sizeof(MemoryItem));
++	return (void *)((std::uintptr_t)item + (unsigned)sizeof(MemoryItem));
+ }
+ 
+@@ -55,5 +55,5 @@
+ void __fastcall MemoryPoolReturnItem(AudioMemoryPool * pool, void * item)
+ {
+-	MemoryItem * mi = (MemoryItem *)((unsigned)item - (unsigned)sizeof(MemoryItem));
++	MemoryItem * mi = (MemoryItem *)((std::uintptr_t)item - (unsigned)sizeof(MemoryItem));
+ 
+ 	mi->next = pool->next;
+--- a/src/wpaudio/audplay.cpp
++++ b/src/wpaudio/audplay.cpp
+@@ -30,27 +30,5 @@
+ #include "audstrm.h"
+ 
+-struct AudioChannel
+-{
+-	ListNode nd;
+-	int Type;
+-	AudioAttribs ChannelAttribs;
+-	AudioAttribs * SfxAttribs;
+-	AudioAttribs * GroupAttribs;
+-	AudioAttribs * CompAttribs;
+-	AudioAttribs * FadeAttribs;
+-	char padA0[0x10];
+-	int (__fastcall * CB_NextFrame)(AudioChannel * chan);
+-	char padB4[4];
+-	int (__fastcall * CB_SampleDone)(AudioChannel * chan);
+-	int (__fastcall * CB_Stop)(AudioChannel * chan);
+-	void * Data;
+-	char padC4[0xac];
+-	unsigned char * frameData;
+-	int bytesInFrame;
+-	int bytesRemaining;
+-	char pad17C[0x2c];
+-	TimeStamp frameTime;
+-	TimeStamp bufferTime;
+-};
++#include "audchan.h"
+ 
+ struct AudioStreamer
+@@ -316,5 +294,5 @@
+ 	channel->bytesInFrame = as->pending_bytes;
+ 	channel->bytesRemaining = channel->bytesInFrame;
+-	channel->frameData = as->out->Block.Data;
++	channel->frameData = reinterpret_cast<char *>(as->out->Block.Data);
+ 	return 0;
+ }
+--- a/src/wpaudio/audstrm.cpp
++++ b/src/wpaudio/audstrm.cpp
+@@ -252,5 +252,5 @@
+ 
+ 	buf->align = align;
+-	buf->data_region.Data = (unsigned char *)(((unsigned)buf->buffer_memory + (1 << align) - 1) & (-1 << align));
++	buf->data_region.Data = (unsigned char *)(((std::uintptr_t)buf->buffer_memory + (std::uintptr_t(1) << align) - 1) & (~std::uintptr_t(0) << align));
+ 	buf->data_region.Bytes = bytes;
+ 	return buf;
+--- a/src/wpaudio/audtimer.cpp
++++ b/src/wpaudio/audtimer.cpp
+@@ -55,5 +55,5 @@
+ 	static volatile TimeStamp time = (TimeStamp)0x100000000;
+ 	static unsigned int * const pl = (unsigned int * const)&time;
+-	static unsigned int * const ph = (unsigned int * const)((unsigned int)&time + 4);
++	static unsigned int * const ph = (unsigned int * const)((std::uintptr_t)&time + 4);
+ 	unsigned int now, lw, hw, called;
+ 	static volatile unsigned int calls = 0;
+--- a/src/wpaudio/drv_dsnd.cpp
++++ b/src/wpaudio/drv_dsnd.cpp
+@@ -70,6 +70,6 @@
+ 	volatile unsigned char * src_pos;
+ 	volatile int src_left;
+-	volatile unsigned long dst_pos;
+-	volatile unsigned long write_pos;
++	volatile DWORD dst_pos;
++	volatile DWORD write_pos;
+ 	volatile int dst_left;
+ 	volatile int silence_left;
+@@ -99,5 +99,5 @@
+ 
+ static AudioThread thread;
+-static AudioLock drv_ref;
++static Lock drv_ref;
+ static CRITICAL_SECTION thread_access;
+ static int thread_created = 0;
+@@ -119,5 +119,5 @@
+ static int __fastcall audioUnlock(AudioChannel * chan);
+ 
+-static AudioDriver _AUD_driver = {
++static AudioChannelDriver _AUD_driver = {
+ 	NULL,
+ 	audioOpenChannel,
+@@ -256,7 +256,7 @@
+ static unsigned AUD_get_current_frame(AUD_DRV_CHAN * ci)
+ {
+-	unsigned long pos;
+-
+-	ci->dsbuf->GetCurrentPosition(&pos, (unsigned long *)&ci->write_pos);
++	DWORD pos;
++
++	ci->dsbuf->GetCurrentPosition(&pos, (DWORD *)&ci->write_pos);
+ 	return pos / ci->frame_bytes;
+ }
+@@ -271,5 +271,5 @@
+ 	ci->last_poll = AudioGetTime();
+ 	ci->min_fill = ci->buf_size;
+-	ci->dsbuf->GetCurrentPosition((unsigned long *)&ci->dst_pos, (unsigned long *)&ci->write_pos);
++	ci->dsbuf->GetCurrentPosition((DWORD *)&ci->dst_pos, (DWORD *)&ci->write_pos);
+ 	ci->dst_left = ci->buf_size - ci->dst_pos;
+ 	ci->service_count = 0;
+@@ -288,5 +288,5 @@
+ }
+ 
+-static int AUD_lock_buffer(AUD_DRV_CHAN * ci, unsigned long pos, unsigned long transfer, unsigned char ** dst, unsigned long * bytes1, unsigned char ** dst2, unsigned long * bytes2)
++static int AUD_lock_buffer(AUD_DRV_CHAN * ci, DWORD pos, DWORD transfer, unsigned char ** dst, DWORD * bytes1, unsigned char ** dst2, DWORD * bytes2)
+ {
+ 	int retval;
+@@ -398,5 +398,5 @@
+ 		AudioChannel * chan = AudioDeviceFirstChannel(dev, &sh);
+ 		while (chan) {
+-			if (chan->Status & mAUDIO_CTRL_PLAYING) {
++			if (chan->Control.Status & mAUDIO_CTRL_PLAYING) {
+ 				if (audioCheck(chan)) {
+ 					chan->drvData->poll_interval = now - chan->drvData->last_poll;
+@@ -432,8 +432,8 @@
+ static int __fastcall AUD_fill_buffer(AUD_DRV_CHAN * ci, int total_bytes)
+ {
+-	unsigned long transfer, bytes_transfer;
+-	unsigned long bytes;
++	DWORD transfer, bytes_transfer;
++	DWORD bytes;
+ 	unsigned char * lpos1 = NULL, * lpos2 = NULL;
+-	unsigned long lbytes1 = 0, lbytes2 = 0;
++	DWORD lbytes1 = 0, lbytes2 = 0;
+ 	unsigned char * dst;
+ 	int locked = FALSE;
+@@ -446,5 +446,5 @@
+ 		}
+ 		bytes_transfer = 0;
+-		if ((bytes = (unsigned long)total_bytes) > (unsigned long)ci->dst_left) {
++		if ((bytes = (DWORD)total_bytes) > (DWORD)ci->dst_left) {
+ 			bytes = ci->dst_left;
+ 		}
+@@ -745,7 +745,7 @@
+ 	}
+ 	AUD_primary_buffer->Play(0, 0, DSBPLAY_LOOPING);
+-	dev->frames = vAUD_DRV_FRAMES;
+-	dev->over_sample = vAUD_DRV_OVER_SAMPLE;
+-	dev->frame_lag = vAUD_DRV_LAG_FRAMES;
++	dev->Frames = vAUD_DRV_FRAMES;
++	dev->Oversample = vAUD_DRV_OVER_SAMPLE;
++	dev->Lag = vAUD_DRV_LAG_FRAMES;
+ 	EnterCriticalSection(&thread_access);
+ 	thread.data = dev;
+@@ -776,6 +776,6 @@
+ 	chan->drvData = ci;
+ 	ci->chan = chan;
+-	chan->time_min_frame = vAUD_DRV_POLL_INTERVAL * vAUD_DRV_OVER_SAMPLE;
+-	chan->time_buffer = vAUD_DRV_FRAMES * chan->time_min_frame;
++	chan->frameTime = vAUD_DRV_POLL_INTERVAL * vAUD_DRV_OVER_SAMPLE;
++	chan->bufferTime = vAUD_DRV_FRAMES * chan->frameTime;
+ 	transfer_init(&ci->transfer_data);
+ 	AudioChannelSetFormat(ci->chan, &ci->chan->Device->DefaultFormat);
+@@ -845,5 +845,5 @@
+ static int __fastcall audioStop(AudioChannel * chan)
+ {
+-	if (chan->Status & mAUDIO_CTRL_ACTIVE) {
++	if (chan->Control.Status & mAUDIO_CTRL_ACTIVE) {
+ 		AUD_channel_stop(chan);
+ 	}
+--- a/src/wspipx.cpp
++++ b/src/wspipx.cpp
+@@ -255,5 +255,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007B13D0
+-int IPXInterfaceClass::Message_Handler(HWND , UINT message, UINT source, LONG lParam)
++int IPXInterfaceClass::Message_Handler(HWND , UINT message, WPARAM source, LPARAM lParam)
+ {
+ 	int					addr_len;
+--- a/src/wspudp.cpp
++++ b/src/wspudp.cpp
+@@ -423,5 +423,5 @@
+ 
+ // FUNCTION: GAMEMD 0x007B3AA0
+-int UDPInterfaceClass::Message_Handler(HWND, UINT message, UINT wParam, LONG lParam)
++int UDPInterfaceClass::Message_Handler(HWND, UINT message, WPARAM wParam, LPARAM lParam)
+ {
+ 	struct sockaddr_in addr;
+--- a/src/wstring.cpp
++++ b/src/wstring.cpp
+@@ -445,5 +445,5 @@
+ 		if (foundStr)
+ 		{
+-			len = (unsigned int)foundStr - (unsigned int)src;
++			len = static_cast<unsigned int>(foundStr - src);
+ 			if (len)
+ 			{
+@@ -1130,5 +1130,5 @@
+ 		if (foundStr)
+ 		{
+-			len = (unsigned int)foundStr - (unsigned int)src;
++			len = static_cast<unsigned int>(foundStr - src);
+ 			if (len)
+ 			{
+--- a/src/xsurface.cpp
++++ b/src/xsurface.cpp
+@@ -526,5 +526,5 @@
+ 			}
+ 		} else {
+-			switch ((unsigned int)buffer & 3) {
++			switch ((std::uintptr_t)buffer & 3) {
+ 				case 0: {
+ 					int odd_pixel = width & 1;

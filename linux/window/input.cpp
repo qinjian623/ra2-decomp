@@ -380,6 +380,11 @@ static void scroll_wheel(HWND top, SDL_MouseID source, double delta)
     for (int i = 0; i < count; ++i) enqueue(top, WM_MOUSEWHEEL, mods, 0, true);
 }
 
+#ifdef __APPLE__
+static void (*motion_handler)() = nullptr;
+void set_pointer_motion_handler(void (*handler)()) { motion_handler = handler; }
+#endif
+
 void pump()
 {
     auto& d = desktop();
@@ -394,6 +399,9 @@ void pump()
     POINT origin{};
     ClientToScreen(top, &origin);
     SDL_Event e;
+#ifdef __APPLE__
+    bool moved = false;
+#endif
     while (SDL_PollEvent(&e)) {
         if (e.type >= SDL_EVENT_WINDOW_FIRST && e.type <= SDL_EVENT_WINDOW_LAST &&
             (!top || (e.window.windowID && e.window.windowID != id))) continue;
@@ -567,6 +575,9 @@ void pump()
             d.x = pos.x + origin.x;
             d.y = pos.y + origin.y;
             d.has_pointer = !outside;
+#ifdef __APPLE__
+            moved |= motion && !outside;
+#endif
             d.window_point = point;
             if (wheel) scroll_wheel(top, e.wheel.which, delta);
             else enqueue(top, msg, mouse_mods(), 0, true);
@@ -575,6 +586,11 @@ void pump()
         }
         }
     }
+#ifdef __APPLE__
+    // Collapse a burst of mouse samples into one cursor repaint on the
+    // window thread. The tactical loop already draws its own cursor.
+    if (moved && d.input_active && motion_handler) motion_handler();
+#endif
 }
 } // namespace ra2::window
 
@@ -924,7 +940,7 @@ BOOL WINAPI SetCursorPos(int x, int y)
         float px = local.x, py = local.y;
         if (d.renderer) to_window(px, py, &px, &py);
         d.window_point = {px, py};
-        SDL_WarpMouseInWindow(d.sdl, px, py);
+        if (!d.offscreen) SDL_WarpMouseInWindow(d.sdl, px, py);
     }
     return TRUE;
 }
@@ -933,7 +949,7 @@ int WINAPI ShowCursor(BOOL enable)
 {
     auto& d = desktop();
     d.cursor_visible += enable ? 1 : -1;
-    if (SDL_IsMainThread()) {
+    if (!d.offscreen && SDL_IsMainThread()) {
         if (d.cursor_visible >= 0) SDL_ShowCursor();
         else SDL_HideCursor();
     }

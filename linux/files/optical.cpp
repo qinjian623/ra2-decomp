@@ -1,22 +1,30 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "optical.h"
+#include "descriptors.h"
 #include "optical_drives.h"
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
+#include <cstddef>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
-#include <linux/magic.h>
 #include <memory>
-#include <mntent.h>
 #include <mutex>
+#include <sys/stat.h>
+#ifdef __APPLE__
+#include <sys/attr.h>
+#include <sys/mount.h>
+#else
+#include <linux/magic.h>
+#include <mntent.h>
 #include <scsi/scsi.h>
 #include <sys/sysmacros.h>
-#include <sys/stat.h>
 #include <sys/statfs.h>
 #include <sys/statvfs.h>
+#endif
 #include <unistd.h>
 #include <vector>
 
@@ -24,15 +32,29 @@ namespace ra2::files {
 namespace {
 using detail::Drive;
 
+#ifdef __APPLE__
+constexpr unsigned TYPE_ROM = 5; // SCSI type used by the sysfs parsing test.
+
+bool optical(const struct statfs& fs)
+{
+    return (fs.f_flags & MNT_RDONLY) &&
+           (!std::strcmp(fs.f_fstypename, "cd9660") || !std::strcmp(fs.f_fstypename, "udf"));
+}
+#endif
+
 int inspect(const char* path, dev_t& device)
 {
-    int fd = open(path, O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    int fd = open(path, dir_flags);
     if (fd < 0) return -1;
     struct statfs fs{};
-    struct statvfs flags{};
     struct stat st{};
+#ifdef __APPLE__
+    if (fstat(fd, &st) || fstatfs(fd, &fs) || !optical(fs)) {
+#else
+    struct statvfs flags{};
     if (fstat(fd, &st) || fstatfs(fd, &fs) || (fs.f_type != ISOFS_SUPER_MAGIC && fs.f_type != UDF_SUPER_MAGIC) ||
         fstatvfs(fd, &flags) || !(flags.f_flag & ST_RDONLY)) {
+#endif
         close(fd);
         errno = ENODEV;
         return -1;
@@ -44,6 +66,19 @@ int inspect(const char* path, dev_t& device)
 std::vector<Drive> mounted_discs()
 {
     std::vector<Drive> discs;
+#ifdef __APPLE__
+    struct statfs* mounts = nullptr;
+    int count = getmntinfo_r_np(&mounts, MNT_NOWAIT);
+    for (int i = 0; i < count; ++i) {
+        if (!optical(mounts[i])) continue;
+        dev_t device;
+        int fd = inspect(mounts[i].f_mntonname, device);
+        if (fd < 0) continue;
+        close(fd);
+        discs.push_back({device, mounts[i].f_mntonname});
+    }
+    std::free(mounts);
+#else
     std::unique_ptr<FILE, decltype(&endmntent)> mounts(setmntent("/proc/self/mounts", "re"), endmntent);
     if (!mounts) return discs;
     mntent item{};
@@ -57,12 +92,17 @@ std::vector<Drive> mounted_discs()
         close(fd);
         discs.push_back({device,item.mnt_dir});
     }
+#endif
     return discs;
 }
 
 auto& drives()
 {
+#ifdef __APPLE__
+    static auto list = detail::optical_drives(nullptr, mounted_discs());
+#else
     static auto list = detail::optical_drives("/sys/class/block", mounted_discs());
+#endif
     return list;
 }
 
@@ -81,6 +121,7 @@ int check_mount(const Drive& drive)
 
 char upper(char c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; }
 
+#ifndef __APPLE__
 // udev encodes spaces and other non-filename characters as \xHH.
 std::string decode_label(const char* name)
 {
@@ -99,6 +140,7 @@ std::string decode_label(const char* name)
     }
     return out;
 }
+#endif
 } // namespace
 
 std::vector<Drive> detail::optical_drives(const char* sysfs, std::vector<Drive> mounts)
@@ -115,7 +157,7 @@ std::vector<Drive> detail::optical_drives(const char* sysfs, std::vector<Drive> 
         }
         result.push_back(std::move(drive));
     };
-    if (DIR* dir = opendir(sysfs)) {
+    if (DIR* dir = sysfs ? opendir(sysfs) : nullptr) {
         while (auto* file = readdir(dir)) {
             if (file->d_name[0] == '.') continue;
             const std::string path = std::string(sysfs) + "/" + file->d_name;
@@ -178,6 +220,22 @@ int open_optical(char drive)
 
 std::string volume_label(int fd)
 {
+#ifdef __APPLE__
+    struct attrlist request{};
+    request.bitmapcount = ATTR_BIT_MAP_COUNT;
+    request.volattr = ATTR_VOL_INFO | ATTR_VOL_NAME;
+    struct {
+        uint32_t length;
+        attrreference_t name;
+        char text[PATH_MAX];
+    } result{};
+    if (fgetattrlist(fd, &request, &result, sizeof(result), 0) || result.length > sizeof(result))
+        return {};
+    const auto offset = offsetof(decltype(result), name) + result.name.attr_dataoffset;
+    if (offset > result.length || !result.name.attr_length ||
+        result.name.attr_length > result.length - offset) return {};
+    return std::string(reinterpret_cast<const char*>(&result) + offset, result.name.attr_length - 1);
+#else
     struct stat mount{};
     if (fstat(fd, &mount)) return {};
     DIR* dir = opendir("/dev/disk/by-label");
@@ -192,5 +250,6 @@ std::string volume_label(int fd)
     }
     closedir(dir);
     return label;
+#endif
 }
 } // namespace ra2::files

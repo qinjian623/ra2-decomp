@@ -5,7 +5,7 @@
 #include <cstring>
 #include <mutex>
 #include <poll.h>
-#include <sys/eventfd.h>
+#include "datagram.h"
 #include <sys/socket.h>
 #include <system_error>
 #include <thread>
@@ -91,7 +91,7 @@ struct Network {
     std::array<Udp, capacity> ports{};
     SOCKET serial = 0;
     std::thread worker;
-    int wake = -1;
+    ra2::net::Wakeup wake;
     bool stopping = false;
 
     ~Network()
@@ -103,8 +103,6 @@ struct Network {
         }
         if (worker.joinable())
             worker.join();
-        if (wake >= 0)
-            close(wake);
         for (auto &p : ports)
             if (p.fd >= 0)
                 close(p.fd);
@@ -128,10 +126,7 @@ struct Network {
 
     void notify()
     {
-        if (wake >= 0) {
-            eventfd_t one = 1;
-            while (eventfd_write(wake, one) < 0 && errno == EINTR) {}
-        }
+        wake.signal();
     }
 
     // Called with lock held. On Linux a blocked poll can keep a socket
@@ -140,7 +135,7 @@ struct Network {
     // until the caller has removed the descriptor and released lock.
     void interrupt_poll()
     {
-        if (wake < 0) return;
+        if (wake.descriptor() < 0) return;
         notify();
         std::lock_guard done(polling);
     }
@@ -161,7 +156,7 @@ struct Network {
         std::unique_lock guard(lock);
         while (!stopping) {
             unsigned n = 1;
-            fds[0] = {wake, POLLIN, 0};
+            fds[0] = {wake.descriptor(), POLLIN, 0};
             for (const Udp &p : ports) {
                 if (!p.armed)
                     continue;
@@ -183,8 +178,7 @@ struct Network {
             if (result < 0)
                 continue;
             if (fds[0].revents) {
-                eventfd_t count;
-                while (eventfd_read(wake, &count) < 0 && errno == EINTR) {}
+                wake.drain();
                 continue;
             }
             for (unsigned i = 1; i < n; ++i) {
@@ -218,8 +212,7 @@ struct Network {
     {
         if (worker.joinable())
             return true;
-        wake = eventfd(0, EFD_CLOEXEC | EFD_NONBLOCK);
-        if (wake < 0)
+        if (!wake.create())
             return false;
         try {
             worker = std::thread(&Network::poll_sockets, this);
@@ -227,8 +220,7 @@ struct Network {
         } catch (const std::system_error &) {
         } catch (const std::bad_alloc &) {
         }
-        close(wake);
-        wake = -1;
+        wake.reset();
         return false;
     }
 };
@@ -300,7 +292,11 @@ int WINAPI WSAStartup(WORD version, LPWSADATA data)
     data->wHighVersion = MAKEWORD(1, 1);
     data->iMaxSockets = capacity;
     data->iMaxUdpDg = max_udp;
+#ifdef __APPLE__
+    std::strcpy(data->szDescription, "macOS UDP loopback and IPX over UDP");
+#else
     std::strcpy(data->szDescription, "Linux UDP loopback and IPX over UDP");
+#endif
     std::strcpy(data->szSystemStatus, "Running");
     ++n.users;
     return 0;
@@ -381,7 +377,7 @@ SOCKET WINAPI ra2_socket(int family, int type, int protocol)
         if (p.fd >= 0)
             continue;
         if (ipx && n.ipx.start() < 0) return fail(win_error(errno));
-        p.fd = ::socket(AF_INET, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+        p.fd = ra2::net::datagram();
         if (p.fd < 0)
             return fail(win_error(errno));
         do {
@@ -523,11 +519,9 @@ int WINAPI ra2_recvfrom(SOCKET id, char *data, int len, int flags, SOCKADDR *fro
         return fail(WSAEFAULT);
     if (!p->bound) return fail(WSAEINVAL);
     sockaddr_in src{};
-    socklen_t addrlen = sizeof(src);
     int received = p->ipx.enabled
         ? p->ipx.receive(p->fd, n.ipx, data, len, flags != 0, from, size)
-        : ::recvfrom(p->fd, data, len, MSG_TRUNC | (flags ? MSG_PEEK : 0),
-                     reinterpret_cast<sockaddr *>(&src), &addrlen);
+        : ra2::net::receive(p->fd, data, len, flags != 0, src);
     int error = errno;
     n.rearm(*p, FD_READ);
     if (received < 0)

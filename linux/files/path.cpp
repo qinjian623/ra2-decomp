@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "file_path.h"
+#include "descriptors.h"
 #include "name_match.h"
 #include "optical.h"
 #include "ra2_files.h"
@@ -69,8 +70,6 @@ bool lookup(int parent, std::string &name, bool create)
         return fail(ENOENT);
     return true;
 }
-
-constexpr int dir_flags = O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_PATH;
 
 struct Root {
     std::mutex guard;
@@ -399,11 +398,94 @@ static bool same_file(const Path& path, const struct stat& opened)
     return (current.st_dev == opened.st_dev && current.st_ino == opened.st_ino) || fail(ESTALE);
 }
 
+#ifdef __APPLE__
+// Darwin has neither memfd_create nor /proc/self/fd. Unlink immediately
+// after opening any required descriptors, before writing a single byte.
+static int temporary_file(int *reader)
+{
+    const char *dir = std::getenv("TMPDIR");
+    char path[PATH_MAX];
+    int n = std::snprintf(path, sizeof(path), "%s/ra2-XXXXXX", dir && *dir ? dir : "/tmp");
+    if (n < 0 || static_cast<size_t>(n) >= sizeof(path)) {
+        errno = ENAMETOOLONG;
+        return -1;
+    }
+    int fd = mkostemp(path, O_CLOEXEC);
+    if (fd < 0) return -1;
+    int error = 0;
+    if (reader) {
+        *reader = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        struct stat writable{}, readonly{};
+        if (*reader < 0 || fstat(fd, &writable) || fstat(*reader, &readonly))
+            error = errno;
+        else if (writable.st_dev != readonly.st_dev || writable.st_ino != readonly.st_ino)
+            error = ESTALE;
+    }
+    if (unlink(path) < 0) error = errno;
+    if (!error) return fd;
+    if (reader && *reader >= 0) close(*reader);
+    close(fd);
+    errno = error;
+    return -1;
+}
+
+static int reopen_readonly(int source)
+{
+    // Keep an independent file position. Reopen only if the path still
+    // designates the original file, including after a rename.
+    char path[PATH_MAX];
+    struct stat original{}, current{};
+    if (fstat(source, &original) < 0) return -1;
+    if (original.st_nlink && fcntl(source, F_GETPATH, path) == 0) {
+        int fd = open(path, O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
+        if (fd >= 0) {
+            if (!fstat(fd, &current) && original.st_dev == current.st_dev &&
+                original.st_ino == current.st_ino) return fd;
+            close(fd);
+        }
+    }
+    // Anonymous map packets and selected files unlinked after opening
+    // have no path. Copy from the still-open descriptor, not a replacement.
+    int reader;
+    int fd = temporary_file(&reader);
+    if (fd < 0) return -1;
+    char buffer[16384];
+    int error = 0;
+    for (off_t offset = 0; offset < original.st_size;) {
+        const auto size = std::min<off_t>(sizeof(buffer), original.st_size - offset);
+        auto count = pread(source, buffer, size, offset);
+        if (count < 0 && errno == EINTR) continue;
+        auto written = count > 0 ? write(fd, buffer, count) : count;
+        if (written < 0 && errno == EINTR) continue;
+        if (written <= 0) {
+            error = written < 0 ? errno : EIO;
+            break;
+        }
+        offset += written;
+    }
+    close(fd);
+    if (!error) return reader;
+    close(reader);
+    errno = error;
+    return -1;
+}
+#endif
+
+int anonymous_file(const char *name)
+{
+#ifdef __APPLE__
+    (void)name;
+    return temporary_file(nullptr);
+#else
+    return memfd_create(name, MFD_CLOEXEC);
+#endif
+}
+
 thread_local FileAlias* FileAlias::current = nullptr;
 
 FileAlias::FileAlias(const void* bytes, std::size_t size)
 {
-    fd = memfd_create("ra2-map", MFD_CLOEXEC);
+    fd = anonymous_file("ra2-map");
     if (fd < 0) throw std::system_error(errno, std::generic_category(), "Creating a map buffer");
     auto data = static_cast<const char*>(bytes);
     while (size) {
@@ -468,9 +550,13 @@ int open_file(const char *name, int rights, bool subfile)
                 return -1;
             }
             // dup() would share the seek position with the other readers.
+#ifdef __APPLE__
+            int fd = reopen_readonly(file->fd);
+#else
             char path[48]{};
             std::snprintf(path, sizeof(path), "/proc/self/fd/%d", file->fd);
             int fd = open(path, O_RDONLY | O_CLOEXEC);
+#endif
             if (fd >= 0 && !share_file(fd, LOCK_SH)) {
                 const int error = errno;
                 close(fd);

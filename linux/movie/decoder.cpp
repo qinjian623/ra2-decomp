@@ -14,6 +14,11 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <vector>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#include <mach-o/dyld.h>
+#include <limits.h>
+#endif
 
 namespace ra2::movie {
 namespace {
@@ -23,6 +28,15 @@ std::string ffmpeg()
 {
     if (auto* path = std::getenv("RA2_FFMPEG"); path && *path)
         return *path == '/' ? path : "";
+#ifdef __APPLE__
+    char executable[PATH_MAX];
+    uint32_t size = sizeof(executable);
+    if (_NSGetExecutablePath(executable, &size) == 0 && executable[0] == '/') {
+        std::string sibling(executable);
+        sibling.replace(sibling.rfind('/') + 1, std::string::npos, "ffmpeg");
+        if (::access(sibling.c_str(), X_OK) == 0) return sibling;
+    }
+#endif
     if (auto* path = std::getenv("PATH")) {
         std::string_view dirs(path);
         while (!dirs.empty()) {
@@ -54,8 +68,13 @@ bool Decoder::start(int file, std::int64_t begin, std::int64_t length, bool audi
         return false;
     }
     // FFmpeg reads only the opened file descriptor. No asset name or shell command is passed.
+#ifdef __APPLE__
+    constexpr auto fd_path = ",,:/dev/fd/3";
+#else
+    constexpr auto fd_path = ",,:/proc/self/fd/3";
+#endif
     std::string input = "subfile,,start," + std::to_string(begin) + ",end," +
-                        std::to_string(begin + length) + ",,:/proc/self/fd/3";
+                        std::to_string(begin + length) + fd_path;
     std::vector<std::string> opts{program, "-nostdin", "-loglevel", "error", "-xerror",
         "-protocol_whitelist", "subfile,file,pipe", "-threads", "1", "-filter_threads", "1", "-f", "bink", "-i", input};
     if (seconds > 0) opts.insert(opts.end(), {"-ss", std::to_string(seconds)});
@@ -70,7 +89,16 @@ bool Decoder::start(int file, std::int64_t begin, std::int64_t length, bool audi
     args.push_back(nullptr);
 
     int pipe[2];
+#ifdef __APPLE__
+    if (::pipe(pipe)) return false;
+    if (fcntl(pipe[0], F_SETFD, FD_CLOEXEC) || fcntl(pipe[1], F_SETFD, FD_CLOEXEC)) {
+        ::close(pipe[0]);
+        ::close(pipe[1]);
+        return false;
+    }
+#else
     if (::pipe2(pipe, O_CLOEXEC)) return false;
+#endif
     const int flags = fcntl(pipe[0], F_GETFL);
     if (flags < 0 || fcntl(pipe[0], F_SETFL, flags | O_NONBLOCK)) {
         ::close(pipe[0]);
@@ -83,11 +111,34 @@ bool Decoder::start(int file, std::int64_t begin, std::int64_t length, bool audi
     int rc = posix_spawn_file_actions_init(&actions);
     if (!rc) {
         rc = posix_spawn_file_actions_adddup2(&actions, pipe[1], STDOUT_FILENO);
+#ifdef __APPLE__
+        // /dev/fd duplicates a shared seek position on Darwin. Give audio,
+        // video and the MIX reader independent cursors on the same file.
+        char path[PATH_MAX];
+        struct stat original{}, reopened{};
+        int input_fd = -1;
+        if (!rc && (::fstat(file, &original) || fcntl(file, F_GETPATH, path) ||
+                    (input_fd = ::open(path, O_RDONLY | O_CLOEXEC)) < 0 ||
+                    ::fstat(input_fd, &reopened))) rc = errno;
+        if (!rc && (original.st_dev != reopened.st_dev || original.st_ino != reopened.st_ino)) rc = ESTALE;
+        if (!rc) rc = posix_spawn_file_actions_adddup2(&actions, input_fd, 3);
+        posix_spawnattr_t attr;
+        if (!rc && !(rc = posix_spawnattr_init(&attr))) {
+            rc = posix_spawnattr_setflags(&attr, POSIX_SPAWN_CLOEXEC_DEFAULT);
+            if (!rc) rc = posix_spawn_file_actions_addinherit_np(&actions, STDERR_FILENO);
+            if (!rc) rc = posix_spawn(&pid, args[0], &actions, &attr, args.data(), *_NSGetEnviron());
+            posix_spawnattr_destroy(&attr);
+        }
+        if (input_fd >= 0) ::close(input_fd);
+#else
         if (!rc) rc = posix_spawn_file_actions_adddup2(&actions, file, 3);
-#if defined(__GLIBC__) && __GLIBC_PREREQ(2, 34)
+#ifdef __GLIBC__
+#if __GLIBC_PREREQ(2, 34)
         if (!rc) rc = posix_spawn_file_actions_addclosefrom_np(&actions, 4);
 #endif
+#endif
         if (!rc) rc = posix_spawn(&pid, args[0], &actions, nullptr, args.data(), environ);
+#endif
         posix_spawn_file_actions_destroy(&actions);
     }
     ::close(pipe[1]);

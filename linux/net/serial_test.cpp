@@ -250,8 +250,13 @@ int main()
     CHECK(open_com() == INVALID_HANDLE_VALUE && GetLastError() == ERROR_ACCESS_DENIED);
     int master = posix_openpt(O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     CHECK(master >= 0 && !grantpt(master) && !unlockpt(master));
+#ifdef __APPLE__
+    const char *path = ptsname(master);
+    CHECK(path);
+#else
     char path[128];
     CHECK(!ptsname_r(master, path, sizeof path));
+#endif
     CHECK(!setenv("RA2_COM1", path, 1));
     int slave = open(path, O_RDWR | O_NOCTTY | O_NONBLOCK | O_CLOEXEC);
     termios before{}, after{};

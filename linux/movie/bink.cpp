@@ -189,8 +189,8 @@ BinkInfo* ra2::movie::open_bink_member(void* handle, int length)
 
 void WINAPI BinkClose(BinkInfo* info) { delete static_cast<Movie*>(info); }
 
-void* WINAPI BinkOpenDirectSound(unsigned handle) { return reinterpret_cast<void*>(handle); }
-int WINAPI BinkSetSoundSystem(void* callback, unsigned handle)
+void* WINAPI BinkOpenDirectSound(UINT_PTR handle) { return reinterpret_cast<void*>(handle); }
+int WINAPI BinkSetSoundSystem(void* callback, UINT_PTR handle)
 {
     sound_enabled = callback && handle;
     return sound_enabled ? 1 : 0;

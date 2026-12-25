@@ -2,6 +2,7 @@
 #pragma once
 #include <chrono>
 #include <cstdint>
+#include <limits.h>
 
 namespace ra2::sync {
 // The same state is used by private handles and by slots in shared memory.
@@ -26,7 +27,7 @@ class Registry {
     struct Shared;
     Shared *shared = nullptr;
     int fd = -1;
-    char path[64]{};
+    char path[PATH_MAX]{};
 
     bool lock();
     void unlock();

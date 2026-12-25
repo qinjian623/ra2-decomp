@@ -1,4 +1,4 @@
-"""Stage the VC6 sources for an ELF build. Never patch the matching tree."""
+"""Stage the VC6 sources for Clang. Never patch the matching tree."""
 from pathlib import Path
 import argparse
 import re
@@ -23,7 +23,7 @@ def collect(tibsun):
     return inputs
 
 
-def prepare(output, tibsun):
+def prepare(output, tibsun, apple_arm64=False):
     for name in ("always.h", "blowfish.cpp", "wolapi/wolapi_i.c"):
         if not (tibsun / name).is_file():
             raise SystemExit(f"Missing {tibsun / name}. See linux/toolchain/README.md")
@@ -40,8 +40,17 @@ def prepare(output, tibsun):
             dest = stage / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(path.read_bytes())
-        subprocess.run(["patch", "-s", "-p1", "--batch", "--fuzz=0", "--forward",
+        # Short options work with both GNU patch and the macOS BSD patch.
+        subprocess.run(["patch", "-s", "-p1", "-t", "-F", "0", "-N",
                         "-i", str(HERE / "clang.patch")], cwd=stage, check=True)
+        if apple_arm64:
+            from prepare_arm64 import port
+            port(stage)
+            subprocess.run(["patch", "-s", "-p1", "-t", "-F", "0", "-N",
+                            "-i", str(HERE / "arm64.patch")], cwd=stage, check=True)
+            import runpy
+            for transform in sorted((HERE / "arm64").glob("*_gpu.py")):
+                runpy.run_path(str(transform))["apply"](stage)
         marker.touch()
         for rel in inputs:
             path = output / rel
@@ -59,5 +68,6 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
     parser.add_argument("--tibsun", type=Path, default=ROOT / "reference/tibsun/code")
+    parser.add_argument("--apple-arm64", action="store_true")
     args = parser.parse_args()
-    prepare(args.output, args.tibsun)
+    prepare(args.output, args.tibsun, args.apple_arm64)

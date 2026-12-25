@@ -6,7 +6,11 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#else
 #include <spawn.h>
+#endif
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -31,6 +35,26 @@ struct File {
 
 bool matches_executable(int fd)
 {
+#ifdef __APPLE__
+    // Use the system library on the already-open descriptor. macOS does
+    // not ship GNU sha256sum, and the installation can be renamed mid-read.
+    CC_SHA256_CTX context;
+    if (!CC_SHA256_Init(&context)) return false;
+    unsigned char bytes[16384];
+    for (;;) {
+        auto n = read(fd, bytes, sizeof(bytes));
+        if (n < 0 && errno == EINTR) continue;
+        if (n == 0) break;
+        if (n < 0 || !CC_SHA256_Update(&context, bytes, static_cast<CC_LONG>(n))) return false;
+    }
+    unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+    if (!CC_SHA256_Final(digest, &context)) return false;
+    constexpr char hex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof(digest); ++i)
+        if (expected_sha256[2*i] != hex[digest[i] >> 4] ||
+            expected_sha256[2*i+1] != hex[digest[i] & 15]) return false;
+    return true;
+#else
     // Use coreutils on a descriptor. Never pass a path from game data to
     // the shell and never inherit the game's shared library search path.
     int pipefd[2];
@@ -63,6 +87,7 @@ bool matches_executable(int fd)
     do { done = waitpid(child,&status,0); } while (done < 0 && errno == EINTR);
     return done == child && WIFEXITED(status) && WEXITSTATUS(status) == 0 &&
         n == 68 && !memcmp(output,expected_sha256,64) && !memcmp(output+64,"  -\n",4);
+#endif
 }
 
 struct Entry {
@@ -70,8 +95,13 @@ struct Entry {
     bool same(const struct stat& current) const {
         return current.st_dev == info.st_dev && current.st_ino == info.st_ino &&
                current.st_size == info.st_size &&
+#ifdef __APPLE__
+               current.st_ctimespec.tv_sec == info.st_ctimespec.tv_sec &&
+               current.st_ctimespec.tv_nsec == info.st_ctimespec.tv_nsec;
+#else
                current.st_ctim.tv_sec == info.st_ctim.tv_sec &&
                current.st_ctim.tv_nsec == info.st_ctim.tv_nsec;
+#endif
     }
 };
 

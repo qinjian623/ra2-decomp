@@ -4,6 +4,10 @@ target_include_directories(ra2_ddraw PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(ra2_ddraw PRIVATE ra2_platform_flags)
 target_compile_definitions(ra2_ddraw PRIVATE DIRECTDRAW_VERSION=0x0300)
 
+if(APPLE)
+    target_link_libraries(ra2_ddraw PRIVATE ra2_metal)
+endif()
+
 if(BUILD_TESTING)
     add_executable(ddraw_test ddraw_test.cpp)
     target_link_libraries(ddraw_test PRIVATE ra2_ddraw ra2_platform_flags SDL3::SDL3)

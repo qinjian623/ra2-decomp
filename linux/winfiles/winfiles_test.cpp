@@ -4,6 +4,7 @@
 #include "optical.h"
 #include "ra2_files.h"
 #include <array>
+#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <filesystem>
@@ -333,13 +334,19 @@ void mappings()
     CHECK(data && CloseHandle(m) && !std::memcmp(data, "hello", 5));
     CHECK(UnmapViewOfFile(data));
     CHECK(!UnmapViewOfFile(data) && GetLastError() == ERROR_INVALID_ADDRESS);
-    m = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 8192, nullptr);
+    m = CreateFileMappingA(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, 131072, nullptr);
     CHECK(m);
     auto one = MapViewOfFileEx(m, FILE_MAP_ALL_ACCESS, 0, 0, 0, nullptr);
     auto two = MapViewOfFileEx(m, FILE_MAP_READ, 0, 0, 0, nullptr);
     CHECK(one && two);
     std::memcpy(one, "shared", 6);
     CHECK(!std::memcmp(two, "shared", 6));
+    // An explicit, aligned address inside a live view must never replace it.
+    auto aligned = reinterpret_cast<char*>((reinterpret_cast<std::uintptr_t>(one) + 65535) &
+                                           ~std::uintptr_t(65535));
+    *aligned = 'x';
+    CHECK(!MapViewOfFileEx(m, FILE_MAP_READ, 0, 65536, 1024, aligned));
+    CHECK(GetLastError() == ERROR_INVALID_ADDRESS && *aligned == 'x');
     CHECK(UnmapViewOfFile(one) && UnmapViewOfFile(two) && CloseHandle(m));
 }
 } // namespace

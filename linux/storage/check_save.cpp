@@ -94,12 +94,17 @@ int check_save(const char* name)
     std::printf("ra2: version %d, internal 0x%08x, game type %d, campaign %d, scenario %d\n",
                 result.version, result.internal_version, result.game_type, result.campaign,
                 result.scenario);
+#ifdef __APPLE__
+    constexpr auto platform = "macOS";
+#else
+    constexpr auto platform = "Linux";
+#endif
     if (result.compatibility == SaveCompatibility::linux_build)
-        std::puts("ra2: matches the current Linux save version.");
+        std::printf("ra2: matches the current %s save version.\n", platform);
     else if (result.compatibility == SaveCompatibility::windows)
-        std::puts("ra2: Windows save. Its object layout is incompatible with the Linux engine.");
+        std::printf("ra2: Windows save. Its object layout is incompatible with the %s engine.\n", platform);
     else
-        std::puts("ra2: incompatible save version for the Linux engine.");
+        std::printf("ra2: incompatible save version for the %s engine.\n", platform);
     std::printf("ra2: CONTENTS: %u LZO blocks, %llu unpacked bytes. Game objects not loaded.\n",
                 result.blocks, static_cast<unsigned long long>(result.bytes));
     return 0;

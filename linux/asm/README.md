@@ -1,4 +1,33 @@
-# Linux i386 汇编
+# 引擎绘制与解码
+
+## macOS ARM64
+
+Apple 芯片版用 C++17 编译 `ra2_asm`，不依赖 UASM。它保留原游戏的
+32 位文件偏移和定点运算，在内存中使用原生指针。`portable_data.py`
+从 `src/asmdata/fastmathtab.asm` 读取数学查找表，保留每个数的原始位值，
+并从 `src/isotype.cpp` 提取图块绘制所用的 `IsoBlitState`。
+两个平台都通过 `ra2_shroud` 绘制迷雾。
+
+在已启用 `RA2_BUILD_ENGINE` 和 `BUILD_TESTING` 的 Mac 构建目录里运行以下命令。
+测试使用合成数据，不需要游戏素材。
+
+```sh
+cmake --build . --target ra2_asm_test
+ctest -R '^engine_assembly$' --output-on-failure
+```
+
+`portable_test.cpp` 逐一检查 65,536 种 RGB565 颜色，红、绿、蓝掩码分别为
+`0xf800`、`0x07e0`、`0x001f`。体素测试从未对齐的 VXL 偏移表读出两段像素，
+经过正向、反向、法线和光照绘制后，检查整个 256×256 缓冲区。测试还检查图块
+深度、迷雾环绕、调色板插值、VQA 图像和声音解码。
+
+移植时另用 41 组固定输入比较了 i386 汇编、i386 C++ 和 QEMU 下的 ARM64 C++，
+三者输出的 25,173,339 字节一致。Linux 八人遭遇战替换汇编库前后，开局设置、
+结算和返回设置页面的截图也一致。行间插值的末行处理有一点不同。
+原汇编会多读一行，超出源图像范围。C++ 使用最后一行有效像素，
+比较时给原汇编额外补了一份末行。
+
+## Linux i386 汇编
 
 在仓库根目录运行。需要 UASM（已测试 Linux 版 2.57）、GNU binutils、
 Clang、uv 和 `reference/tibsun/code` 下的三个 SOS 音频表。
@@ -27,7 +56,7 @@ uv run --frozen linux/asm/build_i386.py --from-coff build/exelink/obj --out buil
 默认生成 `build/asm-port/libra2asm.a`，以 `-m32 -fno-pie -no-pie` 链接。
 每个文件的导入导出和库所需的 9 个游戏全局变量都列在同目录的报告里。
 
-## 调用约定
+### 调用约定
 
 18 个汇编文件均生成 ELF，17 个进入静态库。以下接口需要单独处理。
 

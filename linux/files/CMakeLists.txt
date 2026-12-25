@@ -3,7 +3,7 @@
 # opaque handle, including on i386.
 set(file_headers "${CMAKE_CURRENT_BINARY_DIR}/include/ra2_files")
 foreach(name wwfile rawfile bfiofile)
-    set(source "${CMAKE_CURRENT_SOURCE_DIR}/../../include/${name}.h")
+    set(source "${PROJECT_SOURCE_DIR}/include/${name}.h")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${source}")
     file(READ "${source}" header)
     string(REPLACE "#include <io.h>" "" header "${header}")

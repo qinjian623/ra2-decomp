@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstring>
+#ifdef __APPLE__
+#include "cinematic/frame.h"
+#endif
 
 struct BinkInfo;
 namespace ra2::movie {
@@ -35,6 +38,20 @@ inline void copy_frame(void* dst, int pitch, int width, int height,
         visible.x < 0 || visible.y < 0 || visible.width <= 0 || visible.height <= 0 ||
         visible.width > width-visible.x || visible.height > height-visible.y ||
         visible.width > pitch/2 || cols > stride/(palette ? 1 : 2)) return;
+
+#ifdef __APPLE__
+    // Indexed VQA frames use their original RGB palette in Draw_Buffered_Frame.
+    // A preconverted palette reaches this helper only for CPU comparisons.
+    gpu::Verify verify;
+    if (!palette && gpu::active()) {
+        if (gpu::cinematic::draw(dst, src, {pitch, stride, width, height, cols, rows,
+                                          visible.x, visible.y, visible.width, visible.height})) {
+            if (!gpu::verifying()) return;
+        } else {
+            gpu::fallback(gpu::Family::cinematic);
+        }
+    }
+#endif
 
     // Sample pixel centers. Carry the horizontal remainder so that the
     // inner loop uses additions and has no per-pixel division.

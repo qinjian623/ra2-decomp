@@ -1,5 +1,10 @@
-add_library(ra2_window STATIC window.cpp frame_upload.cpp warp.cpp input.cpp controls.cpp gdi.cpp dialog.cpp
-    widgets.cpp edit.cpp list.cpp draw.cpp wayland_shm.cpp)
+add_library(ra2_window STATIC window.cpp frame_upload.cpp input.cpp controls.cpp gdi.cpp dialog.cpp
+    widgets.cpp edit.cpp list.cpp draw.cpp)
+if(APPLE)
+    target_link_libraries(ra2_window PRIVATE ra2_metal)
+else()
+    target_sources(ra2_window PRIVATE warp.cpp wayland_shm.cpp)
+endif()
 target_link_libraries(ra2_window PUBLIC ra2_platform_flags PRIVATE ra2_resources ra2_ddraw ra2_sync SDL3::SDL3 ${CMAKE_DL_LIBS})
 target_include_directories(ra2_window PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}" PRIVATE "${PROJECT_SOURCE_DIR}/src/resources")
 if(BUILD_TESTING)

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "detail.h"
+#include "descriptors.h"
 #include <fcntl.h>
 #include <mutex>
 #include <sys/mman.h>
@@ -44,7 +45,7 @@ extern "C" HANDLE WINAPI CreateFileMappingA(HANDLE key, LPSECURITY_ATTRIBUTES, D
     if (key == INVALID_HANDLE_VALUE) {
         if (!mapping->length)
             return failure(ERROR_INVALID_PARAMETER);
-        mapping->file.fd = memfd_create("ra2", MFD_CLOEXEC);
+        mapping->file.fd = ra2::files::anonymous_file("ra2");
         if (mapping->file.fd < 0 || ftruncate(mapping->file.fd, mapping->length))
             return failure(system_error());
     } else {
@@ -110,8 +111,12 @@ extern "C" LPVOID WINAPI MapViewOfFileEx(HANDLE key, DWORD access, DWORD high, D
     default:
         return failure(ERROR_NOT_SUPPORTED);
     }
+#ifdef MAP_FIXED_NOREPLACE
     if (address)
         flags |= MAP_FIXED_NOREPLACE;
+#endif
+    // Without MAP_FIXED_NOREPLACE the address is a hint. Reject an
+    // alternate mapping below without ever overwriting another view.
     void *base = mmap(address, count, prot, flags, mapping->file.fd, start);
     if (base == MAP_FAILED)
         return failure(errno == EEXIST ? ERROR_INVALID_ADDRESS : system_error());

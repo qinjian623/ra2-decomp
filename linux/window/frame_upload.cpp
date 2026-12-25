@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "frame_upload.h"
+#ifdef __APPLE__
+#include "metal_batch.h"
+#endif
 #include <SDL3/SDL_opengl.h>
 #include <cstring>
 
@@ -69,6 +72,17 @@ bool upload_frame(SDL_Renderer* renderer, SDL_Texture*& texture, int width, int 
         count = 1;
     }
     if (!count) return true;
+#ifdef __APPLE__
+    if (ra2::gpu::active()) {
+        if (!texture)
+            texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_RGB565, SDL_TEXTUREACCESS_STREAMING, width, height);
+        if (!texture) return false;
+        void* native = SDL_GetPointerProperty(SDL_GetTextureProperties(texture), "ra2.metal.texture", nullptr);
+        if (ra2::gpu::present(native, pixels, width, height, pitch)) return true;
+        // Non-shared inputs (e.g. a standalone test or a third party SDL).
+        ra2::gpu::sync();
+    }
+#endif
     const auto* data = static_cast<const Uint8*>(pixels);
     if (!texture && desktop_gl(renderer))
         texture = SDL_CreateTexture(renderer, SDL_PIXELFORMAT_XRGB8888, SDL_TEXTUREACCESS_STATIC, width, height);

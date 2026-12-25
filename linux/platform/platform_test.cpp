@@ -98,8 +98,24 @@ static bool strings()
     return true;
 }
 
+static bool memory()
+{
+    MEMORYSTATUS status{};
+    GlobalMemoryStatus(&status);
+    CHECK(status.dwLength == sizeof(status) && status.dwTotalPhys && status.dwMemoryLoad <= 100);
+    CHECK(status.dwAvailPhys <= status.dwTotalPhys);
+    MEMORY_BASIC_INFORMATION region{};
+    CHECK(VirtualQuery(&status, &region, sizeof(region)) == sizeof(region));
+    auto base = reinterpret_cast<uintptr_t>(region.BaseAddress);
+    auto address = reinterpret_cast<uintptr_t>(&status);
+    CHECK(base <= address && address - base < region.RegionSize);
+    CHECK(region.State == MEM_COMMIT && region.Protect == PAGE_READWRITE);
+    CHECK(!VirtualQuery(nullptr, &region, sizeof(region)) && GetLastError() == ERROR_INVALID_ADDRESS);
+    return true;
+}
+
 int main()
 {
     const bool time_ok = dates();
-    return strings() && time_ok ? 0 : 1;
+    return strings() && memory() && time_ok ? 0 : 1;
 }

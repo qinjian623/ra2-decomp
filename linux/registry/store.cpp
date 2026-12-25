@@ -135,7 +135,12 @@ std::string config_directory()
     if (base && *base)
         return *base == '/' ? std::string(base) + "/ra2-decomp" : std::string{};
     const char *home = std::getenv("HOME");
-    return home && *home == '/' ? std::string(home) + "/.config/ra2-decomp" : std::string{};
+    if (!home || *home != '/') return {};
+#ifdef __APPLE__
+    return std::string(home) + "/Library/Application Support/RA2 Native/Player";
+#else
+    return std::string(home) + "/.config/ra2-decomp";
+#endif
 }
 
 Store::~Store()

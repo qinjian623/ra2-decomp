@@ -5,11 +5,21 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <algorithm>
+#include <cstdlib>
+#include <thread>
+#if __has_include(<os/os_sync_wait_on_address.h>)
+#include <os/os_sync_wait_on_address.h>
+#define RA2_OS_SYNC
+#endif
+#else
 #include <linux/futex.h>
+#include <sys/syscall.h>
+#endif
 #include <sys/file.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <unistd.h>
 #include <windows.h>
 
@@ -20,7 +30,7 @@ namespace {
 constexpr unsigned capacity = 1024;
 constexpr unsigned owner_key = capacity + 1;
 
-bool record(int fd, unsigned key, int command, short &type)
+bool record(int fd, off_t key, int command, short &type)
 {
     struct flock range{};
     range.l_type = type;
@@ -37,11 +47,28 @@ bool record(int fd, unsigned key, int command, short &type)
 
 bool exclusive(int fd, int operation)
 {
+#ifdef __APPLE__
+    // Darwin flock and byte-range locks conflict. Keep the registry lock
+    // outside the ranges that track process, handle and thread lifetimes.
+    short type = operation == LOCK_EX ? F_WRLCK : F_UNLCK;
+    return record(fd, off_t{1} << 34, F_OFD_SETLKW, type);
+#else
     while (flock(fd, operation) < 0) {
         if (errno != EINTR)
             return false;
     }
     return true;
+#endif
+}
+
+int open_registry(const char *path, int flags)
+{
+#ifdef __APPLE__
+    // Darwin POSIX shared memory descriptors do not support record locks.
+    return ::open(path, flags | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
+#else
+    return shm_open(path, flags | O_RDWR | O_CLOEXEC, 0600);
+#endif
 }
 
 bool failure()
@@ -82,8 +109,13 @@ Registry::~Registry()
         return;
     if (exclusive(fd, LOCK_EX)) {
         short type = F_UNLCK;
-        if (record(fd, 0, F_OFD_SETLK, type) && !live(0))
+        if (record(fd, 0, F_OFD_SETLK, type) && !live(0)) {
+#ifdef __APPLE__
+            unlink(path);
+#else
             shm_unlink(path);
+#endif
+        }
     }
     munmap(shared, sizeof(Shared));
     close(fd);
@@ -94,14 +126,24 @@ bool Registry::lock()
     if (shared)
         return exclusive(fd, LOCK_EX) || failure();
 
+#ifdef __APPLE__
+    const char *dir = std::getenv("TMPDIR");
+    int length = std::snprintf(path, sizeof(path), "%s/ra2-sync-v1-%u",
+                               dir && *dir ? dir : "/tmp", geteuid());
+    if (length < 0 || static_cast<size_t>(length) >= sizeof(path)) {
+        SetLastError(ERROR_INVALID_NAME);
+        return false;
+    }
+#else
     std::snprintf(path, sizeof(path), "/ra2-linux-sync-v1-%u", geteuid());
+#endif
     for (;;) {
-        int next = shm_open(path, O_CREAT | O_RDWR | O_CLOEXEC, 0600);
+        int next = open_registry(path, O_CREAT);
         if (next < 0)
             return failure();
         struct stat meta{};
         if (exclusive(next, LOCK_EX) && fstat(next, &meta) == 0) {
-            // The last process may have unlinked this instance after shm_open.
+            // The last process may have unlinked this instance after open.
             if (!meta.st_nlink) {
                 close(next);
                 continue;
@@ -112,9 +154,13 @@ bool Registry::lock()
                 SetLastError(ERROR_ACCESS_DENIED);
                 return false;
             }
+#ifdef __APPLE__
+            int error = !meta.st_size && ftruncate(next, sizeof(Shared)) < 0 ? errno : 0;
+#else
             // Reserve the storage before mapping: touching a sparse page
             // after tmpfs runs out of space would deliver SIGBUS.
             int error = posix_fallocate(next, 0, sizeof(Shared));
+#endif
             if (error) {
                 close(next);
                 errno = error;
@@ -142,7 +188,7 @@ void Registry::unlock()
 
 bool Registry::lease(Lease &handle, unsigned key)
 {
-    handle.fd = shm_open(path, O_RDWR | O_CLOEXEC, 0);
+    handle.fd = open_registry(path, 0);
     short type = F_RDLCK;
     if (handle.fd < 0 || !record(handle.fd, key, F_OFD_SETLK, type)) {
         handle.reset();
@@ -239,18 +285,39 @@ void Registry::wake()
 {
     if (shared) {
         __atomic_fetch_add(&shared->sequence, 1, __ATOMIC_RELEASE);
+#ifdef RA2_OS_SYNC
+        if (__builtin_available(macOS 14.4, *))
+            os_sync_wake_by_address_all(&shared->sequence, sizeof(shared->sequence),
+                                        OS_SYNC_WAKE_BY_ADDRESS_SHARED);
+#elif !defined(__APPLE__)
         syscall(SYS_futex, &shared->sequence, FUTEX_WAKE, INT_MAX, nullptr, nullptr, 0);
+#endif
     }
 }
 
 bool Registry::wait(std::uint32_t expected, std::chrono::nanoseconds duration)
 {
     using namespace std::chrono;
+#ifdef __APPLE__
+#ifdef RA2_OS_SYNC
+    if (__builtin_available(macOS 14.4, *)) {
+        auto status = os_sync_wait_on_address_with_timeout(
+            &shared->sequence, expected, sizeof(shared->sequence), OS_SYNC_WAIT_ON_ADDRESS_SHARED,
+            OS_CLOCK_MACH_ABSOLUTE_TIME, duration.count());
+        return status >= 0 || errno == EAGAIN || errno == EINTR || errno == ETIMEDOUT || failure();
+    }
+#endif
+    // On older macOS only inter-process waits need a bounded recheck.
+    if (sequence() == expected)
+        std::this_thread::sleep_for(std::min(duration, nanoseconds(milliseconds(2))));
+    return true;
+#else
     auto sec = duration_cast<seconds>(duration);
     timespec ts{static_cast<time_t>(sec.count()), static_cast<long>((duration - sec).count())};
     // A racing signal changes the expected word, so FUTEX_WAIT returns
     // immediately. Interrupts and spurious wakes also retry the whole set.
     return syscall(SYS_futex, &shared->sequence, FUTEX_WAIT, expected, &ts, nullptr, 0) == 0 ||
            errno == EAGAIN || errno == EINTR || errno == ETIMEDOUT || failure();
+#endif
 }
 } // namespace ra2::sync

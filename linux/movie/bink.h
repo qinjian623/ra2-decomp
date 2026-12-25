@@ -11,8 +11,8 @@ bool enable_sound(bool enable);
 extern "C" {
 char* WINAPI BinkGetError();
 BinkInfo* WINAPI BinkOpen(const void*, unsigned);
-void* WINAPI BinkOpenDirectSound(unsigned);
-int WINAPI BinkSetSoundSystem(void*, unsigned);
+void* WINAPI BinkOpenDirectSound(UINT_PTR);
+int WINAPI BinkSetSoundSystem(void*, UINT_PTR);
 int WINAPI BinkSetVolume(BinkInfo*, int);
 int WINAPI BinkDDSurfaceType(void*);
 int WINAPI BinkDoFrame(BinkInfo*);

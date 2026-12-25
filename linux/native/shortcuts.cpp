@@ -17,7 +17,7 @@
 
 void Init_Commands();
 int __fastcall Hotkey_To_Key(int hotkey);
-BOOL CALLBACK Hotkey_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+INT_PTR CALLBACK Hotkey_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
 
 namespace ra2::game {
 namespace {
@@ -211,7 +211,7 @@ INT_PTR CALLBACK Shortcuts::process(HWND window, UINT message, WPARAM w, LPARAM 
                 keys->applied = LOWORD(w) == apply;
                 if (!keys->applied) restore(keys->opened);
             }
-            if (auto result = reinterpret_cast<int*>(GetWindowLongA(window, DWL_USER))) *result = 18;
+            if (auto result = reinterpret_cast<int*>(GetWindowLongPtrA(window, DWLP_USER))) *result = 18;
             return TRUE;
         case reset:
             if (keys) restore(keys->defaults);
@@ -248,7 +248,7 @@ INT_PTR CALLBACK TrialShortcuts::process(HWND dialog, UINT message, WPARAM w, LP
         switch (LOWORD(w)) {
         case apply: case IDCANCEL:
             if (LOWORD(w) == IDCANCEL) Shortcuts::restore(trial.opened);
-            if (auto result = reinterpret_cast<int*>(GetWindowLongA(dialog, DWL_USER)))
+            if (auto result = reinterpret_cast<int*>(GetWindowLongPtrA(dialog, DWLP_USER)))
                 *result = LOWORD(w) == apply ? IDOK : IDCANCEL;
             return TRUE;
         case reset:

@@ -39,6 +39,9 @@ void set_edit_units(HWND edit, unsigned units);
 bool composing(HWND edit);
 // True from the press dispatched to the game until release or focus loss.
 bool game_key_held(unsigned vk);
+#ifdef __APPLE__
+void set_pointer_motion_handler(void (*handler)());
+#endif
 bool initialize();
 unsigned presentations();
 const char* driver();

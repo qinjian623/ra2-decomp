@@ -8,6 +8,11 @@
 #include <cwchar>
 #include <cctype>
 #include <strings.h>
+#ifdef __APPLE__
+// Darwin's fd_set must be declared before the Wine socket macros.
+#include <unistd.h>
+#include <utility>
+#endif
 
 #define _CONTROL 0x20
 inline int stricmp(const char* a, const char* b) { return strcasecmp(a,b); }

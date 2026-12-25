@@ -5,6 +5,9 @@
 #include "ra2_ddraw.h"
 #include "frame_upload.h"
 #include "warp.h"
+#ifdef __APPLE__
+#include "metal.h"
+#endif
 #include "resource_ids.h"
 #include <algorithm>
 #include <cstdio>
@@ -25,6 +28,7 @@ std::shared_ptr<Window> find(HWND h)
 }
 
 namespace {
+#ifdef __linux__
 wayland::Screen shared_screen;
 
 bool software_wayland()
@@ -35,6 +39,7 @@ bool software_wayland()
     const char* force = SDL_getenv("LIBGL_ALWAYS_SOFTWARE");
     return force && (!std::strcmp(force, "1") || !SDL_strcasecmp(force, "true"));
 }
+#endif
 } // namespace
 
 bool initialize()
@@ -46,6 +51,7 @@ bool initialize()
             return false;
         }
         d.initialized = true;
+#ifdef __linux__
         // Keep one reference to EGL until shutdown for accelerated windows.
         // A shared-memory window has no use for GL, even on first startup.
         const char* renderer = SDL_GetHint(SDL_HINT_RENDER_DRIVER);
@@ -53,6 +59,7 @@ bool initialize()
             (!renderer || !std::strncmp(renderer, "opengl", 6))) {
             d.wayland_gl = SDL_GL_LoadLibrary(nullptr);
         }
+#endif
     }
     return true;
 }
@@ -154,12 +161,29 @@ bool capture_frame(std::vector<unsigned short>& pixels, int& width, int& height)
     return ok;
 }
 
+#ifdef __APPLE__
+static PresentProbe present_probe;
+static void* probe_object;
+void set_present_probe(PresentProbe probe, void* object)
+{
+    present_probe = probe;
+    probe_object = object;
+}
+#endif
+
 bool repaint()
 {
     if (!render_frame()) return false;
     auto& d = desktop();
     d.refresh = false;
-    return SDL_RenderPresent(d.renderer) && (!shared_screen || shared_screen.show(d.refresh));
+    if (!SDL_RenderPresent(d.renderer)) return false;
+#ifdef __APPLE__
+    if (present_probe) present_probe(probe_object, SDL_GetTicksNS());
+#endif
+#ifdef __linux__
+    if (shared_screen) return shared_screen.show(d.refresh);
+#endif
+    return true;
 }
 
 void refresh_controls()
@@ -172,16 +196,20 @@ bool to_window(float x, float y, float* px, float* py)
 {
     auto& d = desktop();
     if (!d.renderer || !SDL_IsMainThread()) return false;
-    return shared_screen ? shared_screen.to_window(x, y, px, py)
-                         : SDL_RenderCoordinatesToWindow(d.renderer, x, y, px, py);
+#ifdef __linux__
+    if (shared_screen) return shared_screen.to_window(x, y, px, py);
+#endif
+    return SDL_RenderCoordinatesToWindow(d.renderer, x, y, px, py);
 }
 
 bool from_window(float x, float y, float* px, float* py)
 {
     auto& d = desktop();
     if (!d.renderer || !SDL_IsMainThread()) return false;
-    return shared_screen ? shared_screen.from_window(x, y, px, py)
-                         : SDL_RenderCoordinatesFromWindow(d.renderer, x, y, px, py);
+#ifdef __linux__
+    if (shared_screen) return shared_screen.from_window(x, y, px, py);
+#endif
+    return SDL_RenderCoordinatesFromWindow(d.renderer, x, y, px, py);
 }
 
 namespace {
@@ -193,7 +221,7 @@ void update_mouse_grab(bool resized)
 {
     auto& d = desktop();
     if (!d.sdl || !SDL_IsMainThread()) return;
-    const bool wanted = battle_input && d.input_active && !d.suspended && !d.modal && battle_input();
+    const bool wanted = !d.offscreen && battle_input && d.input_active && !d.suspended && !d.modal && battle_input();
     if (!wanted && !mouse_grabbed) return;
     if (!wanted) {
         SDL_SetWindowMouseRect(d.sdl, nullptr);
@@ -250,6 +278,7 @@ void center_if_no_pointer()
 static int fullscreen(void*, int enable)
 {
     auto& d = desktop();
+    if (d.offscreen) return 1;
     return d.sdl && SDL_IsMainThread() && SDL_SetWindowFullscreen(d.sdl, enable != 0);
 }
 
@@ -277,6 +306,7 @@ SDL_Process* start_with_display_mode(const char** command, bool (*configure)(SDL
 
 static bool set_resolution(Desktop& d, int width, int height)
 {
+#ifdef __linux__
     if (shared_screen && (width != d.width || height != d.height)) {
         auto* next = shared_screen.resize(width, height);
         if (!next) return false;
@@ -284,6 +314,7 @@ static bool set_resolution(Desktop& d, int width, int height)
         d.texture = panel_texture = nullptr;
         d.renderer = next;
     }
+#endif
     return SDL_SetRenderLogicalPresentation(d.renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX);
 }
 
@@ -310,7 +341,11 @@ void report_renderer()
 {
     auto* renderer = desktop().renderer;
     if (!renderer) return;
+#ifdef __APPLE__
+    const char* device = metal::device_name();
+#else
     const char* device = gl_device(renderer);
+#endif
     std::printf("ra2: video %s / %s%s%s\n", driver(), SDL_GetRendererName(renderer),
                 device ? " / " : "", device ? device : "");
 }
@@ -326,10 +361,17 @@ void close_display()
     set_panel(nullptr);
     auto& d = desktop();
     ra2_ddraw_set_output(0, 0, nullptr, nullptr, nullptr);
+#ifdef __APPLE__
+    metal::detach();
+#else
     release_warp();
+#endif
     if (d.texture) SDL_DestroyTexture(d.texture);
+#ifdef __linux__
     if (shared_screen) shared_screen.close();
-    else if (d.renderer) SDL_DestroyRenderer(d.renderer);
+    else
+#endif
+    if (d.renderer) SDL_DestroyRenderer(d.renderer);
     if (d.sdl) SDL_DestroyWindow(d.sdl);
     d.texture = nullptr;
     d.renderer = nullptr;
@@ -363,17 +405,32 @@ bool open_display(const char* title, int width, int height)
 {
     auto& d = desktop();
     if (!initialize() || d.sdl) return false;
-    const bool software = software_wayland();
     SDL_WindowFlags flags = SDL_WINDOW_HIDDEN | SDL_WINDOW_RESIZABLE;
+#ifdef __APPLE__
+    flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+    d.offscreen = metal::testing();
+#else
+    const bool software = software_wayland();
     // Keep sizes and input in desktop coordinates. With output scaling the
     // GPU needs the full pixel buffer, or a 4K map can be resampled twice.
     if (!software && !std::strcmp(driver(), "wayland")) flags |= SDL_WINDOW_HIGH_PIXEL_DENSITY;
+#endif
     d.sdl = SDL_CreateWindow(title, width, height, flags);
     if (d.sdl) {
+#ifdef __APPLE__
+        const char* renderer = !std::strcmp(driver(), "cocoa") ? "metal" : nullptr;
+        d.renderer = SDL_CreateRenderer(d.sdl, renderer);
+        if (renderer && d.renderer && !metal::attach(d.renderer)) {
+            std::fprintf(stderr, "ra2: %s\n", SDL_GetError());
+            close_display();
+            return false;
+        }
+#else
         if (software) d.renderer = shared_screen.open(d.sdl, width, height);
         if (!d.renderer) d.renderer = SDL_CreateRenderer(d.sdl, nullptr);
         if (!d.renderer && !software && !std::strcmp(driver(), "wayland") && !SDL_GetHint(SDL_HINT_RENDER_DRIVER))
             d.renderer = shared_screen.open(d.sdl, width, height);
+#endif
     }
     if (!d.renderer ||
         !SDL_SetRenderLogicalPresentation(d.renderer, width, height, SDL_LOGICAL_PRESENTATION_LETTERBOX) ||
@@ -387,7 +444,7 @@ bool open_display(const char* title, int width, int height)
     d.shown = 0;
     update_display_rate();
     const char* mode = SDL_getenv(trial_fullscreen);
-    if (mode && !std::strcmp(mode, "1") && !SDL_SetWindowFullscreen(d.sdl, true))
+    if (!d.offscreen && mode && !std::strcmp(mode, "1") && !SDL_SetWindowFullscreen(d.sdl, true))
         std::fprintf(stderr, "SDL fullscreen: %s\n", SDL_GetError());
     return true;
 }
@@ -623,7 +680,7 @@ BOOL WINAPI ShowWindow(HWND h, int cmd)
     w->visible = cmd != SW_HIDE;
     if (w->visible) w->style |= WS_VISIBLE;
     else w->style &= ~WS_VISIBLE;
-    if (h == desktop().top) {
+    if (h == desktop().top && !desktop().offscreen) {
         if (w->visible) center_if_no_pointer();
         if (!w->visible) SDL_HideWindow(desktop().sdl);
         else if (cmd == SW_MINIMIZE || cmd == SW_SHOWMINIMIZED) SDL_MinimizeWindow(desktop().sdl);
@@ -709,7 +766,7 @@ BOOL WINAPI SetForegroundWindow(HWND h)
     raise_window(h, HWND_TOP);
     SetActiveWindow(h);
     if (!within(h, GetFocus())) SetFocus(h);
-    if (desktop().suspended) return TRUE;
+    if (desktop().offscreen || desktop().suspended) return TRUE;
     return desktop().sdl && SDL_RaiseWindow(desktop().sdl);
 }
 BOOL WINAPI BringWindowToTop(HWND h) { return SetForegroundWindow(h); }

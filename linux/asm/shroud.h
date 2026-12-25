@@ -16,11 +16,11 @@ void draw_shroud(Buffer &alpha, int tactical_y, Point const &position, Rectangle
     if (!pixels || left >= right || top >= bottom)
         return;
 
-    unsigned row = alpha.Get_Buffer_Offset(Point{left, top - tactical_y});
-    const unsigned stride = alpha.Get_Buffer_Width() * sizeof(unsigned short);
+    auto row = alpha.Get_Buffer_Offset(Point{left, top - tactical_y});
+    const auto stride = alpha.Get_Buffer_Width() * sizeof(unsigned short);
     for (int j = top; j < bottom; ++j) {
         auto src = pixels + (j - y) * frame.Width + (left - x);
-        unsigned dst = row;
+        auto dst = row;
         for (int i = left; i < right; ++i, ++src) {
             if (*src != 0xfe)
                 *reinterpret_cast<unsigned short *>(dst) = *src;

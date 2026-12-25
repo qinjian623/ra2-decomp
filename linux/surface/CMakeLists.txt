@@ -1,5 +1,5 @@
 # Use the engine's rasterizer without pulling in DirectDraw or a VC6 runtime.
-set(raster_root "${CMAKE_CURRENT_SOURCE_DIR}/../..")
+set(raster_root "${PROJECT_SOURCE_DIR}")
 set(raster_generated "${CMAKE_CURRENT_BINARY_DIR}/generated")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${raster_root}/src/xsurface.cpp" "${raster_root}/include/blitblit.h")

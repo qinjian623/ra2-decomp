@@ -1,4 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
+#endif
 #include <windows.h>
 #include <shellapi.h>
 #include <unistd.h>
@@ -58,7 +62,18 @@ void WINAPI GlobalMemoryStatus(MEMORYSTATUS* info)
     info->dwLength = sizeof(*info);
     const long size = sysconf(_SC_PAGESIZE);
     const long total = sysconf(_SC_PHYS_PAGES);
+#ifdef __APPLE__
+    vm_statistics64_data_t stats{};
+    mach_msg_type_number_t count = HOST_VM_INFO64_COUNT;
+    auto host = mach_host_self();
+    auto result = host_statistics64(host, HOST_VM_INFO64,
+                                    reinterpret_cast<host_info64_t>(&stats), &count);
+    mach_port_deallocate(mach_task_self(), host);
+    if (result != KERN_SUCCESS) return;
+    const long avail = std::min(total, long(stats.free_count) + stats.inactive_count);
+#else
     const long avail = sysconf(_SC_AVPHYS_PAGES);
+#endif
     if (size <= 0 || total <= 0 || avail < 0) return;
     auto bytes = [size](long n) {
         return std::min<uint64_t>(UINT32_MAX, uint64_t(size) * n);
@@ -78,7 +93,11 @@ BOOL WINAPI GetVersionExA(OSVERSIONINFOA* info)
     info->dwMinorVersion = 1;
     info->dwBuildNumber = 0;
     info->dwPlatformId = VER_PLATFORM_WIN32_NT;
+#ifdef __APPLE__
+    std::strcpy(info->szCSDVersion, "macOS");
+#else
     std::strcpy(info->szCSDVersion, "Linux");
+#endif
     return TRUE;
 }
 
@@ -94,7 +113,11 @@ DWORD WINAPI FormatMessageA(DWORD flags, LPCVOID source, DWORD id, DWORD, LPSTR 
         case ERROR_ACCESS_DENIED: message = "Access denied"; break;
         case ERROR_INVALID_HANDLE: message = "Invalid handle"; break;
         case ERROR_INVALID_PARAMETER: message = "Invalid parameter"; break;
+#ifdef __APPLE__
+        case ERROR_CALL_NOT_IMPLEMENTED: message = "Unsupported on macOS"; break;
+#else
         case ERROR_CALL_NOT_IMPLEMENTED: message = "Unsupported on Linux"; break;
+#endif
         case ERROR_PRIVILEGE_NOT_HELD: message = "Insufficient privileges"; break;
         case ERROR_NOT_ENOUGH_MEMORY: message = "Out of memory"; break;
         }
@@ -105,7 +128,7 @@ DWORD WINAPI FormatMessageA(DWORD flags, LPCVOID source, DWORD id, DWORD, LPSTR 
     return written;
 }
 
-// Windows executables, DLLs and PE resources cannot be loaded by this ELF.
+// Windows executables, DLLs and PE resources cannot be loaded by this native executable.
 HMODULE WINAPI LoadLibraryA(LPCSTR) { SetLastError(ERROR_MOD_NOT_FOUND); return nullptr; }
 BOOL WINAPI FreeLibrary(HMODULE) { return unavailable(ERROR_INVALID_HANDLE); }
 FARPROC WINAPI GetProcAddress(HMODULE, LPCSTR) { SetLastError(ERROR_PROC_NOT_FOUND); return nullptr; }
@@ -157,6 +180,30 @@ BOOL WINAPI FlushInstructionCache(HANDLE, const void*, SIZE_T) { return unavaila
 SIZE_T WINAPI VirtualQuery(const void* ptr, MEMORY_BASIC_INFORMATION* info, SIZE_T n)
 {
     if (!info || n < sizeof(*info)) return unavailable(ERROR_INVALID_PARAMETER);
+#ifdef __APPLE__
+    const auto address = reinterpret_cast<mach_vm_address_t>(ptr);
+    mach_vm_address_t start = address;
+    mach_vm_size_t size = 0;
+    vm_region_basic_info_data_64_t region{};
+    mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+    mach_port_t object = MACH_PORT_NULL;
+    auto result = mach_vm_region(mach_task_self(), &start, &size, VM_REGION_BASIC_INFO_64,
+                                  reinterpret_cast<vm_region_info_t>(&region), &count, &object);
+    if (MACH_PORT_VALID(object)) mach_port_deallocate(mach_task_self(), object);
+    // mach_vm_region returns the next mapped area when the address is in a gap.
+    if (result != KERN_SUCCESS || start > address || address - start >= size)
+        return unavailable(ERROR_INVALID_ADDRESS);
+    *info = {};
+    info->AllocationBase = info->BaseAddress = reinterpret_cast<void*>(start);
+    info->RegionSize = size;
+    info->State = MEM_COMMIT;
+    info->Type = region.shared ? MEM_MAPPED : MEM_PRIVATE;
+    const auto mode = region.protection;
+    info->AllocationProtect = info->Protect = mode & VM_PROT_EXECUTE ?
+        (mode & VM_PROT_WRITE ? PAGE_EXECUTE_READWRITE : mode & VM_PROT_READ ? PAGE_EXECUTE_READ : PAGE_EXECUTE) :
+        (mode & VM_PROT_WRITE ? PAGE_READWRITE : mode & VM_PROT_READ ? PAGE_READONLY : PAGE_NOACCESS);
+    return sizeof(*info);
+#else
     auto file = std::fopen("/proc/self/maps", "r");
     if (!file) return unavailable();
     char line[4096], mode[5];
@@ -178,6 +225,7 @@ SIZE_T WINAPI VirtualQuery(const void* ptr, MEMORY_BASIC_INFORMATION* info, SIZE
     }
     std::fclose(file);
     return unavailable(ERROR_INVALID_ADDRESS);
+#endif
 }
 
 BOOL WINAPI IsBadReadPtr(const void* ptr, UINT_PTR size)

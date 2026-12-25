@@ -11,15 +11,25 @@ if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang")
     message(FATAL_ERROR "RA2 needs Clang for __declspec(property). Configure with -DCMAKE_CXX_COMPILER=clang++")
 endif()
 include(CTest)
-option(RA2_BUILD_ENGINE "Build the native Linux i386 ra2 executable" OFF)
-if(RA2_BUILD_ENGINE AND NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
-    message(FATAL_ERROR "The game needs i386 Linux. Use -DRA2_BUILD_ENGINE=OFF to build ra2-preview.")
+option(RA2_BUILD_ENGINE "Build the game engine for Linux i386 or Apple silicon" OFF)
+if(RA2_BUILD_ENGINE AND NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Darwin)$")
+    message(FATAL_ERROR "Build the game on Linux i386 or Apple silicon, or set RA2_BUILD_ENGINE=OFF.")
 endif()
 find_package(SDL3 3.2 CONFIG REQUIRED)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR RA2_BUILD_ENGINE)
     add_subdirectory(linux/wide)
 endif()
 if(RA2_BUILD_ENGINE)
+    if(APPLE)
+        enable_language(OBJCXX)
+        file(GLOB metal_sources CONFIGURE_DEPENDS "macos/native/gpu/*.mm" "macos/native/gpu/*/*.mm")
+        add_library(ra2_metal STATIC macos/native/metal.mm ${metal_sources})
+        set_target_properties(ra2_metal PROPERTIES OBJCXX_STANDARD 17 OBJCXX_STANDARD_REQUIRED ON)
+        target_compile_options(ra2_metal PRIVATE -fobjc-arc -ffp-contract=off)
+        target_include_directories(ra2_metal PUBLIC macos/native macos/native/gpu PRIVATE linux/window linux/ddraw)
+        target_link_libraries(ra2_metal PRIVATE SDL3::SDL3 "-framework Metal"
+            "-framework QuartzCore" "-framework AppKit")
+    endif()
     add_subdirectory(linux/engine)
     add_subdirectory(linux/platform)
     add_subdirectory(linux/asm)
@@ -37,7 +47,7 @@ else()
 endif()
 add_subdirectory(linux/codec)
 add_subdirectory(linux/logic)
-if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" OR RA2_BUILD_ENGINE)
     add_subdirectory(linux/files)
 endif()
 if(RA2_BUILD_ENGINE)
@@ -98,6 +108,17 @@ if(RA2_BUILD_ENGINE)
     function(link_game target)
         target_sources(${target} PRIVATE
             $<TARGET_OBJECTS:ra2_instantiations> $<TARGET_OBJECTS:ra2_shroud>)
+        if(APPLE)
+            # ld64 searches archives repeatedly. Force the host's file
+            # methods in before resolving the game's Win32 definitions.
+            target_link_options(${target} PRIVATE
+                "-Wl,-force_load,$<TARGET_FILE:ra2_files>" -Wl,-dead_strip)
+            target_link_libraries(${target} PRIVATE ra2_legacy_flags ra2_files
+                ra2_engine ra2_map ra2_mix ra2_asm ra2_ddraw ra2_audio ra2_movies
+                ra2_net ra2_registry ra2_window ra2_resources ra2_winfiles ra2_sync
+                ra2_storage ra2_system ra2_handles ra2_wide SDL3::SDL3)
+            return()
+        endif()
         # Load Linux file definitions before the matching Windows implementations.
         target_link_libraries(${target} PRIVATE ra2_legacy_flags
             -Wl,--whole-archive ra2_files -Wl,--no-whole-archive
@@ -106,6 +127,10 @@ if(RA2_BUILD_ENGINE)
             ra2_sync ra2_storage ra2_system ra2_handles ra2_wide -Wl,--end-group SDL3::SDL3)
         target_link_options(${target} PRIVATE -Wl,-z,noexecstack)
     endfunction()
+    if(APPLE)
+        include(macos/native/engine.cmake)
+        return()
+    endif()
     add_executable(ra2 linux/font/trial_font.cpp linux/native/main.cpp linux/native/check.cpp linux/native/engine_session.cpp
         linux/native/installed_game.cpp
         linux/map/objects/scenery.cpp linux/map/objects/trial_images.cpp linux/map/voxel/vehicle.cpp

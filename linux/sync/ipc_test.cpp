@@ -3,6 +3,9 @@
 #include <cstdio>
 #include <random>
 #include <spawn.h>
+#ifdef __APPLE__
+#include <crt_externs.h>
+#endif
 #include <string>
 #include <sys/wait.h>
 #include <thread>
@@ -15,6 +18,7 @@
 namespace {
 constexpr DWORD timeout = 3000;
 constexpr int rounds = 32;
+char *executable;
 
 struct Names {
     std::string prefix;
@@ -27,9 +31,13 @@ struct Child {
 
     bool spawn(Names &names, const char *mode)
     {
-        char path[] = "/proc/self/exe";
-        char *args[]{path, names.prefix.data(), const_cast<char *>(mode), nullptr};
-        return posix_spawn(&pid, path, nullptr, nullptr, args, environ) == 0;
+        char *args[]{executable, names.prefix.data(), const_cast<char *>(mode), nullptr};
+#ifdef __APPLE__
+        auto env = *_NSGetEnviron();
+#else
+        auto env = environ;
+#endif
+        return posix_spawnp(&pid, executable, nullptr, nullptr, args, env) == 0;
     }
 
     bool finish()
@@ -94,6 +102,7 @@ int child(const Names &names, bool abrupt)
 
 int main(int argc, char **argv)
 {
+    executable = argv[0];
     if (argc == 3)
         return child(Names{argv[1]}, std::string(argv[2]) == "abrupt");
 

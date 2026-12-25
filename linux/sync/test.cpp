@@ -1,9 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <atomic>
 #include <cstdio>
+#include <cstdlib>
 #include <random>
 #include <string>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+#include <pthread.h>
+#else
 #include <sys/resource.h>
+#endif
 #include <thread>
 #include <windows.h>
 #include <mmsystem.h>
@@ -11,9 +18,22 @@
 #define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "%d: %s\n", __LINE__, #expr); return 1; } } while (false)
 
 namespace {
+// Construct before the first timer call. The engine's global timer also
+// releases a period during static destruction, after main has returned.
+struct LatePeriod {
+    bool active = false;
+    ~LatePeriod()
+    {
+        if (active && timeEndPeriod(13) != TIMERR_NOERROR) std::abort();
+    }
+} late_period;
+
 struct Job {
     HANDLE gate, mutex, started;
     DWORD id = 0;
+#ifdef __APPLE__
+    thread_t native = MACH_PORT_NULL;
+#endif
     bool passed = false;
 };
 
@@ -21,6 +41,9 @@ DWORD WINAPI run(void *arg)
 {
     auto &job = *static_cast<Job *>(arg);
     job.id = GetCurrentThreadId();
+#ifdef __APPLE__
+    job.native = pthread_mach_thread_np(pthread_self());
+#endif
     bool locked = !ReleaseMutex(job.mutex) && GetLastError() == ERROR_NOT_OWNER &&
                   WaitForSingleObject(job.mutex, 0) == WAIT_TIMEOUT;
     SetEvent(job.started);
@@ -63,6 +86,8 @@ void CALLBACK cancel_self(UINT id, UINT, DWORD_PTR data, DWORD_PTR, DWORD_PTR)
 
 int main()
 {
+    CHECK(timeBeginPeriod(13) == TIMERR_NOERROR);
+    late_period.active = true;
     std::string suffix = std::to_string(std::random_device{}());
     std::string event_name = "sync-event-" + suffix, lock_name = "sync-lock-" + suffix;
     CHECK(!OpenEventA(EVENT_ALL_ACCESS, FALSE, event_name.c_str()) && GetLastError() == ERROR_FILE_NOT_FOUND);
@@ -98,10 +123,20 @@ int main()
     CHECK(thread && WaitForSingleObject(job.started, 2000) == WAIT_OBJECT_0);
     CHECK(id && id == job.id && id != GetCurrentThreadId());
     CHECK(!SetThreadPriority(thread, 3) && GetLastError() == ERROR_INVALID_PARAMETER);
+#ifdef __APPLE__
+    CHECK(SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL));
+    thread_precedence_policy_data_t policy{};
+    mach_msg_type_number_t policy_count = THREAD_PRECEDENCE_POLICY_COUNT;
+    boolean_t defaults = false;
+    CHECK(thread_policy_get(job.native, THREAD_PRECEDENCE_POLICY,
+                            reinterpret_cast<thread_policy_t>(&policy), &policy_count, &defaults) == KERN_SUCCESS);
+    CHECK(policy.importance == THREAD_PRIORITY_BELOW_NORMAL);
+#else
     if (getpriority(PRIO_PROCESS, id) <= 1) {
         CHECK(SetThreadPriority(thread, THREAD_PRIORITY_BELOW_NORMAL));
         CHECK(getpriority(PRIO_PROCESS, id) == 1);
     }
+#endif
     CHECK(ReleaseMutex(same) && SetEvent(manual));
     CHECK(WaitForSingleObject(thread, 5) == WAIT_TIMEOUT);
     CHECK(ReleaseMutex(mutex));

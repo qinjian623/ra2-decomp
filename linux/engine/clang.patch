@@ -8487,6 +8487,40 @@
 +			if (*string > ' ') Draw_Character(surface, *string, current_x, y, frame, false);
  
  			current_x += Get_Character_Width(*string);
+--- a/src/msgloop.cpp
++++ b/src/msgloop.cpp
+@@ -6,4 +6,8 @@
+ #include "always.h"
+ #include "msgloop.h"
++#include "windlg.h"
++#include "session.h"
++#include "ra2_ddraw.h"
++#include <optional>
+ #include "_tooltip.h"
+ #include "cctooltip.h"
+@@ -49,6 +53,22 @@
+ 	MSG msg;
+ 
++	// Each score cell has its own reveal timer. Present the pending
++	// updates together, including when Keyboard->Clear() pumps messages
++	// before the dialog loop. Start at the first timer so the opening
++	// animation can still present each of its frames.
++	std::optional<ra2::ddraw::DisplayFrame> score_frame;
++	DWORD batch_start = 0;
+ 	MessageLoopCount++;
+ 	while (Peek_Windows_Message(&msg, NULL, 0, 0, 0)) {
++		if (msg.message == WM_TIMER && WS_Top_Window_ID() == 0x108 && Session.Type == GAME_SKIRMISH) {
++			if (!score_frame) {
++				score_frame.emplace();
++				batch_start = GetTickCount();
++			} else if (GetTickCount() - batch_start >= 8) {
++				// Leave this timer queued. Even with a slow renderer the
++				// dialog must get to observe Continue and service audio.
++				break;
++			}
++		}
+ 		if (!Get_Windows_Message(&msg, NULL, 0, 0)) {
+ 			return;
 --- a/src/msglist.cpp
 +++ b/src/msglist.cpp
 @@ -5,4 +5,7 @@
@@ -11120,18 +11154,19 @@
 +		SetFocus(focus);
  	InvalidateRect(dialog, NULL, FALSE);
  	return true;
-@@ -5190,4 +5195,10 @@
+@@ -5190,4 +5195,11 @@
  			if (Session.Type == GAME_NORMAL || Session.Type == GAME_SKIRMISH || Session.NetOpen || Session.Suspended) {
  				Call_Back();
-+				// Select_Game waits here for the single-player, media or movie picker.
 +				// Keep servicing sound, but sleep only when no input or timer is ready.
-+				if (result == 0 && !Session.Is_In_Game() && (resource == 256 || resource == 257 || resource == 297)) {
++				const bool skirmish_score = resource == 0x108 && Session.Type == GAME_SKIRMISH;
++				if (result == 0 && !Session.Is_In_Game() &&
++				    (resource == 256 || resource == 257 || resource == 297 || skirmish_score)) {
 +					MSG pending;
 +					if (!PeekMessageA(&pending, NULL, 0, 0, PM_NOREMOVE)) Sleep(GameInFocus ? 5 : 20);
 +				}
  			} else if (!Main_Loop_Flag() && Main_Loop()) {
  				break;
-@@ -5345,4 +5356,37 @@
+@@ -5345,4 +5357,37 @@
  	}
  	switch (message) {
 +	case WM_CANCELMODE:
@@ -11169,7 +11204,7 @@
 +	}
  	case 0x14:
  		return 0;
-@@ -5681,8 +5725,5 @@
+@@ -5681,8 +5726,5 @@
  }
  
 -struct NewEditLink {
@@ -11179,13 +11214,13 @@
 +namespace OwnerDraw { BOOL CALLBACK SetUserData2(HWND window, LPARAM lparam); }
  
  // FUNCTION: GAMEMD 0x0060F320
-@@ -5690,5 +5731,4 @@
+@@ -5690,5 +5732,4 @@
  {
  	LONG style = GetWindowLong(edit, GWL_STYLE);
 -	SetWindowLong(edit, GWL_USERDATA, 0);
  	if ((style & WS_VISIBLE) && !(style & WS_DISABLED)) {
  		char name[128];
-@@ -5707,8 +5747,15 @@
+@@ -5707,8 +5748,15 @@
  			}
  			HWND list = CreateWindowEx(0, "ListBox", NULL, flags, x, y, rect.right - rect.left, rect.bottom - rect.top, parent, NULL, ProgramInstance, NULL);
 -			NewEditLink *link = new NewEditLink;
@@ -11205,13 +11240,13 @@
 +			record->styleFlags = style;
  			EnableWindow(edit, FALSE);
  			ShowWindow(edit, SW_HIDE);
-@@ -5724,5 +5771,4 @@
+@@ -5724,5 +5772,4 @@
  
  namespace OwnerDraw {
 -BOOL CALLBACK SetUserData2(HWND window, LPARAM lparam);
  
  // FUNCTION: GAMEMD 0x0060F4B0
-@@ -5792,7 +5838,7 @@
+@@ -5792,7 +5839,7 @@
  	WNDPROC customProc = NULL;
  	int controlType = 11;
 -	NewEditLink *link = (NewEditLink *)GetWindowLong(window, GWL_USERDATA);
@@ -11222,7 +11257,7 @@
 +		strcpy(class_name, "NewEdit");
  	}
  	if (strcmp(class_name, "ScrollBar") == 0) {
-@@ -5860,7 +5906,4 @@
+@@ -5860,7 +5907,4 @@
  	data->userData = lparam;
  	data->ControlType = controlType;
 -	if (link) {
@@ -11230,7 +11265,7 @@
 -	}
  	WNDPROC proc = NULL;
  	DialogProcs.getValue(window, proc);
-@@ -5901,9 +5944,4 @@
+@@ -5901,9 +5945,4 @@
  	OwnerDraw::SubclassProcs.remove(window);
  
 -	void *userdata = (void *)GetWindowLong(window, GWL_USERDATA);
@@ -11240,7 +11275,7 @@
 -	SetWindowLong(window, GWL_USERDATA, 0);
  	FUN_0053E420(window);
  	return TRUE;
-@@ -6060,4 +6098,13 @@
+@@ -6060,4 +6099,13 @@
  
  // FUNCTION: GAMEMD 0x00610CA0
 +extern HWND SkirmishDialog;
@@ -11254,7 +11289,7 @@
 +
  LRESULT CALLBACK OwnerDraw::DefaultHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
-@@ -6294,5 +6341,11 @@
+@@ -6294,5 +6342,11 @@
  		} else {
  			if (message == WM_SETFOCUS) {
 -				if (specific_proc == OwnerDraw::OwnerDrawButtonHandler || specific_proc == OwnerDraw::ListBoxHandler) {
@@ -11267,28 +11302,39 @@
 +					(specific_proc == OwnerDraw::ListBoxHandler && !(GetWindowLong(window, GWL_STYLE) & WS_TABSTOP))) {
  					SetFocus((HWND)wparam);
  				}
-@@ -6503,5 +6556,5 @@
+@@ -6503,5 +6557,5 @@
  
  							ArrayList<HWND> children;
 -							EnumChildWindows(window, (WNDENUMPROC)ODAddWindowToList, (LPARAM)&children);
 +							EnumChildWindows(window, ODAddWindowToList, (LPARAM)&children);
  
  							HWND child = NULL;
-@@ -6607,5 +6660,5 @@
+@@ -6607,5 +6661,5 @@
  
  					ArrayList<HWND> children;
 -					EnumChildWindows(window, (WNDENUMPROC)ODAddWindowToList, (LPARAM)&children);
 +					EnumChildWindows(window, ODAddWindowToList, (LPARAM)&children);
  					HWND child = NULL;
  					for (int index = 0; index < children.length(); index++) {
-@@ -7399,5 +7452,5 @@
+@@ -7399,5 +7453,5 @@
  	}
  	wcscpy(out, clean);
 -	delete clean;
 +	delete [] clean;
  	return wcslen(out);
  }
-@@ -8059,4 +8112,8 @@
+@@ -7866,5 +7920,9 @@
+ 			data->StaticAnimationRunning = true;
+ 			data->StaticTextRevealCount = 1;
+-			SetTimer(window, 0, data->StaticTextRevealDelay, NULL);
++			// Empty score cells have no text to advance, so WM_PAINT can
++			// never stop their timer. Keep the active flag so a later text
++			// change restarts the reveal; still repaint to clear old text.
++			if (data->text || FUN_0060D320(GetParent(window)) != 0x108)
++				SetTimer(window, 0, data->StaticTextRevealDelay, NULL);
+ 			InvalidateRect(window, NULL, FALSE);
+ 		}
+@@ -8059,4 +8117,8 @@
  			}
  			Surface *image = SurfaceCache.GetSurface(name, NULL);
 +			if (!image) {
@@ -11297,7 +11343,7 @@
 +			}
  			int image_height = image->Get_Height();
  			Rect srect(0, 0, image->Get_Width(), image_height);
-@@ -8083,5 +8140,7 @@
+@@ -8083,5 +8145,7 @@
  		pt.x = lparam & 0xffff;
  		pt.y = (unsigned int)lparam >> 16;
 -		if (pt.x < 18 && pt.y < 18) {
@@ -11306,7 +11352,7 @@
 +		if (GetClientRect(window, &bounds) && pt.x < bounds.right && pt.y < bounds.bottom) {
  			int checked = data->CheckBox.checkState != 1;
  			data->CheckBox.checkState = checked;
-@@ -9848,8 +9907,4 @@
+@@ -9848,8 +9912,4 @@
  	int down_pressed = data->ScrollBar.downPressed;
  
 -	if (!range) {
@@ -11315,28 +11361,28 @@
 -
  	int grip_top = 0;
  	int grip_bottom = 0;
-@@ -9858,5 +9913,5 @@
+@@ -9858,5 +9918,5 @@
  	int width = client_rect.right - client_rect.left;
  	int travel = client_rect.bottom - client_rect.top - 44;
 -	int grip_height = (int)((double)travel - log((double)(range + 1)) * (double)travel * 0.2);
 +	int grip_height = (int)((double)travel - log((double)range + 1.0) * (double)travel * 0.2);
  	if (grip_height <= 14) {
  		grip_height = 14;
-@@ -9870,5 +9925,5 @@
+@@ -9870,5 +9930,5 @@
  	if (message < WM_USER || message == OD_REFRESHNOPAINT) {
  		if (!dragging) {
 -			grip_top = position * travel / range + client_rect.top + 22;
 +			grip_top = (range ? int((long long)position * travel / range) : 0) + client_rect.top + 22;
  			grip_bottom = grip_top + grip_height;
  		} else {
-@@ -9897,5 +9952,5 @@
+@@ -9897,5 +9957,5 @@
  
  		case SBM_SETPOS:
 -			if ((int)wparam <= range && (int)wparam > 0) {
 +			if ((int)wparam <= range && (int)wparam >= 0) {
  				position = (int)wparam;
  			}
-@@ -10001,7 +10056,9 @@
+@@ -10001,7 +10061,9 @@
  				grip_center = SurfaceCache.GetSurface("sbgripm.pcx", NULL);
  			}
 -			if (grip_center != NULL) {
@@ -11348,7 +11394,7 @@
 +			grip_rect.Width = grip_center->Get_Width();
  			SurfaceCache.Draw(grip_rect, *AlternateSurface, *grip_center, 0, 0);
  
-@@ -10016,6 +10073,6 @@
+@@ -10016,6 +10078,6 @@
  			if (grip_top_surf != NULL) {
  				full_rect.Height = grip_top_surf->Get_Height();
 +				AlternateSurface->Blit_From(full_rect, *grip_top_surf, grip_src);
@@ -11356,7 +11402,7 @@
 -			AlternateSurface->Blit_From(full_rect, *grip_top_surf, grip_src);
  
  			Surface * grip_bottom_surf;
-@@ -10027,6 +10084,6 @@
+@@ -10027,6 +10089,6 @@
  			if (grip_bottom_surf != NULL) {
  				full_rect.Y = display_rect.top + grip_bottom - grip_bottom_surf->Get_Height();
 +				AlternateSurface->Blit_From(full_rect, *grip_bottom_surf, grip_src);
@@ -11364,7 +11410,7 @@
 -			AlternateSurface->Blit_From(full_rect, *grip_bottom_surf, grip_src);
  
  			Rect up_rect(display_rect.left, display_rect.top, client_rect.right, 22);
-@@ -10189,4 +10246,9 @@
+@@ -10189,4 +10251,9 @@
  	}
  
 +	// A list can be emptied while its scrollbar is still attached.
@@ -11374,7 +11420,7 @@
 +	if (position > range) position = range;
  	int send_notify = 0;
  	if (position != data->ScrollBar.position || range != data->ScrollBar.range) {
-@@ -10284,4 +10346,13 @@
+@@ -10284,4 +10351,13 @@
  	}
  
 +	// After focus loss the pointer may already be centred. End the drag
@@ -11388,7 +11434,7 @@
 +
  	int message_result = data->TrackBar.result;
  	int dragging = data->TrackBar.dragging;
-@@ -10310,8 +10381,8 @@
+@@ -10310,8 +10386,8 @@
  		range -= minimum;
  		value = CallWindowProc(proc, window, TBM_GETPOS, 0, 0) - minimum;
 -		thumb_pos = value * slider_width / range;
@@ -11398,7 +11444,7 @@
 +		thumb_pos = value * slider_width / range;
  
  		data->TrackBar.thumbPos = thumb_pos;
-@@ -10371,4 +10442,13 @@
+@@ -10371,4 +10447,13 @@
  
  		case WM_PAINT: {
 +			// SDL draws the standard slider when the optional PCX skin is absent.
@@ -11412,7 +11458,7 @@
 +			}
  			RECT paint_rect;
  			Get_Display_Rect(window, &paint_rect);
-@@ -10405,10 +10485,8 @@
+@@ -10405,10 +10490,8 @@
  			if (show_numbers) {
  				{
 -					Surface *center = SurfaceCache.GetSurface("trofm.pcx", NULL);
@@ -11423,25 +11469,25 @@
 -					Surface *left = SurfaceCache.GetSurface("trofl.pcx", NULL);
  					Rect left_dst(disp_rect.X + disp_rect.Width - number_width + 1, disp_rect.Y - 1, left->Get_Width(), left->Get_Height());
  					Rect left_src = left_dst;
-@@ -10418,5 +10496,4 @@
+@@ -10418,5 +10501,4 @@
  				}
  				{
 -					Surface *right = SurfaceCache.GetSurface("trofr.pcx", NULL);
  					Rect right_dst(disp_rect.X + disp_rect.Width - right->Get_Width() + 1, disp_rect.Y - 1, right->Get_Width(), right->Get_Height());
  					Rect right_src = right_dst;
-@@ -10429,5 +10506,4 @@
+@@ -10429,5 +10511,4 @@
  
  			Rect grip_rect(paint_rect.left + grip_left, paint_rect.top, grip_right - grip_left, paint_rect.bottom - paint_rect.top);
 -			Surface *grip = SurfaceCache.GetSurface("trakgrip.pcx", NULL);
  			Rect grip_src;
  			grip_src.X = 0;
-@@ -10499,4 +10575,5 @@
+@@ -10499,4 +10580,5 @@
  			if (message == WM_LBUTTONDOWN) {
  				message_result = 1;
 +				SetFocus(window);
  				SetCapture(window);
  			} else {
-@@ -10534,4 +10611,29 @@
+@@ -10534,4 +10616,29 @@
  		}
  
 +		case WM_KEYDOWN:
@@ -11471,7 +11517,7 @@
 +
  		case TBM_GETPOS:
  			return step * ((minimum + value) / step);
-@@ -10546,13 +10648,12 @@
+@@ -10546,13 +10653,12 @@
  
  		case TBM_SETRANGE: {
 -			minimum = LOWORD(lparam);
@@ -11493,13 +11539,13 @@
 +			if (value < 0) value = 0;
  			play_click = false;
  			thumb_pos = value * slider_width / range;
-@@ -11616,4 +11717,5 @@
+@@ -11616,4 +11722,5 @@
  	Surface *img = SurfaceCache.GetSurface("bits_i.pcx", paldata);
  	Surface *mask = SurfaceCache.GetSurface("bits_a.pcx", NULL);
 +	if (!img || !mask) return;
  	int index = 0;
  	SurfaceCacheConvertPalette(paldata);
-@@ -11784,6 +11886,7 @@
+@@ -11784,6 +11891,7 @@
  
  // FUNCTION: GAMEMD 0x00622470
 -BOOL CALLBACK ODAddWindowToList(HWND window, ArrayList<HWND> * list)
@@ -11508,13 +11554,13 @@
 +	ArrayList<HWND> * list = reinterpret_cast<ArrayList<HWND> *>(data);
  	if (list != NULL) {
  		list->addTail(window);
-@@ -11897,4 +12000,5 @@
+@@ -11897,4 +12005,5 @@
  	ShowWindow(window, SW_SHOWNORMAL);
  	SetForegroundWindow(window);
 +	if (Is_Choice_Dialog(window)) SetFocus(GetDlgItem(window, IDCANCEL));
  	Keyboard->Clear();
  }
-@@ -11913,8 +12017,20 @@
+@@ -11913,8 +12022,20 @@
  namespace UI { void __fastcall RegisterWindow(HWND window, int type); }
  
 +// A generated test mission has placeholder shapes and no animated buttons.
@@ -11535,7 +11581,7 @@
 +	if (!OwnerDraw::SmallButtonAnimShape || !BitFont::Instance || !BitFont::Instance->InternalPTR) return;
  	OwnerDraw::PrepareDialogChildControls(window, 0);
  	Resize_Dialogs(window);
-@@ -12038,4 +12154,7 @@
+@@ -12038,4 +12159,7 @@
  	if (Session.Type == GAME_NORMAL || Session.Type == GAME_SKIRMISH || Session.NetOpen || Session.Suspended) {
  		Call_Back();
 +		// Modal dialogs have no frame timer. Avoid spinning on the SDL
@@ -11543,35 +11589,35 @@
 +		Sleep(5);
  		return false;
  	}
-@@ -12089,5 +12208,5 @@
+@@ -12089,5 +12213,5 @@
  HWND OwnerDraw::Custom_Message_Box(wchar_t const * btn1txt, wchar_t const * btn2txt, bool * cancelled)
  {
 -	HWND dlg = UI::BeginDialog(0xF0, (DLGPROC)Custom_Message_Box_Proc, 0);
 +	HWND dlg = UI::BeginDialog(0xF0, Custom_Message_Box_Proc, 0);
  	if (dlg != NULL) {
  		SetWindowLong(dlg, 8, (LONG)cancelled);
-@@ -12105,5 +12224,5 @@
+@@ -12105,5 +12229,5 @@
  
  // FUNCTION: GAMEMD 0x006232B0
 -LRESULT CALLBACK Custom_Message_Box_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 +INT_PTR CALLBACK Custom_Message_Box_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
  	LRESULT res = UI::StandardWndProc(window, message, wparam, lparam);
-@@ -12155,5 +12274,5 @@
+@@ -12155,5 +12279,5 @@
  OwnerDraw::WinNode * OwnerDraw::WinData::Add_Node(int length)
  {
 -	WinNode * node = (WinNode *)operator new(length * 2 + 0x12);
 +	WinNode * node = (WinNode *)::operator new(sizeof(WinNode) + (length + 1) * sizeof(wchar_t));
  	if (node != NULL) {
  		node->text = (wchar_t *)(node + 1);
-@@ -12185,5 +12304,5 @@
+@@ -12185,5 +12309,5 @@
  			nodes = next;
  		}
 -		delete cur;
 +		::operator delete(cur);
  	}
  }
-@@ -12208,9 +12327,9 @@
+@@ -12208,9 +12332,9 @@
  {
  	if (text != NULL) {
 -		operator delete(text);
@@ -11583,20 +11629,20 @@
 +		text = new wchar_t[wcslen(str) + 1];
  		wcscpy(text, str);
  	}
-@@ -12221,5 +12340,5 @@
+@@ -12221,5 +12345,5 @@
  {
  	if (text != NULL) {
 -		operator delete(text);
 +		delete[] text;
  		text = NULL;
  	}
-@@ -12242,4 +12361,5 @@
+@@ -12242,4 +12366,5 @@
  	text = old_text;
  	editText = old_edit;
 +	*editText = *that.editText;
  	nodes = old_nodes;
  	Set_Text(that.text);
-@@ -12249,15 +12369,7 @@
+@@ -12249,15 +12374,7 @@
  
  // FUNCTION: GAMEMD 0x00623730
 -OwnerDraw::WinData::WinData(WinData const & that)

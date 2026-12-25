@@ -7,6 +7,9 @@
 #include <cstdint>
 #include <cstring>
 #include <locale.h>
+#ifdef __APPLE__
+#include <xlocale.h>
+#endif
 #include <string>
 
 namespace
@@ -15,7 +18,11 @@ namespace
 // game's 16-bit text. Do not change the process's numeric or text locale.
 locale_t text_locale()
 {
+#ifdef __APPLE__
+    static locale_t locale = newlocale(LC_CTYPE_MASK, "en_US.UTF-8", nullptr);
+#else
     static locale_t locale = newlocale(LC_CTYPE_MASK, "C.UTF-8", nullptr);
+#endif
     return locale;
 }
 

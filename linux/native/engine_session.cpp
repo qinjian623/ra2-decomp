@@ -656,9 +656,11 @@ int check_startup()
 
 int check_install()
 {
-    // Exercise the real drawing code without opening a desktop window.
+    // The Mac CLI already selected a hidden Cocoa window and Metal.
+#ifndef __APPLE__
     setenv("SDL_VIDEO_DRIVER","dummy",1);
     setenv("SDL_RENDER_DRIVER","software",1);
+#endif
     setenv("SDL_AUDIO_DRIVER","dummy",1);
     return run_installed_engine(false,{});
 }

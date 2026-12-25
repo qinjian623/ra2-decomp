@@ -96,7 +96,22 @@ void enumerate(HKEY parent)
     CHECK(!RegDeleteKeyA(parent, "ABC"));
 }
 
-void test_registry()
+void default_directory()
+{
+    Sandbox sandbox;
+    CHECK(!unsetenv("XDG_CONFIG_HOME"));
+    CHECK(!setenv("HOME", sandbox.directory.c_str(), 1));
+    HKEY key;
+    CHECK(!create(HKEY_CURRENT_USER, test_key, &key));
+    CHECK(!RegCloseKey(key));
+#ifdef __APPLE__
+    CHECK(fs::is_regular_file(sandbox.directory / "Library/Application Support/RA2 Native/Player/registry"));
+#else
+    CHECK(fs::is_regular_file(sandbox.directory / ".config/ra2-decomp/registry"));
+#endif
+}
+
+void test_registry(const char *executable)
 {
     Sandbox sandbox;
     HKEY key;
@@ -123,7 +138,7 @@ void test_registry()
     pid_t child = fork();
     CHECK(child >= 0);
     if (!child) {
-        execl("/proc/self/exe", "registry_test", "read", static_cast<char *>(nullptr));
+        execlp(executable, executable, "read", static_cast<char *>(nullptr));
         _exit(127);
     }
     int status;
@@ -158,8 +173,10 @@ int main(int argc, char **argv)
     try {
         if (argc == 2 && !std::strcmp(argv[1], "read"))
             read_existing();
-        else
-            test_registry();
+        else {
+            test_registry(argv[0]);
+            default_directory();
+        }
         return 0;
     } catch (const std::exception &error) {
         std::fprintf(stderr, "%s\n", error.what());

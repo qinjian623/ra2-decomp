@@ -59,7 +59,7 @@ struct Window {
     RECT rect{}, invalid{};
     bool erase = false;
     std::map<std::pair<int, int>, TextRun> text_runs;
-    std::map<int, LONG> extra;
+    std::map<int, LONG_PTR> extra;
     UINT checked = 0;
     bool pressed = false, tracking = false, dropped = false;
     bool wide_text = false;
@@ -111,6 +111,7 @@ struct Timer {
 };
 
 struct Desktop {
+    bool offscreen = false;
     std::map<std::string, WNDCLASSA> classes;
     std::map<HWND, std::shared_ptr<Window>> windows;
     std::atomic<HWND> top{}, focus{}, capture{}, active{};

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <chrono>
 #include <condition_variable>
@@ -18,27 +19,28 @@ namespace {
 using namespace std::chrono;
 using Clock = steady_clock;
 
-// The Linux monotonic clock already provides timer resolution down to the
-// value returned by clock_getres. Track the game's paired resolution requests.
+// The monotonic clock already provides the resolution reported by clock_getres.
+// Game globals can call timeEndPeriod during teardown, after a function-local
+// std::mutex would have been destroyed. These independent counters need no
+// destructor and do not publish any other data.
 MMRESULT period(UINT ms, bool begin)
 {
-    static std::mutex lock;
-    static std::array<unsigned, 65536> requests{};
+    static std::array<std::atomic<unsigned>, 65536> requests{};
     if (ms == 0 || ms >= requests.size())
         return TIMERR_NOCANDO;
-    std::lock_guard guard(lock);
     if (begin) {
         timespec res;
         if (clock_getres(CLOCK_MONOTONIC, &res) != 0 ||
-            seconds(res.tv_sec) + nanoseconds(res.tv_nsec) > milliseconds(ms) ||
-            requests[ms] == std::numeric_limits<unsigned>::max())
+            seconds(res.tv_sec) + nanoseconds(res.tv_nsec) > milliseconds(ms))
             return TIMERR_NOCANDO;
-        ++requests[ms];
-    } else {
-        if (!requests[ms])
-            return TIMERR_NOCANDO;
-        --requests[ms];
     }
+    auto &count = requests[ms];
+    auto value = count.load(std::memory_order_relaxed);
+    do {
+        if (begin ? value == std::numeric_limits<unsigned>::max() : value == 0)
+            return TIMERR_NOCANDO;
+    } while (!count.compare_exchange_weak(value, begin ? value + 1 : value - 1,
+                                           std::memory_order_relaxed));
     return TIMERR_NOERROR;
 }
 
@@ -153,7 +155,12 @@ extern "C" {
 DWORD WINAPI GetTickCount()
 {
     timespec now;
+#ifdef __APPLE__
+    // Darwin CLOCK_MONOTONIC includes time spent asleep.
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0)
+#else
     if (clock_gettime(CLOCK_BOOTTIME, &now) != 0)
+#endif
         return 0;
     return DWORD(now.tv_sec) * 1000u + DWORD(now.tv_nsec / 1000000);
 }

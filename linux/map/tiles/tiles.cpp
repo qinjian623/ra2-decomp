@@ -452,10 +452,14 @@ struct FrameState {
     }
 };
 
-// In-memory TMP, already using the engine's relocated record pointer.
+// TMP stores a 32-bit offset. Only the 32-bit loader relocates it in place.
 struct FlatTile {
     int dimensions[4] = {1,1,60,30};
+#ifdef _WIN64
+    std::uint32_t offset = offsetof(FlatTile, record);
+#else
     IsoTileRecord* pointer = &record;
+#endif
     IsoTileRecord record{};
     unsigned char pixels[900]{};
 

@@ -2,6 +2,7 @@
 #include "internal.h"
 #include "../native/shortcuts.h"
 #include "../font/localization.h"
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -10,6 +11,7 @@
 #include "globals.h"
 #include "keyboard.h"
 #include "msgloop.h"
+#include "session.h"
 #include "vector.h"
 #include "command.h"
 #include "loaddlg.h"
@@ -28,7 +30,14 @@ namespace UI {
 HWND BeginDialog(int, DLGPROC, int);
 void RegisterComboDropAndNewEditClasses();
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
+namespace OwnerDraw {
+void Display_Dialog(HWND);
+BOOL CALLBACK SetUserData2(HWND, LPARAM);
+BOOL CALLBACK ResetControlDrawModeAndTimerProc(HWND, LPARAM);
+LRESULT CALLBACK StaticHandler(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK DefaultHandler(HWND, UINT, WPARAM, LPARAM);
+}
+void __fastcall FUN_0060D2C0(HWND, int);
 BOOL CALLBACK FUN_0060F320(HWND, LPARAM);
 bool __fastcall FUN_006242B0(HWND);
 BOOL CALLBACK ODRemoveFromDict(HWND, LPARAM);
@@ -79,6 +88,59 @@ struct SaveWindow : LoadOptionsClass {
     }
     ~SaveWindow() { UI::EndDialog(window); }
 };
+
+int score_ticks;
+
+void CALLBACK slow_score_tick(HWND window, UINT, UINT_PTR id, DWORD)
+{
+    // A slow redraw leaves the next timer due before this one returns.
+    // Bound the sequence so a broken message pump fails instead of hanging.
+    if (++score_ticks == 4) CHECK(KillTimer(window, id));
+    else SDL_Delay(15);
+}
+
+void score_messages()
+{
+    const auto previous = Session.Type;
+    Session.Type = GAME_SKIRMISH;
+    HWND dialog = UI::BeginDialog(0x108, nullptr, 0);
+    CHECK(dialog && WS_Top_Window_ID() == 0x108);
+    // Use the last player's name field without loading the dialog skin.
+    HWND cell = GetDlgItem(dialog, 0x418);
+    CHECK(cell && OwnerDraw::SetUserData2(dialog, 0) && OwnerDraw::SetUserData2(cell, 0));
+    FUN_0060D2C0(dialog, 0x108);
+    CHECK(OwnerDraw::ResetControlDrawModeAndTimerProc(cell, 0));
+    auto previous_proc = SetWindowLongPtrA(cell, GWLP_WNDPROC, LONG_PTR(OwnerDraw::StaticHandler));
+    CHECK(previous_proc);
+    auto revealing = [cell] {
+        const auto& timers = desktop().timers;
+        return std::any_of(timers.begin(), timers.end(),
+                           [cell](const Timer& timer) { return timer.handle == cell && timer.id == 0; });
+    };
+    SendMessageA(cell, WM_USER + 238, 0, 0);
+    CHECK(!revealing());
+    // Late text must still start the reveal. Clearing it stops the timer.
+    OwnerDraw::DefaultHandler(cell, WM_USER + 178, 0, LPARAM(L"123"));
+    CHECK(revealing());
+    OwnerDraw::DefaultHandler(cell, WM_USER + 178, 0, LPARAM(L""));
+    CHECK(!revealing());
+    SetWindowLongPtrA(cell, GWLP_WNDPROC, previous_proc);
+    CHECK(ODRemoveFromDict(cell, 0) && ODRemoveFromDict(dialog, 0));
+
+    score_ticks = 0;
+    CHECK(SetTimer(dialog, 42, 10, slow_score_tick));
+    SDL_Delay(15);
+    // Clear pumps twice, before the score dialog can check Continue.
+    Keyboard->Clear();
+    CHECK(score_ticks == 2);
+    Windows_Message_Handler();
+    CHECK(score_ticks == 3);
+    Windows_Message_Handler();
+    CHECK(score_ticks == 4);
+    Remove_Modeless_Dialog(dialog);
+    UI::EndDialog(dialog);
+    Session.Type = previous;
+}
 
 // A subclass can report a missing item height during initialization.
 // Simulate that result without corrupting the underlying SDL list.
@@ -733,6 +795,7 @@ int main()
     CHECK(SetWindowTextA(MainWindow, caption) && title(MainWindow) == caption);
     CHECK(!std::strcmp(SDL_GetWindowTitle(ra2::window::desktop().sdl), caption));
     UI::RegisterComboDropAndNewEditClasses();
+    score_messages();
     lobby_messages();
     edit_lifetime();
     stored_columns();
@@ -742,6 +805,6 @@ int main()
     shortcuts();
     DestroyWindow(MainWindow);
     Keyboard = nullptr;
-    std::printf("%s: original save, load, delete and hotkey dialogs, UTF-8 input and UTF-16 text passed\n", ra2::window::driver());
+    std::printf("%s: skirmish score, save, load, delete and hotkey dialogs, UTF-8 input and UTF-16 text passed\n", ra2::window::driver());
     ra2::window::shutdown();
 }

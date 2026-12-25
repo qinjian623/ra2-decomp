@@ -7,6 +7,9 @@
 #include "draw.h"
 #include "msanim.h"
 #include "menu_backdrop.h"
+#ifdef __APPLE__
+#include "backdrop/backdrop.h"
+#endif
 
 namespace ra2::game {
 namespace {
@@ -47,6 +50,16 @@ bool fit_menu_panel(Surface& out, ConvertClass& palette, const SHPStruct* art,
         else fh = fw * ih / iw;
         if (!fw || !fh) return false;
     }
+#ifdef __APPLE__
+    ra2::gpu::Verify compare;
+    if (ra2::gpu::active()) {
+        if (ra2::gpu::backdrop::scale(out, source, panel, fw, fh, rim)) {
+            if (!ra2::gpu::verifying()) return true;
+        } else {
+            ra2::gpu::fallback(ra2::gpu::Family::surface);
+        }
+    }
+#endif
     std::vector<int> columns(w);
     for (int x = 0; x < w; ++x) columns[x] = sample(x, w, sw, fw);
 

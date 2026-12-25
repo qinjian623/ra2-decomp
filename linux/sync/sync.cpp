@@ -11,7 +11,12 @@
 #include <pthread.h>
 #include <string>
 #include <sys/resource.h>
+#ifdef __APPLE__
+#include <mach/mach.h>
+#include <mach/thread_policy.h>
+#else
 #include <sys/syscall.h>
+#endif
 #include <unistd.h>
 #include <vector>
 #include <windows.h>
@@ -30,6 +35,9 @@ struct Sync : Handle {
     Value local{};
     Value *data = &local;
     Lease lease;
+#ifdef __APPLE__
+    pthread_t native = nullptr;
+#endif
 
     bool ready(DWORD caller, Registry &registry) const
     {
@@ -203,6 +211,9 @@ void *worker(void *data)
     {
         std::lock_guard guard(s.lock);
         thread.local.tid = GetCurrentThreadId();
+#ifdef __APPLE__
+        thread.native = pthread_self();
+#endif
         s.changed.notify_all();
     }
     start->routine(start->parameter);
@@ -228,7 +239,13 @@ bool security_supported(LPSECURITY_ATTRIBUTES attributes)
 extern "C" {
 DWORD WINAPI GetCurrentThreadId()
 {
+#ifdef __APPLE__
+    uint64_t id = 0;
+    pthread_threadid_np(nullptr, &id);
+    return static_cast<DWORD>(id);
+#else
     return static_cast<DWORD>(syscall(SYS_gettid));
+#endif
 }
 
 HANDLE WINAPI CreateEventA(LPSECURITY_ATTRIBUTES sa, BOOL manual, BOOL initial, LPCSTR name)
@@ -432,8 +449,18 @@ BOOL WINAPI SetThreadPriority(HANDLE handle, int priority)
         SetLastError(ERROR_INVALID_HANDLE);
         return FALSE;
     }
+#ifdef __APPLE__
+    // Darwin setpriority(PRIO_PROCESS) would change every thread of a process.
+    thread_precedence_policy_data_t policy{priority};
+    auto result = thread_policy_set(pthread_mach_thread_np(p->native), THREAD_PRECEDENCE_POLICY,
+                                    reinterpret_cast<thread_policy_t>(&policy),
+                                    THREAD_PRECEDENCE_POLICY_COUNT);
+    if (result != KERN_SUCCESS) {
+        SetLastError(result == KERN_INVALID_ARGUMENT ? ERROR_INVALID_HANDLE : ERROR_ACCESS_DENIED);
+#else
     if (setpriority(PRIO_PROCESS, p->local.tid, -priority) < 0) {
         SetLastError(errno == ESRCH ? ERROR_INVALID_HANDLE : ERROR_ACCESS_DENIED);
+#endif
         return FALSE;
     }
     return TRUE;

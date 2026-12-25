@@ -1,3 +1,4 @@
 # In a unified diff, a single leading space is mandatory on every context
 # line, including blank lines and the VC6 source's tab-indented lines.
 clang.patch text eol=lf -whitespace
+arm64.patch text eol=lf -whitespace

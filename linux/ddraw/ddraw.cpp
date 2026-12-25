@@ -13,6 +13,10 @@
 #include <optional>
 #include <vector>
 
+#ifdef __APPLE__
+#include "metal_pixels.h"
+#include "surface_ops.h"
+#endif
 #include <windows.h>
 #include <objbase.h>
 #include <initguid.h>
@@ -253,7 +257,11 @@ class SoftSurface final : public ComObject<SoftSurface, IDirectDrawSurface, IID_
     friend class Device;
     std::shared_ptr<Pool> pool;
     DDSURFACEDESC desc;
+#ifdef __APPLE__
+    std::vector<Pixel, ra2::gpu::PixelAllocator<Pixel>> pixels;
+#else
     std::vector<Pixel> pixels;
+#endif
     Pixel* locked = nullptr;
     bool readonly = false;
     WindowClipper* clipper = nullptr;
@@ -367,6 +375,9 @@ class SoftSurface final : public ComObject<SoftSurface, IDirectDrawSurface, IID_
         if (rect && !valid(*rect)) return DDERR_INVALIDRECT;
         if (describe_surface(d) != DD_OK) return DDERR_INVALIDPARAMS;
         locked = rect ? ptr(rect->left, rect->top) : pixels.data();
+#ifdef __APPLE__
+        ra2::gpu::touch(locked);
+#endif
         readonly = flags & DDLOCK_READONLY;
         d->lpSurface = locked;
         d->dwFlags |= DDSD_LPSURFACE;
@@ -541,6 +552,20 @@ HRESULT SoftSurface::copy(const RECT& dest, const RECT& visible, SoftSurface& sr
     const auto dw = std::int64_t(dest.right) - dest.left;
     const auto dh = std::int64_t(dest.bottom) - dest.top;
     const int w = visible.right - visible.left, h = visible.bottom - visible.top;
+#ifdef __APPLE__
+    ra2::gpu::Verify compare;
+    if (ra2::gpu::active()) {
+        auto key = [](const DDCOLORKEY* k) {
+            return k ? ra2::gpu::Key{k->dwColorSpaceLowValue, k->dwColorSpaceHighValue} : ra2::gpu::Key{};
+        };
+        if (ra2::gpu::copy565(ptr(visible.left, visible.top), desc.lPitch, w, h,
+                src.ptr(from.left, from.top), src.desc.lPitch, sw, sh,
+                unsigned(std::int64_t(visible.left) - dest.left), unsigned(std::int64_t(visible.top) - dest.top),
+                unsigned(dw), unsigned(dh), this == &src, key(skey), key(dkey))) {
+            if (!ra2::gpu::verifying()) return present();
+        } else ra2::gpu::fallback(ra2::gpu::Family::surface);
+    }
+#endif
     if (!skey && !dkey && sw == dw && sh == dh) {
         const int sx = from.left + (visible.left - dest.left), sy = from.top + (visible.top - dest.top);
         if (frame_depth && !immediate && !damage.full && this == last_frame && this != &src) {
@@ -609,6 +634,15 @@ HRESULT STDMETHODCALLTYPE SoftSurface::Blt(RECT* dst, IDirectDrawSurface* source
         if (source || src_rect || flags & ~(DDBLT_COLORFILL | DDBLT_WAIT | DDBLT_DONOTWAIT))
             return DDERR_INVALIDPARAMS;
         if (!valid(visible)) return DD_OK;
+#ifdef __APPLE__
+        ra2::gpu::Verify compare;
+        if (ra2::gpu::active()) {
+            if (ra2::gpu::fill(ptr(visible.left, visible.top), desc.lPitch, 2,
+                    visible.right - visible.left, visible.bottom - visible.top, fx->dwFillColor)) {
+                if (!ra2::gpu::verifying()) return present();
+            } else ra2::gpu::fallback(ra2::gpu::Family::surface);
+        }
+#endif
         for (int y = visible.top; y < visible.bottom; ++y)
             std::fill_n(ptr(visible.left, y), visible.right - visible.left,
                         static_cast<Pixel>(fx->dwFillColor));

@@ -53,13 +53,27 @@ namespace {
 namespace fs = std::filesystem;
 constexpr char quick[] = "quick.sav";
 
+#ifdef __APPLE__
+fs::path mac_player()
+{
+    const char* home = std::getenv("HOME");
+    if (!home || *home != '/') return {};
+    return fs::path(home)/"Library/Application Support/RA2 Native/Player";
+}
+#endif
+
 fs::path original_preferences()
 {
+#ifdef __APPLE__
+    const auto player = mac_player();
+    return player.empty() ? player : player/"Settings";
+#else
     const char* config = std::getenv("XDG_CONFIG_HOME");
     const char* home = std::getenv("HOME");
     if (config && *config == '/') return fs::path(config)/"ra2-decomp/original";
     if (home && *home == '/') return fs::path(home)/".config/ra2-decomp/original";
     return {};
+#endif
 }
 
 // Direct campaign launches use their own quick saves and key bindings.
@@ -95,15 +109,23 @@ fs::path campaign_folder(const char* id)
 {
     if (!id || !*id || std::strlen(id) > 31 ||
         id[std::strspn(id,"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-")]) return {};
+#ifdef __APPLE__
+    const auto root = mac_player();
+#else
     const char* data = std::getenv("XDG_DATA_HOME");
     const char* home = std::getenv("HOME");
     fs::path root;
     if (data && *data == '/') root = data;
     else if (home && *home == '/') root = fs::path(home)/".local/share";
+#endif
     if (root.empty()) return {};
     std::string key(id);
     for (char& c : key) if (c >= 'a' && c <= 'z') c -= 'a'-'A';
+#ifdef __APPLE__
+    return root/"Campaigns"/key;
+#else
     return root/"ra2-decomp"/"campaigns"/key;
+#endif
 }
 
 struct SaveFolder {
@@ -234,7 +256,7 @@ void begin_play()
     if (!Session.Is_In_Game()) Session.Resume();
 }
 
-int run_campaign(const char* id, bool resume, bool self_test)
+int run_campaign(const char* id, bool resume, bool self_test, bool save_test)
 {
     const CampaignType campaign = CampaignClass::From_Name(id);
     if (campaign == CAMPAIGN_NONE) {
@@ -254,14 +276,25 @@ int run_campaign(const char* id, bool resume, bool self_test)
     Debug_Map = false;
     Session.Type = GAME_NORMAL;
     SessionGuard session;
-    if (!self_test) window::report_renderer();
+    window::report_renderer();
     TrialSettings settings(self_test);
+#ifdef __APPLE__
+    const unsigned test_frames = campaign_test.frames;
+    if (self_test && campaign_test.width) {
+        if (!Change_Display_Mode(campaign_test.width, campaign_test.height)) return 1;
+        Options.ScreenWidth = campaign_test.width;
+        Options.ScreenHeight = campaign_test.height;
+    }
+#else
+    constexpr unsigned test_frames = 120;
+#endif
     if (!self_test && !apply_campaign_display()) {
         std::fprintf(stderr,"ra2: could not set the campaign display mode\n");
         return 1;
     }
     prepare_mission_difficulty(self_test);
-    init_music();
+    if (self_test) ScoresPresent = false;
+    else init_music();
     GameActive = true;
     Scen->RandomNumber = Seed = self_test ? 12345 : int(SDL_GetTicks() & 65535);
     NonCriticalRandomNumber = Seed;
@@ -323,12 +356,19 @@ int run_campaign(const char* id, bool resume, bool self_test)
         }
         if (self_test) {
             if (Frame != frame_before) ++ticks;
-            if (ticks >= 120) break;
+            if (ticks >= test_frames) break;
         }
     }
     std::printf("ra2: stopped at frame %d, %u presentations\n",Frame,unsigned(window::presentations()-before));
     if (self_test) {
-        if (ticks < 120 || !PlayerPtr || window::presentations() <= before) return 14;
+        if (ticks < test_frames || !PlayerPtr || window::presentations() <= before) return 14;
+        if (save_test && !resume) {
+            if (!Save_Game(quick,L"Campaign test",false) || !can_restore_quick(campaign)) {
+                std::fputs("ra2: test save failed\n",stderr);
+                return 15;
+            }
+            std::printf("ra2: test save written at frame %d\n", Frame);
+        }
         std::printf("ra2: campaign state %s stage=%d credits=%d flags=",Scen->ScenarioName,
             int(Scen->Stage)+1,int(PlayerPtr->Available_Money()));
         const char* separator = "";
@@ -367,7 +407,7 @@ struct MenuTest {
         const int id = test.step ? 288 : 226;
         HWND dialog = WS_Find_Dialog(id);
         if (!dialog || WS_Top_Window_ID() != id || !IsWindowVisible(dialog) ||
-            !IsWindowEnabled(dialog) || !GetWindowLongA(dialog,DWL_USER)) return;
+            !IsWindowEnabled(dialog) || !GetWindowLongPtrA(dialog,DWLP_USER)) return;
         HWND button = GetDlgItem(dialog,test.step ? 1454 : 1006); // Confirm or Quit
         if (!button || !IsWindowVisible(button) || !IsWindowEnabled(button)) return;
         // Display_Dialog clears input during setup. Wait for the next pump tick.
@@ -406,11 +446,16 @@ bool installed_menu_available()
     return fs::is_regular_file(fs::symlink_status(path,ec));
 }
 
-int play_installed_menu(bool self_test)
+int play_installed_menu(bool self_test, int (*probe)(int), int players)
 {
     static MenuTest test;
     if (self_test) {
+#ifdef __APPLE__
+        // The save directory walker rejects symlinks, including Darwin's /tmp.
+        char path[] = "/private/tmp/ra2-menu-XXXXXX";
+#else
         char path[] = "/tmp/ra2-menu-XXXXXX";
+#endif
         if (!mkdtemp(path)) {
             std::perror("ra2: cannot create temporary menu profile");
             return 1;
@@ -419,32 +464,41 @@ int play_installed_menu(bool self_test)
         // The engine also uses the registry, independently of RA2MD.INI.
         if (setenv("HOME",path,1) || setenv("XDG_CONFIG_HOME",path,1) ||
             setenv("XDG_DATA_HOME",path,1) || setenv("XDG_CACHE_HOME",path,1) ||
-            setenv("SDL_RENDER_DRIVER","software",0) || setenv("SDL_AUDIO_DRIVER","dummy",1) ||
+#ifndef __APPLE__
+            setenv("SDL_RENDER_DRIVER","software",0) ||
             (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY") &&
-                setenv("SDL_VIDEO_DRIVER","dummy",0))) {
+                setenv("SDL_VIDEO_DRIVER","dummy",0)) ||
+#endif
+            setenv("SDL_AUDIO_DRIVER","dummy",1)) {
             std::perror("ra2: cannot isolate the menu test");
             return 1;
         }
     }
+    const auto prefs = original_preferences();
+#ifdef __APPLE__
+    if (prefs.empty()) return 1;
+    const auto saves = mac_player()/"Saves";
+#else
     const char* data = std::getenv("XDG_DATA_HOME");
     const char* home = std::getenv("HOME");
-    const auto prefs = original_preferences();
     fs::path saves;
     if (data && *data == '/') saves = data;
     else if (home && *home == '/') saves = fs::path(home)/".local/share";
     if (prefs.empty() || saves.empty()) return 1;
     saves /= "ra2-decomp/saves";
+#endif
     SaveFolder folder;
     std::error_code ec;
     fs::create_directories(prefs,ec);
     if (ec || !folder.select(saves) || !files::set_config_directory(prefs.c_str())) {
-        std::fprintf(stderr,"ra2: cannot open the original menu profile or save directory\n");
+        std::fprintf(stderr,"ra2: cannot open the original menu profile or save directory (%s)\n",
+                     ec ? ec.message().c_str() : std::strerror(errno));
         return 1;
     }
     struct ConfigGuard {
         ~ConfigGuard() { files::set_config_directory(nullptr); }
     } config_guard;
-    return run_installed_engine(!self_test,[self_test] {
+    return run_installed_engine(!self_test || probe,[self_test,probe,players] {
         Debug_Map = false;
         Session.Type = GAME_NORMAL;
         CCFileClass ini("RA2MD.INI");
@@ -461,7 +515,7 @@ int play_installed_menu(bool self_test)
         if (self_test) ScoresPresent = false;
         else init_music();
         Show_Mouse();
-        if (self_test) return test.run();
+        if (self_test) return probe ? probe(players) : test.run();
         std::puts("ra2: starting original menu");
         std::fflush(stdout);
         Run_Original_Menu();
@@ -478,11 +532,20 @@ bool has_campaign_save(const char* id)
     return fs::is_regular_file(fs::symlink_status(path,ec));
 }
 
-int play_campaign(const char* id, bool resume, bool self_test)
+int play_campaign(const char* id, bool resume, bool self_test, const char* test_slot)
 {
-    const auto folder = campaign_folder(id);
+    const auto folder = test_slot ? fs::path(test_slot) : campaign_folder(id);
     if (folder.empty()) return 64;
-    if (resume && !has_campaign_save(id)) {
+    if (test_slot) {
+        // A new test run never replaces a player's existing save.
+        std::error_code ec;
+        if (!self_test || !folder.is_absolute() ||
+            (resume ? !fs::is_regular_file(fs::symlink_status(folder/quick,ec))
+                    : !fs::create_directory(folder,ec))) {
+            std::fputs("ra2: choose a new absolute directory to test saving, or the previous test directory to resume\n",stderr);
+            return 64;
+        }
+    } else if (resume && !has_campaign_save(id)) {
         std::fprintf(stderr,"ra2: no campaign save for %s\n",id);
         return 13;
     }
@@ -492,10 +555,12 @@ int play_campaign(const char* id, bool resume, bool self_test)
         return 1;
     }
     if (self_test) {
+#ifndef __APPLE__
         setenv("SDL_VIDEO_DRIVER","dummy",1);
         setenv("SDL_RENDER_DRIVER","software",1);
+#endif
         setenv("SDL_AUDIO_DRIVER","dummy",1);
     }
-    return run_installed_engine(true,[&] { return run_campaign(id,resume,self_test); });
+    return run_installed_engine(true,[&] { return run_campaign(id,resume,self_test,test_slot != nullptr); });
 }
 } // namespace ra2::game

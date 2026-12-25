@@ -1,3 +1,31 @@
+add_library(ra2_shroud OBJECT shroud.cpp)
+target_link_libraries(ra2_shroud PRIVATE ra2_legacy_flags)
+
+if(APPLE)
+    find_package(Python3 3.9 REQUIRED COMPONENTS Interpreter)
+    set(tables "${CMAKE_CURRENT_BINARY_DIR}/fastmath_tables.cpp")
+    set(state "${CMAKE_CURRENT_BINARY_DIR}/iso_state.h")
+    add_custom_command(OUTPUT "${tables}" "${state}"
+        COMMAND "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/portable_data.py"
+            "${PROJECT_SOURCE_DIR}/src" "${CMAKE_CURRENT_BINARY_DIR}"
+        DEPENDS portable_data.py "${PROJECT_SOURCE_DIR}/src/asmdata/fastmathtab.asm"
+            "${PROJECT_SOURCE_DIR}/src/isotype.cpp"
+        VERBATIM)
+    add_library(ra2_asm STATIC portable.cpp voxel.cpp palette.cpp interpolate.cpp
+        vqa_video.cpp vqa_audio.cpp "${tables}" "${state}")
+    target_include_directories(ra2_asm PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(ra2_asm PRIVATE ra2_legacy_flags)
+    if(BUILD_TESTING)
+        add_executable(ra2_asm_test portable_test.cpp)
+        add_dependencies(ra2_asm_test ra2_asm)
+        target_include_directories(ra2_asm_test PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+        target_link_libraries(ra2_asm_test PRIVATE ra2_asm ra2_legacy_flags)
+        add_test(NAME engine_assembly COMMAND ra2_asm_test)
+        set_tests_properties(engine_assembly PROPERTIES TIMEOUT 15)
+    endif()
+    return()
+endif()
+
 find_program(RA2_UV uv)
 find_program(RA2_UASM uasm HINTS "${PROJECT_SOURCE_DIR}/build/asm-port/usr/bin")
 if(NOT RA2_UV OR NOT RA2_UASM)
@@ -24,5 +52,3 @@ add_custom_target(ra2_asm_build ALL DEPENDS ${asm_outputs})
 add_library(ra2_asm STATIC IMPORTED GLOBAL)
 set_target_properties(ra2_asm PROPERTIES IMPORTED_LOCATION "${archive}")
 add_dependencies(ra2_asm ra2_asm_build)
-add_library(ra2_shroud OBJECT shroud.cpp)
-target_link_libraries(ra2_shroud PRIVATE ra2_legacy_flags)

@@ -12,6 +12,12 @@
 #include <unistd.h>
 #include <vector>
 #include <windows.h>
+#ifdef __APPLE__
+#undef htonl
+#undef htons
+#undef ntohl
+#undef ntohs
+#endif
 #include <winsock.h>
 #include <wsipx.h>
 #include <wsnwlink.h>
@@ -76,6 +82,17 @@ struct Routes {
 Routes *routes = nullptr;
 }
 
+#ifdef __APPLE__
+namespace ra2::ipx {
+int test_route(unsigned ip)
+{
+    if (!routes) return 0;
+    routes->attempts.push_back(ip);
+    if (ip == INADDR_LOOPBACK && !routes->all_down) return 0;
+    return ip == INADDR_LOOPBACK + 1 ? ENETUNREACH : EHOSTUNREACH;
+}
+} // namespace ra2::ipx
+#else
 extern "C" ssize_t __real_sendto(int, const void *, size_t, int, const SOCKADDR *, socklen_t);
 extern "C" ssize_t __wrap_sendto(int fd, const void *data, size_t len, int flags,
                                  const SOCKADDR *dest, socklen_t size)
@@ -92,6 +109,7 @@ extern "C" ssize_t __wrap_sendto(int fd, const void *data, size_t len, int flags
     }
     return __real_sendto(fd, data, len, flags, dest, size);
 }
+#endif
 
 static int broadcast_routes()
 {

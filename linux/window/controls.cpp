@@ -129,18 +129,18 @@ int WINAPI GetClassNameA(HWND h, char* result, int n)
     return std::min(n-1, std::snprintf(result, n, "%s", w->name.c_str()));
 }
 
-LONG WINAPI GetWindowLongA(HWND h, int i)
+LONG_PTR WINAPI GetWindowLongPtrA(HWND h, int i)
 {
     auto w = find(h);
     if (!w) { SetLastError(ERROR_INVALID_WINDOW_HANDLE); return 0; }
     switch (i) {
-    case GWL_ID: return LONG(w->menu);
+    case GWLP_ID: return LONG_PTR(w->menu);
     case GWL_STYLE: return w->style;
     case GWL_EXSTYLE: return w->ex;
-    case GWL_HINSTANCE: return LONG(w->instance);
-    case GWL_WNDPROC: return LONG(w->proc);
-    case GWL_HWNDPARENT: return LONG(w->parent);
-    case DWL_DLGPROC: if (w->kind == Kind::dialog) return LONG(w->dialog);
+    case GWLP_HINSTANCE: return LONG_PTR(w->instance);
+    case GWLP_WNDPROC: return LONG_PTR(w->proc);
+    case GWLP_HWNDPARENT: return LONG_PTR(w->parent);
+    case DWLP_DLGPROC: if (w->kind == Kind::dialog) return LONG_PTR(w->dialog);
                      [[fallthrough]];
     default: {
         auto it = w->extra.find(i);
@@ -149,13 +149,13 @@ LONG WINAPI GetWindowLongA(HWND h, int i)
     }
 }
 
-LONG WINAPI SetWindowLongA(HWND h, int i, LONG value)
+LONG_PTR WINAPI SetWindowLongPtrA(HWND h, int i, LONG_PTR value)
 {
     auto w = find(h);
     if (!w) { SetLastError(ERROR_INVALID_WINDOW_HANDLE); return 0; }
-    const auto old = GetWindowLongA(h, i);
+    const auto old = GetWindowLongPtrA(h, i);
     switch (i) {
-    case GWL_ID: {
+    case GWLP_ID: {
         w->menu = HMENU(value);
         // OwnerDraw replaces a visible Edit with a ListBox, hides the old
         // control and swaps their IDs. Preserve the text-input behavior.
@@ -184,16 +184,30 @@ LONG WINAPI SetWindowLongA(HWND h, int i, LONG value)
         changed(*w);
         break;
     case GWL_EXSTYLE: w->ex = value; break;
-    case GWL_HINSTANCE: w->instance = HINSTANCE(value); break;
-    case GWL_WNDPROC: w->proc = WNDPROC(value); break;
-    case GWL_HWNDPARENT: SetLastError(ERROR_NOT_SUPPORTED); return 0;
-    case DWL_DLGPROC:
+    case GWLP_HINSTANCE: w->instance = HINSTANCE(value); break;
+    case GWLP_WNDPROC: w->proc = WNDPROC(value); break;
+    case GWLP_HWNDPARENT: SetLastError(ERROR_NOT_SUPPORTED); return 0;
+    case DWLP_DLGPROC:
         if (w->kind == Kind::dialog) { w->dialog = DLGPROC(value); break; }
         [[fallthrough]];
     default: w->extra[i] = value; break;
     }
     return old;
 }
+
+#ifdef _WIN64
+// GWL_STYLE / GWL_EXSTYLE are still 32 bits. Store window procedures,
+// handles and dialog results through the pointer-sized entry points.
+LONG WINAPI GetWindowLongA(HWND h, int i)
+{
+    return static_cast<LONG>(GetWindowLongPtrA(h, i));
+}
+
+LONG WINAPI SetWindowLongA(HWND h, int i, LONG value)
+{
+    return static_cast<LONG>(SetWindowLongPtrA(h, i, value));
+}
+#endif
 
 DWORD WINAPI GetWindowContextHelpId(HWND h) { auto w = find(h); return w ? w->help : 0; }
 int WINAPI GetDlgCtrlID(HWND h) { return GetWindowLongA(h, GWL_ID); }

@@ -17,6 +17,13 @@ if(BUILD_TESTING AND TARGET ra2_engine AND TARGET ra2_sync AND TARGET ra2_asm)
     list(FILTER driver_sources INCLUDE REGEX
         "/src/(fastmath|wpaudio/(audio|audattr|audchanl|auddev|audlevel|audlists|audsrc|audtimer|drv_dsnd))\\.cpp$")
     add_executable(audio_driver_test driver_test.cpp ${driver_sources})
+    if(APPLE)
+        # Exercise the ARM64 event/cache pools with in-memory samples.
+        get_target_property(event_sources ra2_engine SOURCES)
+        list(FILTER event_sources INCLUDE REGEX "/src/(random|wpaudio/(audevent|audcache|audmpool))\\.cpp$")
+        target_sources(audio_driver_test PRIVATE ${event_sources})
+        target_compile_definitions(audio_driver_test PRIVATE RA2_TEST_AUDIO_EVENTS)
+    endif()
     # ASan exports symbols by default. Hide test symbols so --gc-sections
     # can discard unrelated game startup functions even in an -O0 build.
     set_target_properties(audio_driver_test PROPERTIES CXX_VISIBILITY_PRESET hidden)

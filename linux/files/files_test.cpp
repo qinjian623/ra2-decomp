@@ -3,7 +3,9 @@
 #include "file_path.h"
 #include "installed_release.h"
 #include "optical_drives.h"
+#ifndef __APPLE__
 #include <sys/sysmacros.h>
+#endif
 
 #include <array>
 #include <cerrno>
@@ -168,15 +170,19 @@ void paths()
     CHECK(file.Write("new", 3) == 3);
     file.Close();
     CHECK(disk("Game/MiXFiles/Movie.MIX") == "new");
-    CHECK(!fs::exists("Game/MiXFiles/movie.mix"));
-
-    std::ofstream("Game/MiXFiles/Movie.mix") << "other";
-    CHECK(!file.Open("Game/Mixfiles/movie.mix"));
-    CHECK(!file.Open("Game/Mixfiles/movie.mix", FileClass::WRITE));
-    CHECK(!file.Delete());
-    CHECK(file.Open("Game/Mixfiles/Movie.mix"));
+    if (fs::exists("Game/MiXFiles/movie.mix")) {
+        // Case-insensitive filesystems must preserve the original entry.
+        CHECK(fs::equivalent("Game/MiXFiles/movie.mix", "Game/MiXFiles/Movie.MIX"));
+        CHECK(fs::directory_iterator("Game/MiXFiles")->path().filename() == "Movie.MIX");
+    } else {
+        std::ofstream("Game/MiXFiles/Movie.mix") << "other";
+        CHECK(!file.Open("Game/Mixfiles/movie.mix"));
+        CHECK(!file.Open("Game/Mixfiles/movie.mix", FileClass::WRITE));
+        CHECK(!file.Delete());
+        CHECK(file.Open("Game/Mixfiles/Movie.mix"));
+        CHECK(file.Delete());
+    }
     CHECK(file.Delete());
-    CHECK(file.Delete()); // Only the other case variant remains.
     CHECK(!file.Delete());
 
     std::ofstream("Game/Continue.SAV") << "saved";
@@ -211,22 +217,30 @@ void unicode_paths()
     CHECK(mixed.Is_Available() && mixed.Size() == 5);
     CHECK(mixed.Write("new", 3) == 3 && disk("Карты/Été.MAP") == "new");
 
-    // A byte-exact leaf wins. A third spelling must not pick either file.
-    std::ofstream("Карты/été.map") << "other";
-    RawFileClass exact("КАРТЫ/été.map");
-    char text[6]{};
-    CHECK(exact.Read(text, 5) == 5 && std::string(text) == "other");
-    CHECK(!mixed.Open() && !mixed.Open(FileClass::WRITE) && !mixed.Delete());
-    CHECK(disk("Карты/Été.MAP") == "new" && disk("Карты/été.map") == "other");
-    CHECK(exact.Delete() && mixed.Delete() && fs::remove("Карты"));
+    if (fs::exists("Карты/été.map")) {
+        CHECK(fs::equivalent("Карты/été.map", "Карты/Été.MAP"));
+    } else {
+        // A byte-exact leaf wins. A third spelling must not pick either file.
+        std::ofstream("Карты/été.map") << "other";
+        RawFileClass exact("КАРТЫ/été.map");
+        char text[6]{};
+        CHECK(exact.Read(text, 5) == 5 && std::string(text) == "other");
+        CHECK(!mixed.Open() && !mixed.Open(FileClass::WRITE) && !mixed.Delete());
+        CHECK(disk("Карты/Été.MAP") == "new" && disk("Карты/été.map") == "other");
+        CHECK(exact.Delete());
+    }
+    CHECK(mixed.Delete() && fs::remove("Карты"));
 
     // One non-BMP letter, one truncated sequence, and a real replacement
     // character must all stay distinct, regardless of the active locale.
     std::ofstream("\U00010428.yrm") << "map";
-    std::ofstream("\xe2\x80.yrm") << "bad";
+    const bool byte_names = bool(std::ofstream("\xe2\x80.yrm") << "bad");
     std::ofstream("\ufffd.yrm") << "text";
     CHECK(RawFileClass("\U00010400.YRM").Size() == 3);
-    CHECK(RawFileClass("\xe2\x80.YRM").Size() == 3);
+    if (byte_names)
+        CHECK(RawFileClass("\xe2\x80.YRM").Size() == 3);
+    else
+        CHECK(!RawFileClass("\xe2\x80.YRM").Is_Available());
     CHECK(!RawFileClass("\xe2\x81.YRM").Is_Available());
     CHECK(RawFileClass("\ufffd.YRM").Size() == 4);
 }

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "detail.h"
+#include "descriptors.h"
 #include "name_match.h"
 #include "optical.h"
 #include <algorithm>
@@ -9,10 +10,14 @@
 #include <cstring>
 #include <dirent.h>
 #include <fcntl.h>
+#ifdef __APPLE__
+#include <sys/mount.h>
+#else
 #include <linux/magic.h>
+#include <sys/statfs.h>
+#endif
 #include <mutex>
 #include <string>
-#include <sys/statfs.h>
 #include <sys/statvfs.h>
 #include <vector>
 
@@ -58,7 +63,7 @@ int directory(const char *name)
     ra2::files::Path path;
     if (!ra2::files::ensure_root() || !path.resolve(name, false, true))
         return -1;
-    return openat(path.parent, path.leaf.c_str(), O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC | O_PATH);
+    return openat(path.parent, path.leaf.c_str(), ra2::files::dir_flags);
 }
 
 bool set_string(char *dest, DWORD capacity, const char *s)
@@ -72,9 +77,14 @@ bool set_string(char *dest, DWORD capacity, const char *s)
     return true;
 }
 
-const char *filesystem_type(unsigned long magic)
+const char *filesystem_type(const struct statfs &fs)
 {
-    switch (magic) {
+#ifdef __APPLE__
+    if (!std::strcmp(fs.f_fstypename, "cd9660")) return "CDFS";
+    if (!std::strcmp(fs.f_fstypename, "udf")) return "UDF";
+    return fs.f_fstypename;
+#else
+    switch (static_cast<unsigned long>(fs.f_type)) {
     case ISOFS_SUPER_MAGIC:
         return "CDFS";
     case UDF_SUPER_MAGIC:
@@ -92,6 +102,7 @@ const char *filesystem_type(unsigned long magic)
     default:
         return "Linux";
     }
+#endif
 }
 } // namespace
 
@@ -120,6 +131,13 @@ extern "C" HANDLE WINAPI FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA out)
             close(fd);
             return fail(code);
         }
+#ifdef __APPLE__
+        // A successful fstatat on case-insensitive APFS can retain the
+        // caller's spelling. Return the actual name reported by readdir.
+        const bool folded = !wildcard && fpathconf(fd, _PC_CASE_SENSITIVE) == 0;
+#else
+        const bool folded = false;
+#endif
         for (;;) {
             errno = 0;
             auto *e = readdir(dir.get());
@@ -131,7 +149,7 @@ extern "C" HANDLE WINAPI FindFirstFileA(LPCSTR pattern, LPWIN32_FIND_DATAA out)
             const char *name = e->d_name;
             if (!std::strcmp(name, ".") || !std::strcmp(name, ".."))
                 continue;
-            if (wildcard ? !matches(path.leaf.c_str(), name) : path.leaf != name)
+            if (wildcard || folded ? !matches(path.leaf.c_str(), name) : path.leaf != name)
                 continue;
             struct stat st;
             if (fstatat(fd, name, &st, AT_SYMLINK_NOFOLLOW) ||
@@ -316,14 +334,23 @@ extern "C" BOOL WINAPI GetVolumeInformationA(LPCSTR root, LPSTR name, DWORD name
     const bool disc = ra2::files::optical_path(root);
     auto label = disc ? ra2::files::volume_label(dir.fd) : std::string{};
     if (!set_string(name, name_size, label.c_str()) ||
-        !set_string(filesystem, filesystem_size, filesystem_type(fs.f_type)))
+        !set_string(filesystem, filesystem_size, filesystem_type(fs)))
         return FALSE;
     if (serial)
         *serial = static_cast<DWORD>(st.st_dev);
+#ifdef __APPLE__
+    if (max_component) {
+        long limit = fpathconf(dir.fd, _PC_NAME_MAX);
+        *max_component = limit > 0 ? static_cast<DWORD>(limit) : NAME_MAX;
+    }
+    const bool sensitive = fpathconf(dir.fd, _PC_CASE_SENSITIVE) > 0;
+#else
     if (max_component)
         *max_component = fs.f_namelen;
+    const bool sensitive = true;
+#endif
     if (flags)
-        *flags = FILE_CASE_PRESERVED_NAMES | FILE_CASE_SENSITIVE_SEARCH |
+        *flags = FILE_CASE_PRESERVED_NAMES | (sensitive ? FILE_CASE_SENSITIVE_SEARCH : 0) |
                  (disc ? FILE_READ_ONLY_VOLUME : 0);
     return TRUE;
 }
