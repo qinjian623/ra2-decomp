@@ -45,7 +45,7 @@ cmake -G Ninja -S "$root" -B "$build" -DCMAKE_BUILD_TYPE=RelWithDebInfo \
 # explicitly so a missing port cannot silently disappear from a full build.
 gpu_tests=(ra2_metal_test ra2_terrain_test ra2_voxel_test ra2_lines_test ra2_radar_test
            ra2_cinematic_test ra2_preview_test ra2_interface_test ra2_backdrop_test arm64_wave_test arm64_sprite_test)
-targets=(ra2 "${gpu_tests[@]}" arm64_lcw_test arm64_lzo_test arm64_digest_test
+targets=(ra2 "${gpu_tests[@]}" ra2_fastmath_test arm64_lcw_test arm64_lzo_test arm64_digest_test
          arm64_swizzle_test arm64_save_test arm64_vqa_test ra2_asm_test wide_test handles_test
          dsound_test audio_driver_test platform_test sync_test sync_ipc_test files_test net_test winfiles_test
          registry_test storage_test resources_test ddraw_test sprite_rle_test
@@ -57,7 +57,7 @@ if [[ $(uname -m) != arm64 ]]; then
     bash "$here/package.sh" "$deps" "$build/ra2" "$out" "$@"
     exit 0
 fi
-tests='arm64_.*|engine_assembly|utf16_strings|linux_handles|linux_system|linux_sync|linux_sync_ipc'
+tests='arm64_.*|engine_assembly|engine_projectile_angles|utf16_strings|linux_handles|linux_system|linux_sync|linux_sync_ipc'
 tests+='|native_dsound|native_dsound_no_device|game_audio_driver'
 tests+='|native_files|linux_udp_loopback|win32_file_calls|linux_registry|native_storage|linux_resources'
 tests+='|native_ddraw|sprite_rle|ra2_random|mix_archive|map_preview|native_surface'

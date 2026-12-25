@@ -99,6 +99,12 @@ target_link_libraries(ra2_engine PRIVATE ra2_legacy_flags)
 add_library(ra2_instantiations OBJECT instantiations.cpp)
 target_link_libraries(ra2_instantiations PRIVATE ra2_legacy_flags)
 
+if(BUILD_TESTING)
+    add_executable(ra2_fastmath_test fastmath_test.cpp "${tree}/src/fastmath.cpp")
+    target_link_libraries(ra2_fastmath_test PRIVATE ra2_legacy_flags ra2_asm)
+    add_test(NAME engine_projectile_angles COMMAND ra2_fastmath_test)
+endif()
+
 if(APPLE AND BUILD_TESTING)
     add_executable(arm64_lcw_test arm64/lcw_test.cpp)
     target_link_libraries(arm64_lcw_test PRIVATE ra2_engine ra2_legacy_flags)

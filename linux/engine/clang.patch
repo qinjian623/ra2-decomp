@@ -2974,7 +2974,29 @@
  			DebugString("Found exception description\n");
 --- a/src/fastmath.cpp
 +++ b/src/fastmath.cpp
-@@ -326,4 +326,4 @@
+@@ -296,12 +296,13 @@
+ 	}
+ 
+-	float result;
+-	float z = y / x;
+-	int i = abs((int)(z / atan_tab[ATAN_TABLE_SIZE + 1]));
+-
+-	if (i < ATAN_TABLE_SIZE + 1) {
+-		result = atan_tab[i];
+-	} else  {
+-		result = M_PI/2;
++	const float step = atan_tab[ATAN_TABLE_SIZE + 1];
++	// A near-vertical projectile can overflow both float division and the
++	// integer index. Allow one extra step for rounding at the last bin.
++	const double limit = (ATAN_TABLE_SIZE + 2) * static_cast<double>(step);
++	float result = M_PI/2;
++	if (std::fabs(double(y)) < std::fabs(double(x)) * limit) {
++		const float z = y / x;
++		const float index = std::fabs(z / step);
++		if (index < ATAN_TABLE_SIZE + 1) result = atan_tab[static_cast<int>(index)];
+ 	}
+ 
+@@ -326,4 +327,4 @@
  void Sabotage_Sine(void)
  {
 -	Sabotage_Routine(fastmath::sin);
