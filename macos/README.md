@@ -54,7 +54,9 @@ bash macos/native/verify.sh build/personal --private
 
 依赖脚本会核对下载文件的 SHA-256，编译 SDL 3 和精简的 FFmpeg，并用 llvm-rc 编译对话框资源。脚本在 SDL 的临时源码中为 Metal 队列和纹理添加只供此应用使用的属性。旧版依赖目录或系统 SDL 缺少这些属性，请用新的输出目录重新生成依赖。可用 `--llvm-rc PATH` 指定工具，也可用 `--resources FILE` 提供与源码匹配的 `gamemd.res`。离线主机可先在联网机器上用 `--download-only --cache DIR` 下载，再将缓存复制到 Mac，运行 `bash macos/native/dependencies.sh build/native-deps --offline --cache DIR`。
 
-[GitHub Actions](../.github/workflows/packages.yml) 在推送至 `linux-native`、`main` 或 `v*` 标签时分别打包 Linux 和原生 macOS。Mac 任务默认用 [GitHub 的 macOS Intel 主机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)交叉编译 arm64，解压后核对架构、签名、系统库和文件清单。生成的应用只能在 Apple 芯片上运行。
+[GitHub Actions](../.github/workflows/packages.yml) 在推送至 `linux-native`、`main` 或 `v*` 标签时分别打包 Linux 和原生 macOS。Ubuntu 先用 `llvm-rc` 从项目源码编译对话框，Mac 下载并核对 `gamemd.res` 后用 `--resources` 读取。因此 Mac 编译机无需安装额外的 LLVM。也可在有 Python 3、curl、zstd、Clang 和 llvm-rc 的 Linux 上运行 `bash macos/native/dependencies.sh --compile-dialogs build/dialogs/gamemd.res` 完成这一步。
+
+Mac 任务默认用 [GitHub 的 macOS Intel 主机](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)交叉编译 arm64，解压后核对架构、签名、系统库和文件清单。生成的应用只能在 Apple 芯片上运行。下载时选 `ra2-macos-native-arm64-` 开头的文件，`mac-dialogs-` 开头的文件只在编译时用。
 
 手动运行时可勾选 `apple_silicon_runner` 使用 arm64 主机，执行独立测试和解压后的启动检查。主机缺少 Metal 设备时，日志会标明未执行 GPU 测试。公开任务不读取玩家安装文件。`legacy_vms` 仅额外打包旧虚拟机版。
 

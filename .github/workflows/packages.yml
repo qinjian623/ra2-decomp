@@ -56,25 +56,59 @@ jobs:
           if-no-files-found: error
           compression-level: 0
 
-  macos-native:
-    name: Package Apple silicon with Metal
-    # Hosted arm64 jobs can time out before a runner becomes available.
-    # Both host types build and verify the same arm64-only application.
-    runs-on: ${{ inputs.apple_silicon_runner && 'macos-26' || 'macos-26-intel' }}
-    timeout-minutes: 60
+  macos-dialogs:
+    name: Compile game dialogs for macOS
+    # llvm-rc produces the same .res on Linux and macOS. Avoid building
+    # Homebrew LLVM from source on Intel just for this one tool.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Install missing macOS build tools
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/dialog-downloads
+          key: dialog-headers-${{ hashFiles('linux/toolchain/packages.txt') }}
+      - name: Compile and parse the source dialogs
+        run: |
+          set -euo pipefail
+          if [[ ! -x /usr/lib/llvm-18/bin/llvm-rc || ! -x /usr/lib/llvm-18/bin/clang ]]; then
+            sudo apt-get update
+            sudo apt-get install -y --no-install-recommends llvm-18 clang-18
+          fi
+          bash macos/native/dependencies.sh --compile-dialogs build/dialogs/gamemd.res \
+            --cache build/dialog-downloads --llvm-rc /usr/lib/llvm-18/bin/llvm-rc
+          (cd build/dialogs && sha256sum gamemd.res > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mac-dialogs-${{ github.sha }}
+          path: build/dialogs/
+          if-no-files-found: error
+          retention-days: 1
+
+  macos-native:
+    name: Package Apple silicon with Metal
+    needs: macos-dialogs
+    # Hosted arm64 jobs can time out before a runner becomes available.
+    # Both host types build and verify the same arm64-only application.
+    runs-on: ${{ inputs.apple_silicon_runner && 'macos-26' || 'macos-26-intel' }}
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: mac-dialogs-${{ github.sha }}
+          path: build/dialogs
+      - name: Check macOS build tools and compiled dialogs
         shell: bash
         run: |
           set -euo pipefail
           echo "Build host $(uname -m), application arm64"
-          for tool in cmake ninja zstd; do
-            command -v "$tool" >/dev/null || brew install "$tool"
-          done
-          test -x "$(brew --prefix llvm)/bin/llvm-rc" || brew install llvm
+          for tool in cmake ninja zstd; do command -v "$tool"; done
+          (cd build/dialogs && shasum -a 256 -c SHA256SUMS)
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: build/mac-downloads
@@ -82,7 +116,7 @@ jobs:
       - name: Verify pinned downloads and build native libraries
         run: |
           bash macos/native/dependencies.sh build/native-deps --cache build/mac-downloads \
-            --llvm-rc "$(brew --prefix llvm)/bin/llvm-rc"
+            --resources build/dialogs/gamemd.res
       - name: Build, test, sign and check the extracted app
         run: |
           bash macos/native/build.sh build/native-deps build/native-dist

@@ -71,6 +71,10 @@ def extract(archive, dest, *members):
             raise RuntimeError(f"Could not decompress {archive}")
 
 
+def windows_headers(archive, dest):
+    extract(archive, dest, "--strip-components=4", "usr/include/wine/windows")
+
+
 def resources(args, windows, output, scratch):
     if args.resources:
         shutil.copyfile(args.resources, output)
@@ -82,6 +86,24 @@ def resources(args, windows, output, scratch):
     # The engine also uses this parser. Reject a truncated or unrelated .res.
     subprocess.run([sys.executable, "-B", GAME_RC.with_name("embed.py"),
                     output, scratch / "gamemd.inc"], check=True)
+
+
+def compile_dialogs(args):
+    """Compile the platform-independent dialogs without a Mac or the full toolchain."""
+    output = args.compile_dialogs.absolute()
+    if output.exists() or output.is_symlink():
+        raise RuntimeError(f"Choose a new output file: {output}")
+    cache = args.cache.resolve()
+    if not args.offline:
+        cache.mkdir(parents=True, exist_ok=True)
+    wine = BOOTSTRAP["fetch"](packages()["wine"], cache, args.offline)
+    output.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=output.parent, prefix=".ra2-dialogs-") as tmp:
+        scratch = Path(tmp)
+        windows_headers(wine, scratch / "windows")
+        resources(args, scratch / "windows", scratch / "gamemd.res", scratch)
+        (scratch / "gamemd.res").rename(output)
+    print(f"Compiled dialogs: {output}")
 
 
 def share_metal_objects(src):
@@ -180,7 +202,7 @@ def prepare(args):
     with tempfile.TemporaryDirectory(dir=out.parent, prefix=".ra2-deps-") as tmp:
         scratch = Path(tmp)
         stage = scratch / "deps"
-        extract(archives["wine"], stage / "windows", "--strip-components=4", "usr/include/wine/windows")
+        windows_headers(archives["wine"], stage / "windows")
         extract(archives["tibsun"], stage / "tibsun", *pins["tibsun"][4])
         resources(args, stage / "windows", stage / "gamemd.res", scratch)
         build_sdl(archives["sdl"], scratch, stage / "sdl3")
@@ -200,20 +222,28 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(
         prog="bash macos/native/dependencies.sh", description=__doc__,
         epilog="Requires Python 3.9+, Apple Command Line Tools, CMake, Ninja, zstd or libarchive "
-               "with zstd support, and llvm-rc unless --resources is given. --download-only "
-               "also works on Linux with Python 3.9+ and curl.")
+               "with zstd support, and llvm-rc unless --resources is given. --download-only and "
+               "--compile-dialogs also work on Linux without the Apple tools.")
     parser.add_argument("deps", nargs="?", type=Path, help="Empty or previously prepared output directory")
     parser.add_argument("--cache", type=Path, default=ROOT / "build/linux-downloads",
                         help="Archive cache (default: build/linux-downloads)")
     parser.add_argument("--offline", action="store_true", help="Use only the verified archive cache")
-    parser.add_argument("--download-only", action="store_true", help="Fill or verify the cache without building")
+    task = parser.add_mutually_exclusive_group()
+    task.add_argument("--download-only", action="store_true", help="Fill or verify the cache without building")
+    task.add_argument("--compile-dialogs", type=Path, metavar="FILE",
+                      help="Only build gamemd.res from the dialog sources and pinned Wine headers")
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--resources", type=Path, metavar="FILE", help="Use precompiled gamemd.res")
     mode.add_argument("--llvm-rc", metavar="PATH", help="Resource compiler (default: PATH or Homebrew LLVM)")
     args = parser.parse_args()
-    if not args.download_only and not args.deps:
-        parser.error("provide a dependency directory or --download-only")
+    if args.compile_dialogs and (args.deps or args.resources):
+        parser.error("--compile-dialogs cannot be combined with a dependency directory or --resources")
+    if not (args.download_only or args.compile_dialogs or args.deps):
+        parser.error("provide a dependency directory, --compile-dialogs FILE or --download-only")
     try:
-        prepare(args)
+        if args.compile_dialogs:
+            compile_dialogs(args)
+        else:
+            prepare(args)
     except (OSError, RuntimeError, ValueError, subprocess.CalledProcessError) as exc:
         parser.exit(1, f"dependencies: {exc}\n")
