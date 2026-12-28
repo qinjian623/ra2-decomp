@@ -448,7 +448,7 @@ bool ra2::factory::Mission::network(bool enable)
     return active == enable;
 }
 
-bool ra2::factory::Mission::reset(bool skirmish, const char *save, trial::Campaign* campaign)
+bool ra2::factory::Mission::reset(bool skirmish, const char *save, trial::Campaign* campaign, int seed)
 {
     const auto game = skirmish ? GAME_SKIRMISH : GAME_NORMAL;
     const bool had_engineers = save && engineers();
@@ -462,7 +462,7 @@ bool ra2::factory::Mission::reset(bool skirmish, const char *save, trial::Campai
     GameActive = true;
     SpecialDialog = SDLG_NONE;
     if (!save) {
-        Scen->RandomNumber = Seed = 12345;
+        Scen->RandomNumber = Seed = seed;
         NonCriticalRandomNumber = Seed;
     }
     if (campaign) {

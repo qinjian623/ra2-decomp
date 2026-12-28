@@ -704,10 +704,11 @@ LanMissionStatus step_lan_mission(bool leave)
 }
 
 namespace {
-int start_match(bool host, unsigned port, bool interactive, bool bases = false, bool replay = false)
+int start_match(bool host, unsigned port, bool interactive, bool bases = false, bool replay = false,
+                int seed = 12345)
 {
     const bool skirmish = Session.Type == GAME_SKIRMISH;
-    Seed = 12345;
+    Seed = seed;
     Scen->RandomNumber = Seed;
     NonCriticalRandomNumber = Seed;
     Options.GameSpeed = 0;
@@ -929,6 +930,26 @@ int run_skirmish_mission(int (*play)())
     CHECK(!exercise_skirmish(true));
     CHECK(reset_skirmish_mission() && Frame == 0);
     return exercise_skirmish(true);
+}
+
+int run_local_duel(bool host, int seed, const std::function<int()>& play)
+{
+    Mission mission(GAME_IPX);
+    PlayerWins = PlayerLoses = PlayerRestarts = PlayerAborts = false;
+    SpecialDialog = SDLG_NONE;
+    Session.MultiplayerObserver = Session.SawGameCompletion = false;
+    DoList.Init();
+    OutList.Init();
+    CHECK(!start_match(host, 0, false, true, true, seed));
+    CHECK(!PacketTransport && !Ipx.Num_Connections() && Session.MaxPlayers == 2);
+    CHECK(ra2::factory::Mission::network(true));
+    // Both human houses are already initialized. Use the synchronous local
+    // queue for the two batches of events instead of polling a network driver.
+    Session.Type = GAME_SKIRMISH;
+    const int result = play();
+    Session.Type = GAME_IPX;
+    ra2::factory::Mission::network(false);
+    return result;
 }
 
 int run_lan_mission(bool host, unsigned port, int (*play)(bool), bool bases)

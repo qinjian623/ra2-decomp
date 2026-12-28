@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "engine_session.h"
+#include "../ai/driver.h"
 #include "engine_skirmish.h"
 #include "local_audio.h"
 #include <cstdlib>
@@ -75,11 +76,13 @@ int main(int argc, char** argv)
         --argc;
     }
     unsigned port = 0;
+    const bool pair = is("--bot-pair") || is("--bot-pair-labels");
     if (network) {
         if (argc != 3) return 64;
         port = ra2::game::parse_port(argv[2], !trace_lan);
         if (!port) return 64;
-    } else if (argc > 2) return 64;
+    } else if (pair ? argc != 5 : argc > 2) return 64;
+    const bool bot = pair || is("--bot") || is("--bot-labels");
     const bool recording = is("--record-mission") || is("--play-mission") || is("--continuous-mission");
     const bool campaign = is("--interactive-campaign") || is("--test-campaign");
     MissionMode mode = MissionMode::bootstrap;
@@ -95,9 +98,13 @@ int main(int argc, char** argv)
     else if (is("--resume-menu-save")) mode = MissionMode::menu_save;
     else if (is("--interactive") || is("--interactive-campaign")) mode = MissionMode::play;
     else if (is("--test-controls") || is("--test-campaign")) mode = MissionMode::exercise;
-    else if (argc > 1 && !recording && !network && !skirmish && !factory && !base && !generate && !setup) return 64;
+    else if (argc > 1 && !bot && !recording && !network && !skirmish && !factory && !base && !generate && !setup) return 64;
     ra2::EngineComponents components;
     if (!components || !ra2::platform::set_game_directory(".")) return 1;
+    if (bot) return ra2::game::run_trial_engine(false, {}, [&] {
+        if (pair) return ra2::ai::run_pair(is("--bot-pair-labels"), argv[2], argv[3], argv[4]);
+        return ra2::ai::run(is("--bot-labels"));
+    });
     const bool audio = setup || mode == MissionMode::compare || mode == MissionMode::engine_menu ||
                       mode == MissionMode::play ||
                       mode == MissionMode::exercise || (network && !trace_lan) ||

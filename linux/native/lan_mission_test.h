@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include <functional>
 
 enum class LanMissionStatus { playing, won, lost, draw, left, peer_left, timeout, error };
 
 // Pass a callback to play the loaded mission, or omit it for the SDL test.
 int run_lan_mission(bool host, unsigned port, int (*play)(bool host) = nullptr, bool bases = false);
+// Load the same two human seats as a local replay. No lobby or IP transport.
+int run_local_duel(bool host, int seed, const std::function<int()>& play);
 // Report the simulation result without checking or servicing a connection.
 LanMissionStatus lan_mission_outcome();
 // Call once per frame, including while the other local window has focus.

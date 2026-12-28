@@ -18,6 +18,8 @@ from bootstrap import desktop_files, fetch, packages, sha256  # noqa: E402
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
 PROGRAMS = ("ra2", "ra2-preview", "ra2_bootstrap_test")
+BOT_FILES = ("__init__.py", "fixtures.py", "ra2_env.py", "demo.py", "scout.py", "train_scout.py",
+             "replay.py", "replay.template.html", "README.md")
 PROFILES = ("x11", "pipewire", "desktop")
 LAUNCHER = """#!/bin/sh
 set -eu
@@ -27,6 +29,22 @@ export RA2_LINUX_DEPS="$root/build/linux-deps"
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
 export SDL_APP_ID="${SDL_APP_ID:-ra2-decomp-trials}"
 case "${1-}" in
+    --bot|--bot-replay|--train-scout)
+        # Keep relative output paths in the caller's directory. Only the
+        # trainer needs packages installed in the active Python environment.
+        flags=-IBS
+        case "$1" in
+            --bot) module=linux.ai.demo ;;
+            --bot-replay) module=linux.ai.replay ;;
+            --train-scout) module=linux.ai.train_scout; flags=-IB ;;
+        esac
+        shift
+        exec python3 "$flags" -c '
+import runpy, sys
+sys.path.insert(0, sys.argv.pop(1))
+runpy.run_module(sys.argv.pop(1), run_name="__main__", alter_sys=True)
+' "$root" "$module" "$@"
+        ;;
     --install-desktop|--remove-desktop)
         command=${1#--}
         shift
@@ -173,12 +191,21 @@ def package(args):
             copy(args.build / path, destination / "build/game32" / path)
         for path in trial_scripts():
             copy(path, destination / path.relative_to(ROOT))
+        # The trial scripts already include the ground exercise generators.
+        # Do not package local recordings, checkpoints or development files.
+        for name in BOT_FILES:
+            copy(ROOT / "linux/ai" / name, destination / "linux/ai" / name)
         for path in ("LICENSE", "COPYING.md", "linux/font/OFL-1.1.txt"):
             copy(ROOT / path, destination / "licenses" / Path(path).name)
         copy(HERE / "run.sh", destination / "linux/toolchain/run.sh", True)
         copy(HERE / "low_cpu.py", destination / "linux/toolchain/low_cpu.py")
         copy(HERE / "desktop.py", destination / "linux/toolchain/desktop.py")
         copy(HERE / "portable.md", destination / "README.md")
+        with (destination / "README.md").open("a", encoding="utf-8") as guide:
+            guide.write("\n## 离线机器人\n\n运行 `./ra2 --bot` 可用 Python 标准库完成一局双人基地战演练。"
+                        "装好 Gymnasium 和 NumPy 后，运行 `./ra2 --train-scout --output scout-run` "
+                        "训练侦察策略，结果保存在当前目录下新建的 `scout-run` 里。"
+                        "命令参数和 Python 接口见[机器人说明](linux/ai/README.md)。\n")
         guide = destination / "linux/native/scenarios.md"
         guide.write_text((ROOT / "linux/native/scenarios.md").read_text(encoding="utf-8")
                          .replace("linux/toolchain/run.sh", "./ra2")

@@ -11865,7 +11865,20 @@
 +bool (*TrialOrderFilter)(EventClass const &);
  static void __fastcall Queue_AI_Multiplayer(void);
  void __fastcall Compute_Game_CRC(void);
-@@ -799,4 +804,12 @@
+@@ -392,6 +397,12 @@
+ static void Queue_Playback(void);
++// Local, paired training sessions share the human orders for this tick.
++bool (*TrialLocalOrders)() = nullptr;
+ 
+ // FUNCTION: GAMEMD 0x00647260
+ void Queue_AI(void)
+ {
++	if (TrialLocalOrders && !TrialLocalOrders()) {
++		GameActive = false;
++		return;
++	}
+ 	if (Session.Play) {
+@@ -799,4 +810,12 @@
  	if (Session.CommProtocol == COMM_PROTOCOL_MULTI_E_COMP) {
  		if (!Process_Send_Period(net)) {
 +			if (TrialOrderFilter && Session.Record && Frame) {
@@ -11878,34 +11891,34 @@
 +			}
  			if (DAT_00B04874) {
  				Mono_Window_Hide();
-@@ -890,5 +903,5 @@
+@@ -890,5 +909,5 @@
  static int Extract_Uncompressed_Events(void * buf, int bufsize);
  extern unsigned long DAT_00AC5210[8];
 -RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_time);
 +RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int packetlen, int first_time);
  
  // FUNCTION: GAMEMD 0x00648350
-@@ -954,5 +967,5 @@
+@@ -954,5 +973,5 @@
  
  			if (Session.Type == GAME_MODEM || Session.Type == GAME_NULL_MODEM) {
 -				rc = Process_Serial_Packet(multi_packet_buf, false);
 +				rc = Process_Serial_Packet(multi_packet_buf, packetlen, false);
  				switch (rc) {
  					case RC_NORMAL:
-@@ -1336,4 +1349,6 @@
+@@ -1336,4 +1355,6 @@
  
  	num_ready = 0;
 +	// Linux cancels a stalled trial after five seconds. Retry unacknowledged frame syncs sooner.
 +	if (Cancel_Lan_Wait) resend_delta = TIMER_SECOND / 5;
  	retry_timer = resend_delta;
  	dialog_timer = dialog_time;
-@@ -1344,4 +1359,5 @@
+@@ -1344,4 +1365,5 @@
  	loop_count = 0;
  	unsigned long now = timeGetTime();
 +	DWORD last_redraw = now - 16;
  	for (i = 0; i < net->Num_Connections(); i++) {
  		their[i].timing = now;
-@@ -1350,4 +1366,8 @@
+@@ -1350,4 +1372,8 @@
  	while (true) {
  		Keyboard->Check();
 +		if (Cancel_Lan_Wait && Cancel_Lan_Wait()) {
@@ -11914,21 +11927,21 @@
 +		}
  		if (retry_timer.Value() == 0) {
  			retry_timer = resend_delta;
-@@ -1450,5 +1470,5 @@
+@@ -1450,5 +1476,5 @@
  			Keyboard->Check();
  			if (Session.Type == GAME_MODEM || Session.Type == GAME_NULL_MODEM) {
 -				rc = Process_Serial_Packet(multi_packet_buf, first_time);
 +				rc = Process_Serial_Packet(multi_packet_buf, packetlen, first_time);
  				if (rc == RC_SERIAL_PROCESSED) {
  					net->Service();
-@@ -1537,5 +1557,5 @@
+@@ -1537,5 +1563,5 @@
  						surface->Fill_Rect(Rect(count_stall * 100 + 140, 400, 40, 3), DSurface::Build_Hicolor_Pixel(255, 40, 40));
  					}
 -					Session.ConnectionStats[frame_stall].CommandCountStalls++;
 +					Session.ConnectionStats[count_stall].CommandCountStalls++;
  				}
  				stall_drawn = true;
-@@ -1543,5 +1563,13 @@
+@@ -1543,5 +1569,13 @@
  		}
  		Call_Back();
 -		if (!first_time && !SpecialDialog && !reconnect_dlg) {
@@ -11943,7 +11956,7 @@
 +			last_redraw = tick;
  			Map.Input(input, x, y);
  			Keyboard_Process(input);
-@@ -1549,4 +1577,7 @@
+@@ -1549,4 +1583,7 @@
  			Map.Render();
  		}
 +		// The failed receive increments messages_this_loop once. Yield only
@@ -11951,14 +11964,14 @@
 +		if (Cancel_Lan_Wait && messages_this_loop == 1) Sleep(waiting ? 16 : 2);
  		loop_count++;
  	}
-@@ -1788,5 +1819,5 @@
+@@ -1788,5 +1825,5 @@
  
  // FUNCTION: GAMEMD 0x0064A630
 -RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_time)
 +RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int packetlen, int first_time)
  {
  	SerialPacketType *serial_packet;
-@@ -1794,15 +1825,23 @@
+@@ -1794,15 +1831,23 @@
  	EventClass *event;
  
 +	// Gameplay events and serial commands share the same receive buffer.
@@ -11986,7 +11999,7 @@
 +			command == SERIAL_SCORE_SCREEN) {
  			player_gone = 1;
  		}
-@@ -1813,20 +1852,20 @@
+@@ -1813,20 +1858,20 @@
  	}
  
 -	if (serial_packet->Command == SERIAL_MESSAGE) {
@@ -12017,14 +12030,14 @@
 +		if (*text) wcscpy(Session.LastMessage, text);
  
  		Map.Flag_To_Redraw(GS_REDRAW_ALL);
-@@ -1834,5 +1873,5 @@
+@@ -1834,5 +1879,5 @@
  	}
  
 -	if (serial_packet->Command == 0x78) {
 +	if (command == 0x78) {
  		if ((Session.LANTaunts && Session.Type == GAME_IPX) || (Session.WOLTaunts && Session.Type == GAME_INTERNET)) {
  			Play_Taunt(*(unsigned char *)&serial_packet->Message.Message[0]);
-@@ -1842,8 +1881,8 @@
+@@ -1842,8 +1887,8 @@
  	}
  
 -	if ((serial_packet->Command >= SERIAL_CONNECT &&
@@ -12037,14 +12050,14 @@
 +		command <= SERIAL_ACCEPT_OPTIONS) ||
  		Session.NumPlayers == 1) {
  		return(RC_SERIAL_PROCESSED);
-@@ -2632,5 +2671,5 @@
+@@ -2632,5 +2677,5 @@
  			if (!DoList.Add(eventdata)) {
  				if (eventdata.Type == EventClass::ADDPLAYER) {
 -					delete [] eventdata.Data.Variable.Pointer;
 +					delete[] static_cast<char *>(eventdata.Data.Variable.Pointer);
  				}
  				return(-1);
-@@ -2789,5 +2828,9 @@
+@@ -2789,5 +2834,9 @@
  							}
  						}
 -						if (Session.Play && DoList[j].Type == EventClass::EXIT) {
@@ -12055,7 +12068,7 @@
 +						} else if (Session.Play && DoList[j].Type == EventClass::EXIT) {
  							hptr->IsHuman = false;
  							hptr->IQ = Rule->MaxIQ;
-@@ -3028,19 +3071,22 @@
+@@ -3028,19 +3077,22 @@
  	if (Frame == 0 && Session.Type != GAME_NORMAL) return;
  
 -	int i, j;
@@ -12088,21 +12101,21 @@
 +	}
  }
  
-@@ -3464,5 +3510,5 @@
+@@ -3464,5 +3516,5 @@
  	for (j = 0; j < _vector_.Count(); j++) { \
  		_vector_[j]->Compute_CRC(*crc); \
 -		fprintf(fp, "%05d      %08x\n", j, *crc); \
 +		fprintf(fp, "%05d      %08x\n", j, static_cast<unsigned int>(*crc)); \
  	}
  	fprintf(fp, "\n\n*************** House Type CRCs**************\n\n");
-@@ -3543,5 +3589,5 @@
+@@ -3543,5 +3595,5 @@
  		if (anim->Fetch_ID() != -2) {
  			anim->Compute_CRC(*crc);
 -			fprintf(fp, "%05d      %08x\n", j, *crc);
 +			fprintf(fp, "%05d      %08x\n", j, static_cast<unsigned int>(*crc));
  		}
  	}
-@@ -3828,6 +3874,9 @@
+@@ -3828,6 +3880,9 @@
  	my = Get_Mouse_Y();
  
 -	Compute_Game_CRC();
@@ -12114,7 +12127,7 @@
 +	}
  
  	if (Frame >= Session.TrapPrintCRC) {
-@@ -3845,7 +3894,7 @@
+@@ -3845,7 +3900,7 @@
  	}
  
 -	testframe = ((Frame + (Session.FrameSendRate - 1)) / Session.FrameSendRate) * Session.FrameSendRate;
@@ -12124,7 +12137,7 @@
 +		testframe = ((Frame + (Session.FrameSendRate - 1)) / Session.FrameSendRate) * Session.FrameSendRate;
  		if (Frame != testframe) {
  			return;
-@@ -3854,9 +3903,14 @@
+@@ -3854,9 +3909,14 @@
  
  	ok = 1;
 -	if (Session.RecordFile.Read(&numevents, sizeof(numevents)) == sizeof(numevents)) {
@@ -12142,7 +12155,7 @@
 +				}
  			}
  			else {
-@@ -4565,5 +4619,5 @@
+@@ -4565,5 +4625,5 @@
  			if (!DoList.Add(*event)) {
  				if (event->Type == EventClass::ADDPLAYER) {
 -					delete[] event->Data.Variable.Pointer;
@@ -18735,7 +18748,13 @@
 +#include "ra2_ddraw.h"
  #include "_bench.h"
  #include "_keyboar.h"
-@@ -209,4 +210,8 @@
+@@ -206,7 +207,14 @@
+ extern void Multiplayer_Debug_Print(bool);
+ 
++// Only set during an offline, generated ground training step.
++void (*TrialGroundFrame)() = nullptr;
++
+ // FUNCTION: GAMEMD 0x004F4480
  void GScreenClass::Render(void)
  {
 +	// Draw_It updates the sidebar before Blit_Display copies the map.
@@ -18744,3 +18763,12 @@
 +
  	Surface * oldpage = LogicalSurface;
  	LogicalSurface = CompositeSurface;
+@@ -218,2 +226,8 @@
+ 	DrawFlags = GS_REDRAW_DIRTY;
++	if (TrialGroundFrame) {
++		TrialGroundFrame();
++		Draw_It(complete);
++		LogicalSurface = oldpage;
++		return;
++	}
+ 

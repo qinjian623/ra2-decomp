@@ -10,7 +10,7 @@ struct Mission {
     ~Mission();
     Mission(const Mission&) = delete;
     Mission& operator=(const Mission&) = delete;
-    static bool reset(bool skirmish, const char *save, trial::Campaign* campaign = nullptr);
+    static bool reset(bool skirmish, const char *save, trial::Campaign* campaign = nullptr, int seed = 12345);
     // A LAN match owns its session and main loop. Only bind the factory
     // controls for the lifetime of its callback.
     static bool network(bool enable);

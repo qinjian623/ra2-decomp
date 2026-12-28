@@ -162,6 +162,7 @@ if(RA2_BUILD_ENGINE)
     target_link_libraries(ra2 PRIVATE ra2_codec)
     include(linux/font/localization.cmake)
     add_executable(ra2_bootstrap_test linux/font/trial_font.cpp linux/native/bootstrap_test.cpp linux/native/mission_test.cpp
+        linux/ai/driver.cpp linux/ai/orders.cpp linux/ai/vision.cpp linux/ai/duel.cpp
         linux/native/engine_session.cpp linux/map/objects/scenery.cpp linux/map/objects/trial_images.cpp linux/map/voxel/vehicle.cpp
         linux/native/trial_record.cpp linux/native/trial_record_test.cpp linux/native/trial_campaign.cpp linux/native/trial_slots.cpp
         linux/native/record_test.cpp linux/native/mission_view.cpp linux/native/trial_results.cpp linux/native/trial_music.cpp linux/native/local_audio.cpp
@@ -554,6 +555,9 @@ if(RA2_BUILD_ENGINE)
         set_property(TEST game_base_navy APPEND PROPERTY ENVIRONMENT "RA2_TEST_FLEET_AI=1")
         add_test(NAME game_base_mission COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/base_mission_test.py" "$<TARGET_FILE:ra2_bootstrap_test>")
+        add_test(NAME game_ai COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_arena.py" "$<TARGET_FILE:ra2_bootstrap_test>")
+        set_tests_properties(game_ai PROPERTIES TIMEOUT 180)
         add_test(NAME game_factory_mission COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/production_mission_test.py" "$<TARGET_FILE:ra2_bootstrap_test>")
         add_test(NAME game_scout_maps COMMAND "${Python3_EXECUTABLE}"

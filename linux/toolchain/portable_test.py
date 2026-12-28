@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check a locally generated and extracted portable bundle without a display."""
+import json
 from pathlib import Path
 import os
 import subprocess
@@ -29,6 +30,36 @@ def check_audio_clients(lib, env):
                 assert line.split(" => ", 1)[1].startswith(str(lib) + "/"), line
 
 
+def check_bot(folder, root, env):
+    files = {p.name for p in (folder / "linux/ai").iterdir() if p.is_file()}
+    assert files == {"__init__.py", "fixtures.py", "ra2_env.py", "demo.py",
+                     "scout.py", "train_scout.py", "replay.py", "replay.template.html", "README.md"}, files
+    # Run the standard-library demo outside the moved bundle. No source
+    # checkout, installed Python package or explicit engine path is needed.
+    record = Path("机器人 轨迹")
+    report = subprocess.check_output([folder / "ra2", "--bot", "--seeds", "12345", "--record", record],
+                                     cwd=root, env=env, text=True, timeout=180)
+    result = json.loads(report)
+    assert result["seed"] == 12345 and result["queued"] > 0 and result["frame"] > 0, result
+    assert result["result"] in ("victory", "defeat", "draw", "time_limit"), result
+    with (root / record / "player-12345.jsonl").open(encoding="utf-8") as trajectory:
+        header, first, second = (json.loads(trajectory.readline()) for _ in range(3))
+    assert header["seed"] == result["seed"] and header["geometry"]["cells"]
+    assert first["obs"]["frame"] == 0 and second["obs"]["frame"] == first["info"]["advanced"] > 0
+    assert not (root / record / "labels-12345.jsonl").exists()
+    paired = Path("自主 对战")
+    report = subprocess.check_output([folder / "ra2", "--bot", "--self-play", "--record", paired, "--labels"],
+                                     cwd=root, env=env, text=True, timeout=180)
+    duel = json.loads(report)
+    assert {duel[side]["result"] for side in ("red", "blue")} == {"victory", "defeat"}, duel
+    subprocess.run([folder / "ra2", "--bot-replay", paired / "player-12345-red.jsonl",
+                    paired / "labels-12345-red.jsonl", "-o", paired / "回放.html"],
+                   cwd=root, env=env, check=True, timeout=30)
+    page = (root / paired / "回放.html").read_text(encoding="utf-8")
+    assert "@@REPLAY_DATA@@" not in page and '"seed":12345' in page
+    print(f"Portable bot: {result['queued']} queued orders in {result['frame']} frames", flush=True)
+
+
 def check(folder):
     launcher = folder / "ra2"
     for track in ("TRIAL01.WAV", "TRIAL02.WAV"):
@@ -51,6 +82,7 @@ def check(folder):
 
         version = subprocess.check_output([launcher, "--low-cpu", "--version"], cwd=root, env=env, text=True, timeout=15)
         assert "ra2 Linux x86, engine 1.001, product 1.11" in version, version
+        check_bot(folder, root, env)
         # The short launcher must work outside the installation directory.
         river = subprocess.check_output([folder / "play-river", "--self-test"], cwd=root,
                                         env=dict(env, RA2_TEST_HUT="river"), text=True, timeout=135)

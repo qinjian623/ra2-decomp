@@ -293,9 +293,9 @@ int select_army()
 }
 } // namespace ra2::factory
 
-bool reset_base_mission(const char *save)
+bool reset_base_mission(const char *save, int seed)
 {
-    return Mission::reset(true, save) && sync_skirmish_sides(save != nullptr) &&
+    return Mission::reset(true, save, nullptr, seed) && sync_skirmish_sides(save != nullptr) &&
            (save || starting_armies(Session.MaxPlayers));
 }
 

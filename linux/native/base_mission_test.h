@@ -6,7 +6,7 @@
 // The callback begins at frame zero, before deployment.
 // No callback runs the headless tests.
 int run_base_mission(int (*play)() = nullptr);
-bool reset_base_mission(const char *save = nullptr);
+bool reset_base_mission(const char *save = nullptr, int seed = 12345);
 int generate_battlefield();
 
 namespace ra2::factory {
