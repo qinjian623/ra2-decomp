@@ -4785,7 +4785,31 @@
  
 --- a/src/jumpjet.cpp
 +++ b/src/jumpjet.cpp
-@@ -1092,5 +1092,5 @@
+@@ -824,6 +824,21 @@
+ 	bool need_to_mark = CurrentState != HOVERING && CurrentState != CRUISING;
+ 	bool was_down = LinkedTo->IsDown;
+-	if (need_to_mark) LinkedTo->Mark(MARK_UP);
+-	else LinkedTo->IsDown = false;
++	if (need_to_mark) {
++		LinkedTo->Mark(MARK_UP);
++	} else {
++		// Capture can put a low-flying unit back on the ground list after
++		// takeoff. Unlink it before the unmarked flight changes its cell.
++		// IsDown alone does not imply membership during flight.
++		if (was_down && In_Which_Layer() == LAYER_GROUND) {
++			CellClass & cell = Map[LinkedTo->Get_Cell()];
++			for (ObjectClass * obj = cell.Cell_Occupier(LinkedTo->IsOnBridge); obj; obj = obj->Next) {
++				if (obj == LinkedTo) {
++					LinkedTo->Mark(MARK_UP);
++					break;
++				}
++			}
++		}
++		LinkedTo->IsDown = false;
++	}
+ 
+ 	if (TargetSpeed > CurrentSpeed) {
+@@ -1092,5 +1107,5 @@
  		m2.Rotate_Y(LinkedTo->AngleRotatedForwards);
  
 -		return((Matrix3DStruct &)((m1 * BASECLASS::Draw_Matrix(key)) * m2));
