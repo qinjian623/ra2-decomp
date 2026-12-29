@@ -17,6 +17,7 @@
 #include "house.h"
 #include "houstype.h"
 #include "scenario.h"
+#include "session.h"
 #include "techno.h"
 #include "infantry.h"
 #include "infatype.h"
@@ -26,6 +27,7 @@
 #include "capmgr.h"
 #include "unit.h"
 #include "unittype.h"
+#include "building.h"
 #include "builtype.h"
 #include "event.h"
 #include "queue.h"
@@ -47,7 +49,8 @@ const HouseClass* player = nullptr;
 
 bool active()
 {
-    return Scen && PlayerPtr && !PlayerPtr->IsDefeated && PlayerPtr->Is_Player_Control();
+    return Scen && PlayerPtr && !Session.MultiplayerObserver &&
+           !PlayerPtr->IsDefeated && PlayerPtr->Is_Player_Control();
 }
 
 bool live(const TechnoClass* object)
@@ -115,7 +118,15 @@ bool deployed(const TechnoClass* unit)
 
 bool can_deploy(const TechnoClass* unit)
 {
-    return unit->Can_Attack_Now() && unit->Can_Deploy_Now() && unit->Get_Mission() != MISSION_UNLOAD;
+    // Mirror the no-op cases in EventClass::DEPLOY at the time of the click.
+    if (unit->Fetch_RTTI() == RTTI_AIRCRAFT || unit->IsTethered || unit->EMPLockRemaining ||
+        unit->Get_Mission() == MISSION_CONSTRUCTION || unit->Get_Mission() == MISSION_DECONSTRUCTION ||
+        unit->Get_Mission() == MISSION_UNLOAD || !unit->Can_Attack_Now() || !unit->Can_Deploy_Now())
+        return false;
+    if (!unit->IsOnBridge && !Map[unit->PositionCoord].Ramp && unit->Is_On_Elevation()) return false;
+    if (unit->PositionCell == CELL_NONE) return true;
+    const auto* building = Map[unit->PositionCell].Cell_Building();
+    return !building || !building->Class->IsWeaponsFactory;
 }
 
 bool can_attack(const TechnoClass* unit)
@@ -145,6 +156,19 @@ bool spy(const TechnoClass* unit)
 bool immobilized(const TechnoClass* unit)
 {
     return unit->DirectRockerLinkedUnit && !unit->Techno_Type_Class()->Pushy;
+}
+
+bool can_leave_position(const TechnoClass* unit)
+{
+    if (deployed(unit)) return false;
+    if (unit->Fetch_RTTI() != RTTI_UNIT) return true;
+    const auto* vehicle = static_cast<const UnitClass*>(unit);
+    return !vehicle->Deploying && !vehicle->Undeploying;
+}
+
+bool can_attack_move(const TechnoClass* unit)
+{
+    return unit->Can_Player_Fire() && unit->CanAttackOnTheMove();
 }
 
 bool carrier(const TechnoClass* unit)
@@ -251,7 +275,17 @@ void write_targets(std::ostream& out, const TechnoClass* unit, const Entries& co
     }
 }
 
-void objects(std::ostream& out, const Entries& list, const Entries* contacts = nullptr)
+void object_header(std::ostream& out, const TechnoClass* object, long long id, Cell p)
+{
+    out << "{\"id\":" << id << ",\"name\":\"";
+    for (const char* s = object->Techno_Type_Class()->Name(); *s; ++s) {
+        if (*s == '"' || *s == '\\') out << '\\';
+        out << (*s >= ' ' && *s <= '~' ? *s : '?');
+    }
+    out << "\",\"kind\":\"" << kind(object) << "\",\"x\":" << p.X << ",\"y\":" << p.Y;
+}
+
+void objects(std::ostream& out, const Entries& list, const Entries* contacts = nullptr, bool action_flags = false)
 {
     const bool unlocked = GameActive && !ScenarioInit && !Scen->IsInputLocked && !queue_full();
     bool comma = false;
@@ -259,15 +293,14 @@ void objects(std::ostream& out, const Entries& list, const Entries* contacts = n
         const auto* object = entry.object;
         if (comma) out << ',';
         comma = true;
-        const auto p = object->Center_Coord().As_Cell();
-        out << "{\"id\":" << entry.id << ",\"name\":\"";
-        for (const char* s = object->Techno_Type_Class()->Name(); *s; ++s) {
-            if (*s == '"' || *s == '\\') out << '\\';
-            out << (*s >= ' ' && *s <= '~' ? *s : '?');
-        }
-        out << "\",\"kind\":\"" << kind(object) << "\",\"x\":" << p.X << ",\"y\":" << p.Y;
+        object_header(out, object, entry.id, object->Center_Coord().As_Cell());
         if (contacts) {
             const bool control = controllable(object);
+            if (action_flags) {
+                const bool move = control && unlocked && !immobilized(object) && can_leave_position(object);
+                out << ",\"can_move\":" << (move ? "true" : "false")
+                    << ",\"can_attack_move\":" << (move && can_attack_move(object) ? "true" : "false");
+            }
             // A captured unit must not disclose shots fired before it joined us.
             const int shot = object->LastFireBulletFrame;
             int target = 0;
@@ -362,6 +395,23 @@ struct Line {
     }
 };
 
+// UnitClass::What_Action can ask a repair building or bunker RADIO_CAN_LOAD.
+// BuildingClass forwards that query to RadioClass before checking ownership,
+// so even a rejected preview must put the receiver's message history back.
+struct CursorPreview {
+    TechnoClass* target;
+    RadioMessageType recent[3];
+
+    explicit CursorPreview(TechnoClass* receiver) : target(receiver)
+    {
+        if (target) std::copy_n(target->Old, 3, recent);
+    }
+    ~CursorPreview()
+    {
+        if (target) std::copy_n(recent, 3, target->Old);
+    }
+};
+
 bool on_map(int x, int y)
 {
     // Cell narrows to short. Check before constructing it, and do not probe
@@ -373,16 +423,19 @@ bool on_map(int x, int y)
 
 // Only called after on_map. Use the same height projection as the mouse and
 // check both the ground and the deck before reporting a raised bridge.
-bool visible_cell(const CellClass& cell)
+int sight(const CellClass& cell)
 {
     auto pos = cell.Cell_Coord();
-    if (Map.Is_Shrouded(pos) || (Scen->Special.IsFogOfWar && Map.Is_Fogged(pos))) return false;
+    if (Map.Is_Shrouded(pos)) return 0;
+    if (Scen->Special.IsFogOfWar && Map.Is_Fogged(pos)) return 1;
     if (cell.IsUnderBridge) {
         pos.Z += BRIDGE_LEPTON_HEIGHT;
-        if (Map.Is_Shrouded(pos)) return false;
+        if (Map.Is_Shrouded(pos)) return 0;
     }
-    return Map.In_Local_Radar(&cell, true);
+    return Map.In_Local_Radar(&cell, true) ? 2 : 0;
 }
+
+bool visible_cell(const CellClass& cell) { return sight(cell) == 2; }
 
 int ore_kind(const CellClass& cell)
 {
@@ -409,6 +462,14 @@ std::string_view surface(const CellClass& cell)
     return cost[SPEED_FLOAT] > 0 ? "water" : "blocked";
 }
 } // namespace
+
+void reset_view()
+{
+    handles.clear();
+    next_id = 1;
+    last_frame = -1;
+    player = nullptr;
+}
 
 void refresh_view()
 {
@@ -473,14 +534,14 @@ bool camera_point(const std::string& name, int& selected, Coord& aim)
     return true;
 }
 
-void write_view(std::ostream& out)
+void write_view(std::ostream& out, bool action_flags)
 {
     // All attack choices refer to this exact snapshot of visible contacts.
     // Only compute the pairs at decision time, never on intermediate frames.
     Entries own, contacts;
     collect(own, contacts);
     out << "{\"input_locked\":" << (Scen->IsInputLocked ? "true" : "false") << ",\"own\":[";
-    objects(out, own, &contacts);
+    objects(out, own, &contacts, action_flags);
     out << "],\"contacts\":[";
     objects(out, contacts);
     // Only match the game's infiltration notifications to buildings that
@@ -506,54 +567,171 @@ void write_view(std::ostream& out)
         << ",\"yuri\":" << (PlayerPtr->Side2TechInfiltrated ? "true" : "false")
         << "},\"money\":" << (PlayerPtr ? PlayerPtr->Available_Money() : 0)
         << ",\"power\":" << (PlayerPtr ? PlayerPtr->Power : 0)
-        << ",\"drain\":" << (PlayerPtr ? PlayerPtr->Drain : 0) << '}';
+        << ",\"drain\":" << (PlayerPtr ? PlayerPtr->Drain : 0);
+    if (action_flags) out << ",\"queue_full\":" << (queue_full() ? "true" : "false");
+    out << '}';
 }
 
-void write_survey(std::ostream& out)
-{
-    if (!GameActive || ScenarioInit || !active() || player != PlayerPtr || Frame != last_frame) {
-        out << "{\"ore\":[],\"runs\":[]}";
-        return;
-    }
+namespace {
+template<class T> struct Runs {
     struct Run {
         int y, left, right;
-        std::string_view type;
+        T value;
     };
-    std::vector<Run> runs;
-    out << "{\"ore\":[";
+    std::vector<Run> rows;
+
+    void add(int x, int y, T value)
+    {
+        if (!rows.empty() && rows.back().y == y && rows.back().right + 1 == x && rows.back().value == value)
+            rows.back().right = x;
+        else
+            rows.push_back({y, x, x, value});
+    }
+
+    void write(std::ostream& out, const char* name, const char* quote = "") const
+    {
+        out << ",\"" << name << "\":[";
+        bool comma = false;
+        for (const auto& row : rows) {
+            if (comma) out << ',';
+            comma = true;
+            out << '[' << row.y << ',' << row.left << ',' << row.right << ',' << quote << row.value << quote << ']';
+        }
+        out << ']';
+    }
+};
+
+void write_map(std::ostream& out, bool labels, bool terrain, bool vision)
+{
+    Runs<std::string_view> runs;
+    Runs<int> coverage, heights;
+    out << "\"ore\":[";
     bool comma = false;
     // Restrict each row to the map diamond (MapClass::In_Radar). Do not
     // disturb Map's global iterator or keep observations after sight is lost.
     const int w = Map.PlayRect.Width, h = Map.PlayRect.Height;
     for (int y = 1; y < w + h && y < MAP_CELL_H; ++y) {
         for (int x = 1 + std::abs(w - y); x < w + y && x <= w + 2 * h - y && x < MAP_CELL_W; ++x) {
-            if (!on_map(x, y)) continue;
-            const auto& cell = Map[Cell(x, y)];
-            if (!visible_cell(cell)) continue;
+            const Cell p(x, y);
+            if (!Map.Is_Valid(p)) continue;
+            const auto& cell = Map[p];
+            // The playable mask is geometry-only. Never use hidden elevation,
+            // ore, terrain or occupiers to decide whether an interval exists.
+            if (!labels || vision) {
+                if (Map.In_Local_Radar(p, false)) {
+                    const int status = sight(cell);
+                    if (vision) coverage.add(x, y, status);
+                    if (!labels && status != 2) continue;
+                } else if (!labels) continue;
+            }
             const int kind = ore_kind(cell);
             if (kind != TIBERIUM_NONE) {
                 if (comma) out << ',';
                 comma = true;
                 out << '[' << x << ',' << y << ',' << int(cell.OverlayData) << ',' << kind << ']';
             }
-            const auto type = surface(cell);
-            if (!runs.empty() && runs.back().y == y && runs.back().right + 1 == x && runs.back().type == type)
-                runs.back().right = x;
-            else
-                runs.push_back({y, x, x, type});
+            if (terrain) {
+                runs.add(x, y, surface(cell));
+                if (labels) heights.add(x, y, cell.Height);
+            }
         }
     }
-    out << "],\"runs\":[";
-    comma = false;
-    for (const auto& run : runs) {
-        if (comma) out << ',';
-        comma = true;
-        out << '[' << run.y << ',' << run.left << ',' << run.right << ",\"" << run.type << "\"]";
-    }
-    out << "]}";
+    out << ']';
+    if (terrain) runs.write(out, "runs", "\"");
+    if (vision) coverage.write(out, "sight");
+    if (labels && terrain) heights.write(out, "heights");
 }
 
-const char* command(const std::string& line)
+// Keep training identities stable behind shroud and disjoint from the positive
+// command handles. Reading labels must never allocate a player handle.
+long long label_id(const TechnoClass* unit)
+{
+    return -1LL - static_cast<unsigned>(unit->Fetch_ID());
+}
+
+int seat(const HouseClass* house)
+{
+    return house == Houses[0] ? 0 : house == Houses[1] ? 1 : -1;
+}
+
+void write_labels(std::ostream& out)
+{
+    // Loaded infantry and garrisons are in limbo, as are unbuilt factory
+    // products. Count only those actually aboard a live carrier or building.
+    std::unordered_map<const TechnoClass*, const TechnoClass*> aboard;
+    for (int i = 0; i < Technos.Count(); ++i) {
+        const auto* host = Technos[i];
+        if (!live(host)) continue;
+        const auto* rider = static_cast<const ObjectClass*>(host->Cargo.Attached_Object());
+        for (int j = 0; rider && j < host->Cargo.How_Many(); ++j, rider = rider->Next) {
+            if (rider->Is_Foot()) aboard.emplace(static_cast<const FootClass*>(rider), host);
+        }
+        if (host->Fetch_RTTI() == RTTI_BUILDING) {
+            const auto& occupants = static_cast<const BuildingClass*>(host)->Occupants;
+            for (int j = 0; j < occupants.Count(); ++j)
+                if (occupants[j]) aboard.emplace(occupants[j], host);
+        }
+    }
+    bool comma = false;
+    for (int i = 0; i < Technos.Count(); ++i) {
+        const auto* object = Technos[i];
+        const auto it = aboard.find(object);
+        const auto* host = it == aboard.end() ? nullptr : it->second;
+        if (host) {
+            if (!object->IsActive || !object->House || object->Strength <= 0) continue;
+        } else if (!live(object)) continue;
+        if (comma) out << ',';
+        comma = true;
+        object_header(out, object, label_id(object), (host ? host : object)->Center_Coord().As_Cell());
+        const bool contact = !host && object->House != PlayerPtr && active() && detected(object);
+        out << ",\"owner\":" << seat(object->House)
+            << ",\"hp\":" << object->Strength << ",\"max_hp\":" << object->Techno_Type_Class()->MaxStrength
+            << ",\"mission\":" << int(object->Get_Mission())
+            << ",\"contact\":" << (contact ? "true" : "false");
+        if (host) out << ",\"inside\":" << label_id(host);
+        out << '}';
+    }
+}
+} // namespace
+
+bool surveyed(int x, int y)
+{
+    return on_map(x, y) && visible_cell(Map[Cell(x, y)]);
+}
+
+void write_survey(std::ostream& out, bool vision)
+{
+    if (!GameActive || ScenarioInit || !active() || player != PlayerPtr || Frame != last_frame) {
+        out << (vision ? R"({"ore":[],"runs":[],"sight":[]})" : R"({"ore":[],"runs":[]})");
+        return;
+    }
+    out << '{';
+    write_map(out, false, true, vision);
+    out << '}';
+}
+
+void write_world(std::ostream& out, bool terrain)
+{
+    auto* a = Houses[0];
+    auto* b = Houses[1];
+    // The engine reveals the entire map to a defeated player. Do not tag
+    // that observer view as a player observation in a terminal sample.
+    const bool vision = active();
+    out << "{\"frame\":" << Frame << ",\"seat\":" << seat(PlayerPtr)
+        << ",\"vision_valid\":" << (vision ? "true" : "false")
+        << ",\"money\":[" << a->Available_Money() << ',' << b->Available_Money()
+        << "],\"power\":[" << a->Power << ',' << b->Power
+        << "],\"drain\":[" << a->Drain << ',' << b->Drain
+        << "],\"countries\":[" << std::quoted(a->Class->Name()) << ',' << std::quoted(b->Class->Name())
+        << "],\"objects\":[";
+    write_labels(out);
+    out << "],";
+    write_map(out, true, terrain, terrain && vision);
+    if (terrain && !vision) out << ",\"sight\":[]";
+    out << '}';
+}
+
+const char* command(const std::string& line, bool check_only)
 {
     if (!GameActive || ScenarioInit || !active()) return "not_active";
     Line input{line};
@@ -570,6 +748,7 @@ const char* command(const std::string& line)
     if (queue_full()) return "queue_full";
     if (cmd == "deploy" || cmd == "stop") {
         if (cmd == "deploy" && !can_deploy(unit)) return "cannot_deploy";
+        if (check_only) return nullptr;
         const auto type = cmd == "deploy" ? EventClass::DEPLOY : EventClass::IDLE;
         return OutList.Add(EventClass(PlayerPtr->HeapID, type, TargetClass(unit))) ? nullptr : "queue_full";
     }
@@ -594,22 +773,22 @@ const char* command(const std::string& line)
     } else if (cell_order) {
         // Move_Order finds a destination, but does not apply the infantry
         // and vehicle click restrictions during deployment.
-        if (deployed(unit)) return "cannot_move";
-        if (unit->Fetch_RTTI() == RTTI_UNIT) {
-            const auto* vehicle = static_cast<const UnitClass*>(unit);
-            if (vehicle->Deploying || vehicle->Undeploying) return "cannot_move";
-        }
-        if (cmd == "attack_move" && (!unit->Can_Player_Fire() || !unit->CanAttackOnTheMove()))
-            return "cannot_attack_move";
+        if (!can_leave_position(unit)) return "cannot_move";
+        if (cmd == "attack_move" && !can_attack_move(unit)) return "cannot_attack_move";
         // Resolve terrain, bridges and MoveToShroud through the ordinary
         // ground-click code. The adjusted destination stays inside the game.
         const Cell clicked(x, y);
+        // Blind clicks are acknowledged even when no destination is found.
+        // A mask query need not run the pathfinder over unexplored terrain.
+        const int level = sight(Map[clicked]);
+        if (!level && !unit->Techno_Type_Class()->IsMoveToShroud) return "cannot_move";
+        if (check_only && level != 2) return nullptr;
         const Cell cell = static_cast<FootClass*>(unit)->Move_Order(clicked, false);
         if (cell == CELL_NONE) {
             // A blind click may find no reachable nearby cell. Do not reveal
             // that pathfinder result in the acknowledgment. As in the UI,
             // the player has to observe whether the unit actually moves.
-            if (unit->Techno_Type_Class()->IsMoveToShroud && !visible_cell(Map[clicked])) return nullptr;
+            if (level != 2) return nullptr;
             return "cannot_move";
         }
         mission = cmd == "move" ? MISSION_MOVE : MISSION_ATTACK_MOVE;
@@ -622,6 +801,7 @@ const char* command(const std::string& line)
     } else {
         auto* enemy = lookup(contact, false);
         if (!enemy) return "unknown_contact";
+        CursorPreview preview(check_only && enemy->Fetch_RTTI() == RTTI_BUILDING ? enemy : nullptr);
         if (cmd == "capture" || cmd == "infiltrate") {
             if (cmd == "capture" && !capture_cursor(unit, enemy)) return "cannot_capture";
             if (cmd == "infiltrate" && !infiltrate_cursor(unit, enemy)) return "cannot_infiltrate";
@@ -640,6 +820,7 @@ const char* command(const std::string& line)
             }
         }
     }
+    if (check_only) return nullptr;
     return Queue_Mission(TargetClass(unit), mission, target, destination) ? nullptr : "queue_full";
 }
 } // namespace ra2::bot

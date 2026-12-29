@@ -1,4 +1,4 @@
-# 用 Python 对战原版“疯狂的敌人”
+# 用 Python 控制原版遭遇战
 
 脚本在 Linux 或 Apple 芯片的 Mac 上单独开一局《尤里的复仇》遭遇战，控制玩家一方。对手是游戏自带的最高难度电脑。
 双方各有十个国家可选，可以同国对战。默认由脚本控制苏俄，电脑控制美国。
@@ -7,6 +7,8 @@
 
 需要 Python 3.10 或更高版本和已安装的《尤里的复仇》。支持 Linux x86-64 和 macOS 13 以上的 Apple 芯片 Mac，在 Steam 版 1.001 上测试。
 要录制 MP4，另装带 libx264 的 FFmpeg。运行时不需要显示器或网络。
+
+[记录和观战](#记录和观战) · [强化学习与双人对战](#强化学习与双人对战) · [逐步控制](#逐步控制) · [测量速度](#测量速度)
 
 ## 在 Linux 上运行一局
 
@@ -91,7 +93,7 @@ game="/path/to/your/game"
 从源码或 Linux 便携包的根目录直接使用 `from linux.ai.skirmish import Battle, Commander, play`。如果想在自己的项目里导入，
 用 `python3 -m pip install ./linux/ai/skirmish` 安装。也可以下载同一提交的 GitHub Actions 产物 `ra2skirmish-python-…`，
 解压后用 `python3 -m pip install --no-index ./ra2skirmish-*.whl` 离线安装。
-安装包只含 Python 代码。`engine` 可以传同一版本的 `RA2.app`、Linux 便携包里的 `ra2` 或 Linux 源码树的 `linux/toolchain/run.sh`。
+安装包包含 Python 代码和观战页面。`engine` 可以传同一版本的 `RA2.app`、Linux 便携包里的 `ra2` 或 Linux 源码树的 `linux/toolchain/run.sh`。
 
 ~~~python
 from ra2skirmish import list_countries, play
@@ -111,6 +113,141 @@ print(score["result"], score["frame"], score["report"])
 ~~~sh
 python3 -m ra2skirmish.example --engine /path/to/ra2-linux/ra2 --game-dir "$game"
 ~~~
+
+## 记录和观战
+
+在脚本里写 `record="battle.jsonl"`，或者给命令行加 `--record battle.jsonl`。每次决策写一行，文件必须是新文件。
+开始记录后，另开终端运行下面第一条命令。结束后也可以用同一条命令回看，或用第二条导出一个能离线打开的 HTML 文件。
+
+~~~sh
+ra2-watch battle.jsonl --open
+ra2-watch battle.jsonl --export battle.html
+~~~
+
+安装 SDK 后也可运行 `python3 -m ra2skirmish.watch`。Linux 便携包用 `./ra2 --watch-skirmish`，
+源码目录用 `python3 -m linux.ai.skirmish.watch`，后面的参数相同。观战服务只监听本机 `127.0.0.1`，按 Ctrl+C 结束。
+浏览器只能读取这一个文件。暂停、拖动进度条、点选单位、放大地图或切换视角都不会改变游戏进度。点击“跟随最新”回到实时画面。
+
+| 记录内容 | SDK 参数 | 命令行参数 |
+| --- | --- | --- |
+| 玩家视野、指令、回执、战报和战术图 | `record="battle.jsonl"` | `--record battle.jsonl` |
+| 追加每次决策时的 800×600 玩家画面 | `record_screen=True` | `--record-screen` |
+| 追加全地图、隐藏单位和双方经济 | `labels=True, record_world=True` | `--record-world` |
+
+后两项需指定记录文件。`play()` 和命令行均以 `record_world` 开启全图记录。其他接口还要求显式开启 `labels`。
+默认不存截图或全图。双人记录自带两份独立视野，切换“玩家 1”和“玩家 2”即可查看。
+只有记录了全图才能选择“全图”。导出会带上日志中已写完的全部记录，分享文件时也会分享其中的隐藏信息。
+
+截图需要 Pillow，选装 `[rl]` 时会一起安装。打开“游戏画面”后按播放，第一步之后才有图。
+截图按决策间隔采样，每次都会增加日志体积。要连续录制每个游戏帧，请单独用 `--video`，它和 `--record-screen` 共用同一个输出管道，不能同时使用。
+
+`Battle`、`BattlePair`、`BattleEnv`、`BattleDuel` 写入 `ra2.battle.v1` 格式。每局开头有一条第 0 帧记录。
+`episode` 标识局次，`frame` 是游戏帧号。`players` 按席位保存执行后的状态、刚才下达的指令、同一步的回执和奖励。
+CLI 与 `play()` 保留原有格式，回执在指令的下一行。观战页会把它们配在一起，并标明上一次地形查询的帧号。
+`--series` 只有汇总结果，无法用来回放。
+
+## 强化学习与双人对战
+
+使用 SDK 0.3.0 和同一提交的引擎。Mac 需要构建号 7 或更新的原生版应用。使用自己安装的游戏目录。
+在解开的 SDK 目录里运行以下命令，或从源码用 `python3 -m pip install './linux/ai/skirmish[rl]'`。
+
+~~~sh
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install './ra2skirmish-0.3.0-py3-none-any.whl[rl]'
+~~~
+
+`BattleEnv` 实现 Gymnasium 单人接口，对手为原版最高难度电脑。下面的例子只等待，最多推进 137 帧。
+
+~~~python
+from ra2skirmish import BattleEnv
+
+game = "/path/to/your/game"
+engine = "/path/to/ra2-linux/ra2"  # macOS 用 "/Applications/RA2.app"
+with BattleEnv(game, engine=engine, ticks=12, max_frames=137,
+               record="battle.jsonl", record_screen=True) as env:
+    obs, info = env.reset(seed=12345)
+    while True:
+        assert obs["action_mask"][0]
+        obs, reward, terminated, truncated, info = env.step(0)
+        if terminated or truncated:
+            print(info["frame"], info["result"], reward)
+            break
+~~~
+
+- `reset(seed=...)` 在当前进程重新载入同一张地图，清空上一局的编号、动作和视野。种子取 0 到 2147483647。换地图或国家要新建环境。并行采样用 Gymnasium 的 `SyncVectorEnv` 或 `AsyncVectorEnv`，每个实例用独立日志文件。
+- 默认每步 12 帧，最多 24000 帧。胜、负、平分别给 +1、−1、0，其他步为 0。`terminated` 表示自然结算，终局观察清空，结算统计在 `info["report"]`。`truncated` 表示达到帧数上限，此时保留最后的观察。淘汰到结算之间可能多走几帧，实际推进量看 `info["advanced"]`。
+- 自定义奖励用 `reward_bonus(previous_state, commands, state, terminated, truncated)`。它接收本方的原始观察与指令，返回有限浮点数。单人直接加到原奖励，双人按本方额外奖励减对方额外奖励计算，双方总和为零。
+- 需要像素输入可传 `render_mode="rgb_array"`。`env.render()` 返回 `uint8[600,800,3]` 的 RGB 图。第 0 帧和自然结算后返回黑图。训练不看图时可关闭渲染输出和录图。直接用 `Battle(screens=True)` 时，`screen()` 返回 RGB565LE 字节，无画面时返回 `None`。
+
+### 玩家能看到什么
+
+| 观察键 | 默认形状 | 含义 |
+| --- | --- | --- |
+| `stats` | 30 | 帧号、资金、电力、出生点、国家、生产和截断计数 |
+| `own` | 128 × 25 | 己方单位与建筑，包括血量、装填、任务与可操作标志 |
+| `contacts` | 128 × 13 | 当前可见敌军、位置和血条颜色 |
+| `map` | 11 × 64 × 64 | 黑幕、迷雾、可见区、地表、矿藏、双方可见对象 |
+| `candidates` | 512 × 11 | 动作种类、己方和目标槽位、目的坐标、生产项目和成本 |
+| `action_mask` | 512 | 当前可选动作为 1，其余为 0 |
+
+列名与枚举见 [features.py](features.py) 的 `STATS`、`OWN`、`CONTACTS`、`MAP`、`CANDIDATES` 和 `VERBS`。
+`features={"max_own": 256, "max_contacts": 256, "max_actions": 1024, "map_size": 128}` 可以改大小。
+`own_dropped`、`contacts_dropped` 和 `actions_truncated` 提示哪些列表没放下全部内容。类型编号查 `env.features.type_names`。
+跨规则训练时可用 `features={"vocabulary": names}` 指定覆盖各局兵种表的统一顺序。
+
+`BattleEnv`、`BattleDuel` 和 `BattlePair` 默认开启回雾。`Battle` 和单局命令行默认关闭，可用 `fog=True` 或 `--fog` 开启。
+原始 `survey()["sight"]` 按 `[y, 左端x, 右端x, 状态]` 记录，0 为未探索，1 为已探索但当前有雾，2 为当前可见。
+启用回雾或进程重用后才有这个字段。`match["fog_interval"]` 是本局规则规定的回雾检查间隔。
+缩小的地图按格子是否出现过该类内容编码，同一个像素可能兼有黑幕和可见区。要保留逐格信息可用 `map_size=512`。
+
+### 指令和全图标签
+
+`env.action_space` 是 `Discrete(512)`。动作 0 始终为等待。其他编号对应本次观察中的候选，`env.features.decode(i)` 可查看具体指令。
+己方和目标槽位从 1 开始，0 代表缺失。`env.action_masks()` 返回布尔掩码。选中被屏蔽的编号时等待一步，并报告 `info["invalid_action"]`。
+编号越界会直接报错。每次提交一条候选指令，实际是否受理由 `info["orders"]` 给出。
+候选是可操作指令的一个子集。任意合法坐标和多单位同时下令可用下面的原始接口。
+
+`BattleDuel` 开两个本机进程，每边用自己的玩家视野和兵种表。双方每帧交换命令，进度或世界状态不一致时停止并报错。
+这是联合步进接口，两个观察、两个奖励和两份 `info` 都按玩家 1、玩家 2 排列，两边共用一组结束标志。
+
+~~~python
+from ra2skirmish import BattleDuel, BattlePair
+
+with BattleDuel(game, engine=engine, labels=True, record="pair.jsonl",
+                record_world=True, record_screen=True) as env:
+    (red, blue), infos = env.reset(seed=7)
+    (red, blue), rewards, done, cutoff, infos = env.step(0, 0)
+    labels = env.world(terrain=True)
+
+with BattlePair(game, engine=engine) as pair:
+    red, blue = pair.step(ticks=12)
+    unit = next(u["id"] for u in red["obs"]["own"] if u["kind"] == "mcv")
+    commands = [("deploy", unit)]
+    if pair.validate(commands, seat=0)[0]:
+        red, blue = pair.step(red=commands, blue=[], ticks=12)
+    red, blue = pair.reset(seed=7)
+~~~
+
+`BattlePair.step` 每席可传 0 到 64 条指令。`validate` 逐条预检，不推进游戏，也不保证多条命令一起下达时都能执行。
+`Battle(..., reusable=True)` 允许同进程 `reset(seed=...)`。`Battle` 开日志时自动启用进程重用并记录每步地形。
+
+`labels=True` 时才能调用 `world()`。全图数据单独返回，不出现在策略观察或 `info` 里。
+返回双方资金、电力、对象、真实血量、驻军和矿量。`terrain=True` 还返回地表、高度与本席视野。双人可指定 `seat=0` 或 `seat=1`。
+`owner` 为 0、1 或 −1（中立）。全图对象使用负编号，不能作为下令目标。败方转为观察者后，`vision_valid=False` 且 `sight` 为空。
+全图标签适合训练价值网络，不含完整的内部状态，不能用来恢复存档。
+
+## 测量速度
+
+~~~sh
+python3 -m ra2skirmish.benchmark --engine "$engine" --game-dir "$game" --rounds 4 --steps 200 --ticks 12
+~~~
+
+默认依次测 `raw`、`raw-duel`、`gym`、`duel`。每步都等待，不启动策略或训练，不写日志或视频。
+原始接口不额外查询地形，Gymnasium 和双人训练接口在每步编码观察并预检候选。
+每种模式输出一行 JSON。`cold_s` 是第一次启动用时，`warm_s` 是后续重开耗时的中位数，
+`steps_per_s` 和 `frames_per_s` 是后续各局排除开局时间的中位数。`including_setup_steps_per_s` 将全部开局时间计入。
+双人一次联合步只计一次。程序会比较各轮的首末观察，发现相同种子结果不一致会报错。
 
 ## 选择打法
 
@@ -201,7 +338,7 @@ with Battle("/path/to/your/game", map_name="DunePatr.MAP", seed=12345,
 `game.survey()` 不推进时间，返回当前帧玩家能看到的地形、矿藏和候选船厂位置，结果同时写入 `state["survey"]`。
 默认约每 180 帧刷新一次，出现新矿车、可建船厂或建筑待放置时也刷新。想按需查询可设 `survey_ticks=0`。
 `runs` 的每项是 `[y, 左端x, 右端x, 地表]`，包含两端。地表为 `land`、`water`、`bridge` 或 `blocked`，不保证单位能到达。
-`ore` 的每项是 `[x, y, 剩余层数, 矿物种类]`，`sites` 按船厂类型给出可选位置。未探索的格子不出现在查询中。
+`ore` 的每项是 `[x, y, 剩余层数, 矿物种类]`，`sites` 按船厂类型给出可选位置。未探索的格子不会返回地表和矿量。
 
 `obs["infiltrated"]` 是游戏当前雷达提示中能匹配到的可见建筑编号，同一提示可能持续多帧。
 `obs["training"]` 中的 `infantry` 和 `vehicles` 表示渗透带来的训练加成，`allied`、`soviet` 和 `yuri` 表示窃取的科技。
@@ -225,4 +362,4 @@ with Battle("/path/to/your/game", map_name="DunePatr.MAP", seed=12345,
 | `("stop", unit)` | 停止当前任务 |
 
 每步可提交 0 到 64 条指令，推进 1 到 4096 帧。发生淘汰时，最后一步会继续到游戏给出结果。
-日志只包含玩家当时能用的观察和结束后的战报。需要自制地面演练、双脚本对战或全图训练标签时，见[演练说明](../README.md)。
+不需要商业游戏文件的简化地面任务和侦察训练见[演练说明](../README.md)。

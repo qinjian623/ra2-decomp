@@ -15,8 +15,10 @@ class Capture {
 
 public:
     bool attach(int pipe);
+    void reset() { selected = 0; fresh = false; }
     void follow(int home, const std::string& name);
-    bool write_frame();
+    bool ready() const { return fresh; }
+    bool write_frame(bool consume = true);
     ~Capture();
 };
 } // namespace ra2::bot

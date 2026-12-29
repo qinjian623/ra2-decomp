@@ -23,6 +23,8 @@
 #include "houstype.h"
 #include "multiplayer.h"
 #include "netshare.h"
+#include "event.h"
+#include "queue.h"
 #include "rules.h"
 #include "_rules.h"
 #include "scenario.h"
@@ -187,9 +189,50 @@ bool list_countries(std::ostream& out)
     return true;
 }
 
-bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
-                 const std::string& enemy, const std::string& follow, std::ostream& info)
+bool restart_match(int seed, int seat)
 {
+    const bool paired = seat >= 0;
+    const int local = paired ? seat : 0;
+    if (Session.Is_In_Game()) Session.Pause();
+    TacticalActive = ScenarioActive = false;
+    DoList.Init();
+    OutList.Init();
+    Session.MultiplayerObserver = Session.SawGameCompletion = false;
+    PlayerWins = PlayerLoses = PlayerRestarts = PlayerAborts = false;
+    GameActive = true;
+    SpecialDialog = SDLG_NONE;
+    Scen->RandomNumber = Seed = seed;
+    NonCriticalRandomNumber = seed;
+    // ScenarioClass::Reset leaves Special intact. Read_Scenario copies the
+    // lobby settings only *after* constructing the ore spread queues. Start
+    // with the constructor defaults every time, or tick 0 consumes a different
+    // number of random draws after the first game.
+    Scen->Special.Init();
+    // Read_Scenario clears the previous battlefield but retains the mounted
+    // installation and the two lobby slots. No player saves are involved.
+    if (!Read_Scenario(Session.ScenarioFileName)) return fail("could not read the selected scenario");
+    if (Frame != 0 || Session.Type != GAME_SKIRMISH || Houses.Count() < 2 || !PlayerPtr ||
+        PlayerPtr != Houses[local] || !PlayerPtr->IsPlayerControl || !Houses[0] || !Houses[1] ||
+        !Houses[0]->IsHuman || Houses[1]->IsHuman != paired ||
+        (!paired && (Houses[1]->Difficulty != DIFF_EASY || Houses[1]->IQ != Rule->MaxIQ)) ||
+        PlayerPtr->Is_Ally(Houses[1 - local]) || Scen->HouseIndices[Session.Start] != PlayerPtr->HeapID ||
+        bool(Scen->Special.IsFogOfWar) != bool(Session.Options.FogOfWar))
+        return fail("unexpected player, opponent, difficulty or fog");
+    Keyboard->Clear();
+    UserInputLocked = Scen->IsInputLocked;
+    TacticalActive = ScenarioActive = true;
+    Scen->ElapsedTimer.Start();
+    Session.Resume();
+    Options.GameSpeed = 0;
+    Options.InGameMusic = false;
+    return Session.Is_In_Game() || fail("session did not resume");
+}
+
+bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
+                 const std::string& enemy, const std::string& follow, bool fog, int seat, std::ostream& info)
+{
+    const bool paired = seat >= 0;
+    const int local = paired ? seat : 0;
     if (Session.Is_In_Game() || Session.Players.Count() || seed < 0)
         return fail("expected a fresh session and a non-negative seed");
     Session.Type = GAME_SKIRMISH;
@@ -214,68 +257,64 @@ bool start_match(const std::string& map, int seed, bool swap, const std::string&
     options.FUN_0069B540();
     options.MPModeIndex = Session.Skirmish.MPGameMode = Session.MPGameMode->MPModeIndex;
     options.ScenarioIndex = Session.Skirmish.ScenIndex = field.index;
-    options.FogOfWar = options.HarvTruce = options.CrapEngineers = false;
+    options.FogOfWar = fog;
+    options.HarvTruce = options.CrapEngineers = false;
     options.BridgeDestruction = true;
     Options.GameSpeed = options.GameSpeed;
-    Session.NumPlayers = 1;
+    Session.NumPlayers = paired ? 2 : 1;
     Session.MaxPlayers = 2;
-    options.AIPlayers = 1;
-    options.AISlots.Difficulties[1] = DIFF_EASY; // GUI:AIHard assigns 0 to the computer.
-    options.AISlots.Countries[1] = enemy_id;
-    options.AISlots.Colors[1] = 1;
-    options.AISlots.Starts[1] = !swap;
-    options.AISlots.Allies[1] = -1;
-    std::strcpy(Session.Handle, "Bot");
-    Session.Set_Side(player_id, true);
-    Session.Set_Color(0, true);
-    Session.Start = swap;
+    options.AIPlayers = paired ? 0 : 1;
+    if (!paired) {
+        options.AISlots.Difficulties[1] = DIFF_EASY; // GUI:AIHard assigns 0 to the computer.
+        options.AISlots.Countries[1] = enemy_id;
+        options.AISlots.Colors[1] = 1;
+        options.AISlots.Starts[1] = !swap;
+        options.AISlots.Allies[1] = -1;
+    }
+    std::strcpy(Session.Handle, local ? "Peer" : "Bot");
+    Session.Set_Side(local ? enemy_id : player_id, true);
+    Session.Set_Color(local, true);
+    Session.Start = local ? !swap : swap;
     Session.Team = -2;
-    auto human = std::make_unique<NodeNameType>();
-    std::memcpy(human->Name, L"Bot", sizeof(L"Bot"));
-    human->Set_Country(Session.House);
-    human->Set_Color(Session.PrefColor);
-    human->Set_Start(Session.Start);
-    human->Set_Team(Session.Team);
-    human->Slot.Time = -1;
-    if (!Session.Players.Add(human.get())) return fail("could not add the human slot");
-    human.release();
+    // Assign_Houses sorts by colour but uses lobby entry zero for the local
+    // view. Both engines therefore run the same houses with their own shroud.
+    for (int slot = 0; slot < Session.NumPlayers; ++slot) {
+        const int side = slot ^ local;
+        auto human = std::make_unique<NodeNameType>();
+        if (side) std::memcpy(human->Name, L"Peer", sizeof(L"Peer"));
+        else std::memcpy(human->Name, L"Bot", sizeof(L"Bot"));
+        human->Set_Country(side ? enemy_id : player_id);
+        human->Set_Color(side);
+        human->Set_Start(side ? !swap : swap);
+        human->Set_Team(Session.Team);
+        human->Slot.Time = -1;
+        if (!Session.Players.Add(human.get())) return fail("could not add the human slot");
+        human.release();
+    }
     Session.Assign_Random_Choices();
 
     Debug_Map = false;
-    PlayerWins = PlayerLoses = PlayerRestarts = PlayerAborts = false;
-    GameActive = true;
-    Scen->RandomNumber = Seed = seed;
-    NonCriticalRandomNumber = seed;
-    if (!Read_Scenario(Session.ScenarioFileName)) return fail("could not read the selected scenario");
-    if (Session.Type != GAME_SKIRMISH || Houses.Count() < 2 || !PlayerPtr || PlayerPtr != Houses[0] ||
-        country_index(player) != player_id || country_index(enemy) != enemy_id ||
-        PlayerPtr->Class != HouseTypes[player_id] || !PlayerPtr->IsHuman ||
-        !Houses[1] || Houses[1]->IsHuman || Houses[1]->Class != HouseTypes[enemy_id] ||
-        Houses[1]->Difficulty != DIFF_EASY || PlayerPtr->Is_Ally(Houses[1]) ||
-        Scen->HouseIndices[swap] != PlayerPtr->HeapID)
-        return fail("unexpected player, computer or difficulty");
-    const Cell home = Scen->Get_Waypoint_Cell(swap);
-    const Cell other = Scen->Get_Waypoint_Cell(!swap);
+    if (!restart_match(seed, seat)) return false;
+    if (country_index(player) != player_id || country_index(enemy) != enemy_id ||
+        Houses[0]->Class != HouseTypes[player_id] || Houses[1]->Class != HouseTypes[enemy_id])
+        return fail("unexpected participant country");
+    const Cell home = Scen->Get_Waypoint_Cell(Session.Start);
+    const Cell other = Scen->Get_Waypoint_Cell(!Session.Start);
     if (home == other || !Map.Is_Valid(home) || !Map.Is_Valid(other)) return fail("invalid starting waypoints");
-    Keyboard->Clear();
-    UserInputLocked = Scen->IsInputLocked;
-    SpecialDialog = SDLG_NONE;
-    TacticalActive = ScenarioActive = true;
-    Scen->ElapsedTimer.Start();
-    Session.Resume();
-    if (!Session.Is_In_Game()) return fail("session did not resume");
 
     describe(info, field);
     info << ",\"seed\":" << seed << ",\"spawn\":[" << home.X << ',' << home.Y
-         << "],\"other_spawn\":[" << other.X << ',' << other.Y
-         << "],\"difficulty\":0,\"player\":";
+         << "],\"other_spawn\":[" << other.X << ',' << other.Y << ']';
+    if (paired) info << ",\"seat\":" << local << ",\"self_play\":true,\"difficulty\":null";
+    else info << ",\"difficulty\":0";
+    info << ",\"player\":";
     quote(info, PlayerPtr->Class->Name());
     info << ",\"enemy\":";
-    quote(info, Houses[1]->Class->Name());
+    quote(info, Houses[1 - local]->Class->Name());
     info << ",\"player_side\":";
     quote(info, Sides[PlayerPtr->Class->Side]->Name());
     info << ",\"enemy_side\":";
-    quote(info, Sides[Houses[1]->Class->Side]->Name());
+    quote(info, Sides[Houses[1 - local]->Class->Side]->Name());
     if (!follow.empty()) {
         info << ",\"follow\":";
         quote(info, follow.c_str());
@@ -284,6 +323,7 @@ bool start_match(const std::string& map, int seed, bool swap, const std::string&
          << ",\"short_game\":" << (options.ShortGame ? "true" : "false")
          << ",\"crates\":" << (options.Goodies ? "true" : "false")
          << ",\"fog\":" << (Scen->Special.IsFogOfWar ? "true" : "false")
+         << ",\"fog_interval\":" << (Scen->Special.IsFogOfWar ? int(TICKS_PER_MINUTE * Rule->FogRate) : 0)
          << ",\"ai_triggers\":" << AITriggerTypes.Count() << '}';
     return true;
 }

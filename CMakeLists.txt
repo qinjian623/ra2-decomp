@@ -129,6 +129,7 @@ if(RA2_BUILD_ENGINE)
     endfunction()
     set(skirmish_sources
         linux/ai/skirmish/battle.cpp linux/ai/skirmish/setup.cpp linux/ai/skirmish/capture.cpp
+        linux/ai/skirmish/peers.cpp
         linux/ai/skirmish/view.cpp linux/ai/skirmish/production.cpp linux/ai/skirmish/arsenal.cpp)
     if(APPLE)
         include(macos/native/engine.cmake)

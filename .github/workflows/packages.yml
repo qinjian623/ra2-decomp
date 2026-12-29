@@ -33,12 +33,18 @@ jobs:
           python3 -m venv build/sdk-venv
           py=build/sdk-venv/bin/python
           "$py" -B -m unittest linux.ai.test_mining linux.ai.test_operations linux.ai.test_support \
-            linux.ai.test_rendezvous linux.ai.test_volley
+            linux.ai.test_rendezvous linux.ai.test_volley linux.ai.test_skirmish_watch
           "$py" -m pip wheel --no-deps --wheel-dir build/sdk ./linux/ai/skirmish
           "$py" -m pip install --no-index --no-deps build/sdk/*.whl
-          "$py" -IB -c "from ra2skirmish import Battle, Commander, Rendezvous, Volley, list_countries, list_maps, play"
+          "$py" -IB -c "from ra2skirmish import Battle, BattlePair, Commander, Rendezvous, Volley, list_countries, list_maps, play"
           "$py" -IB -m ra2skirmish.example --help
           "$py" -IB -m ra2skirmish --help
+          "$py" -IB -m ra2skirmish.watch --help
+          "$py" -IB -c "from importlib.resources import files; assert files('ra2skirmish').joinpath('watch.html').is_file()"
+          wheels=(build/sdk/*.whl)
+          "$py" -m pip install "${wheels[0]}[rl]"
+          "$py" -IB -c "from ra2skirmish import BattleEnv, BattleDuel, BattleFeatures; assert BattleEnv('.').action_space.n == 512"
+          "$py" -B -m unittest linux.ai.test_skirmish_features linux.ai.test_skirmish_env
           (cd build/sdk && sha256sum *.whl > SHA256SUMS)
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

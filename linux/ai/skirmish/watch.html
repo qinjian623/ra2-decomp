@@ -1,0 +1,1146 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="data:,">
+<title>遭遇战观战</title>
+<style>
+:root {
+  color-scheme:dark;
+  --bg:#0c1114; --panel:#141c20; --line:#29363c; --text:#eff5f2; --muted:#a1b2b9;
+  --blue:#6ad9fc; --red:#ff9278; --neutral:#bbc2c5; --gold:#ffc96a; --accent:#b9ef9a;
+  --mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace;
+}
+* { box-sizing:border-box }
+[hidden] { display:none!important }
+body {
+  margin:0; background:var(--bg); color:var(--text); font:14px/1.5 system-ui,"PingFang SC","Noto Sans CJK SC",sans-serif;
+  font-variant-numeric:tabular-nums; -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,p { margin:0 }
+h1,h2 { font-size:16px; line-height:1.4; font-weight:650 }
+h3 { font-size:13px; font-weight:600 }
+button,select,input { font:inherit; color:inherit; accent-color:var(--accent) }
+button,select {
+  border:1px solid #33444c; border-radius:8px; background:#1b262b; cursor:pointer; min-height:36px; padding:6px 11px;
+  white-space:nowrap; font-size:13px; font-weight:550;
+}
+button { display:inline-flex; align-items:center; justify-content:center; gap:6px }
+button:hover:not(:disabled),select:hover { background:#2b3b40; border-color:#536970 }
+button:active:not(:disabled) { transform:translateY(1px) }
+button:disabled,select:disabled { opacity:.38; cursor:default }
+:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
+svg { display:block; width:17px; height:17px; fill:none; stroke:currentColor; stroke-width:1.7; stroke-linecap:round; stroke-linejoin:round }
+.line,.stack,.center,.mode,.tools,.key,.brand,.marker,.actions { display:flex; align-items:center; gap:9px }
+.line { justify-content:space-between; min-width:0 }
+.stack { flex-direction:column; align-items:stretch }
+.center { justify-content:center }
+.small { font-size:12px; color:var(--muted) }
+.mono { font-family:var(--mono) }
+.cut { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; min-width:0 }
+.blue { color:var(--blue) } .red { color:var(--red) } .gold { color:var(--gold) } .accent { color:var(--accent) }
+[data-seat="0"] { --team:var(--blue) }
+[data-seat="1"] { --team:var(--red) }
+[data-seat="2"] { --team:var(--gold) }
+.page { margin:auto; padding:0 clamp(14px,2.1vw,38px) 22px; max-width:1820px }
+header { min-height:78px; gap:16px }
+.brand { gap:14px; min-width:0 }
+.brand>svg { width:36px; height:36px; flex:none; color:var(--accent); stroke-width:1.5 }
+.brand>div { min-width:0 }
+.brand h1 { font-size:19px; letter-spacing:.015em }
+#filename { font:12px/1.6 var(--mono); color:var(--muted); max-width:min(43vw,560px) }
+.run { gap:20px; color:var(--muted); font-size:13px; white-space:nowrap }
+.run b { font:600 15px var(--mono); color:var(--text) }
+#connection { gap:7px; font-size:12px }
+#connection::before { content:""; width:7px; height:7px; background:currentColor; border-radius:50% }
+#notice { padding:9px 16px; margin:0 0 12px; border:1px solid #544b30; background:#282315; color:#ffdc98; border-radius:8px }
+body[data-empty] main { grid-template-columns:minmax(0,1fr) }
+body[data-empty] aside { display:none }
+main { display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,25vw,380px); gap:16px; align-items:stretch }
+.board,aside { border:1px solid var(--line); border-radius:14px; overflow:hidden; min-width:0; background:var(--panel) }
+.board { display:flex; flex-direction:column }
+.bar { gap:12px; padding:13px 17px; min-height:62px; display:grid; grid-template-columns:minmax(0,1fr) auto auto }
+.views { display:flex; gap:9px; align-items:center }
+#fullscreen { padding:6px 9px; min-height:37px }
+#fullscreen[aria-pressed="true"] { color:var(--accent); border-color:var(--accent) }
+.place { flex:1; min-width:0; gap:3px }
+#title { font-size:16px }
+#mapInfo { font-size:12px; color:var(--muted) }
+.mode { gap:3px; padding:3px; border-radius:9px; background:#0b1216; border:1px solid #2a383e }
+.mode button { font-size:13px; min-height:30px; border:1px solid transparent; background:none; color:var(--muted); padding:5px 13px; border-radius:6px }
+.mode button[aria-pressed="true"] { border-color:#455963; color:var(--team); background:#25333a }
+.mode button[aria-pressed="true"]::before { content:""; width:6px; height:6px; background:currentColor; border-radius:50% }
+.viewport {
+  position:relative; background:radial-gradient(ellipse at center,#162428,#0e171c 75%);
+  border-block:1px solid var(--line); height:clamp(395px,calc(100dvh - 319px),950px); overflow:hidden;
+}
+#gameLayer { position:absolute; inset:0; background:#080d0f }
+#gameScreen { display:block; width:100%; height:100%; object-fit:contain }
+#screenHint { inset:0; justify-content:center; text-align:center; padding:20px; color:#b8c9ce; font-size:14px }
+#screenStatus { padding:12px 17px; border-bottom:1px solid var(--line); font-size:12px; color:var(--muted) }
+#screenSeat { color:var(--team) }
+.expanded {
+  position:fixed; inset:0; z-index:10; border-radius:0; border:none; width:100%; height:100vh; height:100dvh;
+  background:var(--panel);
+}
+.expanded .viewport { height:auto; flex:1; min-height:0 }
+.expanded .bar,.expanded .timeline { flex:none }
+.expanded .timeline { padding-bottom:max(12px,env(safe-area-inset-bottom)) }
+body[data-expanded] { overflow:hidden }
+body[data-expanded] aside,body[data-expanded] header { display:none }
+canvas { display:block; width:100%; height:100%; cursor:crosshair; touch-action:none }
+canvas.drag { cursor:grabbing }
+.over { position:absolute; display:flex; align-items:center; gap:7px; color:#d3dee2; font-size:12px; pointer-events:none }
+#state { left:14px; top:14px; border:1px solid #94aaaa38; background:#0b151bee; padding:5px 10px; border-radius:6px; max-width:calc(100% - 28px) }
+#result { color:var(--accent); font-weight:600 }
+#result.end { color:var(--gold) }
+#pos { left:15px; bottom:14px; background:#0e191fc9; padding:4px 7px; font:12px var(--mono); border-radius:5px }
+#empty { inset:0; justify-content:center; text-align:center; font-size:14px; color:var(--muted) }
+.tools { position:absolute; bottom:12px; right:13px; gap:0; background:#101b20ef; border:1px solid #43545a; border-radius:8px }
+.tools button { background:none; border:none; padding:6px 8px; min-height:32px; border-radius:6px }
+.tools button:last-child { border-left:1px solid #43545a; border-top-left-radius:0; border-bottom-left-radius:0 }
+#zoomLevel { text-align:center; min-width:44px; font:12px var(--mono) }
+.legend { display:flex; gap:8px 18px; align-items:center; flex-wrap:wrap; padding:12px 17px; border-bottom:1px solid var(--line) }
+.key { gap:7px; color:#c1d0d5; font-size:12px; white-space:nowrap }
+.key i { display:block; width:10px; height:10px; background:var(--c); border-radius:2px; border:1px solid #c4eeff30 }
+.key i.point { border-radius:50% }
+.key i.diamond { transform:rotate(45deg); width:8px; height:8px }
+.timeline { padding:13px 17px 16px }
+.progress { gap:15px; margin-bottom:11px }
+#range { flex:1; height:18px; min-width:0; width:100%; margin:0; padding:0; cursor:pointer; appearance:none; background:transparent }
+#range::-webkit-slider-runnable-track {
+  height:5px; border-radius:5px; background:linear-gradient(to right,var(--accent) 0 var(--pct,0%),#35454b var(--pct,0%) 100%);
+}
+#range::-webkit-slider-thumb {
+  appearance:none; width:14px; height:14px; background:var(--accent); border-radius:50%; margin-top:-4.5px; box-shadow:0 0 0 3px #111b20;
+}
+#range::-moz-range-track { background:#35454b; height:5px; border-radius:5px }
+#range::-moz-range-progress { background:var(--accent); height:5px; border-radius:5px }
+#range::-moz-range-thumb { width:14px; height:14px; border:none; border-radius:50%; background:var(--accent) }
+#count { font:12px var(--mono); color:#cbd7da; white-space:nowrap }
+#play { background:var(--accent); color:#0c2319; border-color:transparent; font-weight:700; min-width:85px }
+#play:hover { background:#d4ffbc }
+#live[aria-pressed=true] { color:var(--accent); background:#203229; border-color:#455e40 }
+#speed { padding-inline:8px }
+.tip { font-size:12px; color:var(--muted); text-align:center }
+aside { min-height:0; position:relative; border-top:2px solid var(--team) }
+#details { position:absolute; inset:0; overflow:auto; scrollbar-color:#43555d transparent; scrollbar-width:thin }
+section { padding:17px 18px; border-bottom:1px solid var(--line); min-width:0 }
+section:last-child { border:0 }
+#country { color:var(--team); font-size:16px }
+#source { font-size:12px; white-space:nowrap; color:var(--muted) }
+.metrics { display:grid; grid-template-columns:1fr 1fr; gap:16px 12px; margin-top:16px }
+.metric { min-width:0; display:grid; gap:2px; color:var(--muted); font-size:12px }
+.metric strong { font:600 clamp(18px,1.5vw,23px)/1.25 var(--mono); color:var(--text); overflow-wrap:anywhere; letter-spacing:-.025em }
+#money { color:var(--gold) }
+#reward.positive { color:var(--accent) } #reward.negative { color:var(--red) }
+#power.low { color:var(--red) }
+#power { font-size:18px; align-self:center }
+#visibility { display:flex; border-radius:2px; background:#2d393e; height:5px; margin:9px 0 0; overflow:hidden }
+#seen { background:#92d3ac } #fogged { background:#5e7581 }
+#report,#orders,#roster { margin-top:10px; display:grid; gap:6px; max-height:172px; overflow:auto; scrollbar-width:thin; scrollbar-color:#43555d transparent }
+.detail { padding:12px; background:#0e171b; border:1px solid #2b3a40; border-radius:9px; margin-top:10px }
+#unitName { color:var(--team); font-size:15px; font-weight:650 }
+#unitInfo,#receipt,#report,.command { font-size:12px; overflow-wrap:anywhere; color:#bdccd1; line-height:1.85 }
+#receipt { margin-top:9px }
+#receipt:empty { margin:0 }
+.command { gap:8px; align-items:baseline }
+.command .mono { color:var(--team); font-size:12px }
+.command span { min-width:0 }
+#clearUnit { font-size:12px; min-height:26px; padding:2px 8px }
+#roster button { background:#182329; border-color:transparent; border-radius:6px; padding:6px 9px; min-height:32px; font-size:12px; min-width:0; justify-content:space-between; gap:8px }
+#roster button:hover,#roster button.chosen { border-color:#4b626d; background:#233339 }
+#roster button span:first-child { font-weight:550; min-width:0; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+#roster button span:last-child { color:#adbec2; font:12px var(--mono) }
+#roster button.chosen span:first-child { color:var(--team) }
+#selection { overflow-wrap:anywhere; color:var(--muted); font-size:13px }
+#selection .small { margin-top:10px }
+#legendSeen { margin-top:15px }
+#score .line,#report .line { gap:16px }
+#score b { color:var(--text); font-family:var(--mono) }
+@media (min-width:1550px) { section { padding:21px 23px } }
+@media (max-width:1100px) { .tip { display:none } .run { gap:12px } .mode button { padding-inline:10px } }
+@media (max-width:1080px) and (min-width:911px), (max-width:670px) {
+  .bar.captured { grid-template-columns:minmax(0,1fr) auto }
+  .captured .views { grid-column:1/-1; grid-row:2; justify-content:space-between; flex-wrap:wrap }
+  .captured #fullscreen { grid-column:2; grid-row:1 }
+}
+@media (min-width:911px) and (max-width:1080px) {
+  .board:not(.expanded) .bar.captured + .viewport { height:clamp(300px,calc(100dvh - 376px),900px) }
+}
+@media (max-width:910px) {
+  main { grid-template-columns:minmax(0,1fr) }
+  #details { position:static; display:grid; grid-template-columns:1fr 1fr; overflow:visible }
+  #details section:nth-child(odd) { border-right:1px solid var(--line) }
+  .viewport { height:clamp(340px,50dvh,620px) }
+  .tip { display:block }
+}
+@media (max-width:620px) {
+  .page { padding:0 10px 16px }
+  main { gap:12px }
+  header { min-height:70px; gap:7px }
+  .brand { gap:9px }
+  .brand h1 { font-size:16px }
+  .brand>svg { width:27px; height:27px }
+  #filename { max-width:38vw; font-size:11px }
+  .run { display:grid; grid-template-columns:1fr auto; gap:3px 9px; font-size:12px }
+  .run b { font-size:13px }
+  #connection { grid-column:1/-1; justify-content:flex-end; font-size:11px }
+  .bar { padding:10px 12px; gap:8px; min-height:56px }
+  #title { font-size:14px }
+  #mapInfo { font-size:11px }
+  .mode button { padding:5px 8px; font-size:12px }
+  #screenStatus { padding:10px 12px }
+  .viewport { height:clamp(280px,78vw,405px) }
+  .legend { gap:6px 12px; padding:10px 12px } .key { gap:5px; font-size:11px }
+  .timeline { padding:10px 12px 12px }
+  .progress { gap:10px; margin-bottom:8px }
+  .actions { gap:5px }
+  .actions button,#live { min-height:35px; padding:6px 8px; font-size:12px }
+  #play { min-width:68px }
+  #speed { font-size:12px; padding:6px 4px; min-height:35px }
+  .tip { display:none }
+  section { padding:13px 14px }
+}
+@media (max-width:480px) {
+  #details { display:block }
+  #details section:nth-child(odd) { border-right:none }
+  .metrics { gap:14px 10px }
+  .metric strong { font-size:20px }
+  #state { top:10px; left:10px }
+  #pos { bottom:12px; left:10px }
+  .tools { bottom:8px; right:8px }
+}
+@media (max-width:375px) {
+  #playText,#live svg { display:none } #play { min-width:38px }
+  .bar { grid-template-columns:minmax(0,1fr) auto }
+  .views { grid-column:1/-1; grid-row:2; gap:5px; flex-wrap:wrap }
+  .mode button { padding:4px 5px }
+  .bar #fullscreen { grid-column:2; grid-row:1 }
+  .brand>svg { display:none }
+}
+@media (max-height:520px) and (min-width:530px) {
+  .expanded .legend,.expanded #screenStatus { display:none }
+  .expanded .bar,.expanded .timeline { padding:5px 11px; min-height:auto }
+  .expanded .progress { margin-bottom:4px }
+  .expanded .bar.captured { grid-template-columns:minmax(0,1fr) auto auto }
+  .expanded .captured .views,.expanded .captured #fullscreen { grid-column:auto; grid-row:auto }
+}
+</style>
+</head>
+<body data-seat="0" data-empty>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute;width:0;height:0">
+ <defs>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4 20 12 6 20Z"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path stroke-width="4" d="M7 5v14M17 5v14"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14M19 5 9 12l10 7Z"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></symbol>
+  <symbol id="i-fit" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-live" viewBox="0 0 24 24"><path d="m4 6 6 6-6 6M11 6l6 6-6 6M21 5v14"/></symbol>
+  <symbol id="i-full" viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6M8 8h8v8H8z"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M9 3v6H3m12-6v6h6M9 21v-6H3m12 6v-6h6"/></symbol>
+ </defs>
+</svg>
+<div class="page">
+ <header class="line">
+  <div class="brand">
+   <svg viewBox="0 0 36 36" aria-hidden="true"><path d="m18 3 15 8-15 8L3 11Z" fill="#25382d"/><path d="m3 17 15 8 15-8M3 23l15 8 15-8"/><circle cx="18" cy="11" r="2.3" fill="currentColor"/></svg>
+   <div><h1>遭遇战观战</h1><div id="filename" class="cut">正在读取本地记录</div></div>
+  </div>
+  <div class="line run">
+   <span>局次 <b id="episode">—</b></span><span>帧 <b id="frame">—</b></span>
+   <span id="connection" class="line">连接中</span>
+  </div>
+ </header>
+ <div id="notice" role="status" hidden></div>
+ <main>
+  <div id="board" class="board">
+   <div id="bar" class="bar line">
+    <div class="place stack">
+     <h2 id="title" class="cut">战术地图</h2>
+     <p id="mapInfo" class="cut">等待首条记录</p>
+    </div>
+    <div class="views">
+     <div class="mode" role="group" aria-label="观战视角">
+      <button id="seat0" aria-pressed="true">玩家 1</button>
+      <button id="seat1" aria-pressed="false" hidden>玩家 2</button>
+      <button id="world" aria-pressed="false" hidden>全图</button>
+     </div>
+     <div class="mode" id="displayMode" role="group" aria-label="显示模式" hidden>
+      <button id="tactical" aria-pressed="true">战术图</button>
+      <button id="screen" aria-pressed="false">游戏画面</button>
+     </div>
+    </div>
+    <button id="fullscreen" title="全屏" aria-label="全屏" aria-pressed="false"><svg><use id="fullscreenIcon" href="#i-full"/></svg></button>
+   </div>
+   <div class="viewport">
+    <canvas id="map" aria-label="战术地图，可点选单位、滚轮缩放、拖动平移" tabindex="0"></canvas>
+    <div id="gameLayer" hidden></div>
+    <div id="screenHint" class="over" hidden></div>
+    <div id="empty" class="over">等待完整记录</div>
+    <div id="state" class="over" hidden><span id="result"></span><span id="context" class="cut"></span></div>
+    <div id="pos" class="over">X — &nbsp; Y —</div>
+    <div id="tools" class="tools">
+     <button id="zoomOut" aria-label="缩小地图" title="缩小"><svg viewBox="0 0 20 20"><path d="M4 10h12"/></svg></button>
+     <span id="zoomLevel">100%</span>
+     <button id="zoomIn" aria-label="放大地图" title="放大"><svg viewBox="0 0 20 20"><path d="M4 10h12M10 4v12"/></svg></button>
+     <button id="fit" title="重置缩放与位置" aria-label="重置地图"><svg><use href="#i-fit"/></svg></button>
+    </div>
+   </div>
+   <div class="line" id="screenStatus" hidden><span id="screenSeat"></span><span id="screenFrame" class="cut"></span></div>
+   <div id="legend" class="legend">
+    <span class="key"><i class="point" id="friendly" style="--c:var(--blue)"></i><span id="ownKey">己方</span></span>
+    <span class="key"><i class="point" id="hostile" style="--c:var(--red)"></i><span id="enemyKey">可见敌军</span></span>
+    <span class="key" id="neutralKey" hidden><i class="point" style="--c:var(--neutral)"></i>中立</span>
+    <span class="key"><i class="diamond" style="--c:var(--gold)"></i>矿石</span>
+    <span class="key"><i style="--c:#375b4a"></i>陆地</span>
+    <span class="key"><i style="--c:#1c5062"></i>水域</span>
+    <span class="key"><i style="--c:#796f58"></i>桥梁</span>
+    <span class="key"><i style="--c:#3a4445"></i>障碍</span>
+    <span class="key" id="fogKey"><i style="--c:#425362"></i>迷雾</span>
+    <span class="key" id="shroudKey"><i style="--c:#1a272d"></i>未探索</span>
+   </div>
+   <div class="timeline">
+    <div class="line progress">
+     <input id="range" type="range" min="0" max="0" value="0" step="1" aria-label="浏览历史记录" disabled>
+     <span id="count">0 / 0</span>
+    </div>
+    <div class="line">
+     <div class="actions">
+      <button id="prev" title="上一条（←）" aria-label="上一条" disabled><svg><use href="#i-prev"/></svg></button>
+      <button id="play" title="播放或暂停（空格）" aria-label="播放" disabled>
+       <svg><use id="playIcon" href="#i-play"/></svg><span id="playText">播放</span>
+      </button>
+      <button id="next" title="下一条（→）" aria-label="下一条" disabled><svg><use href="#i-next"/></svg></button>
+      <select id="speed" aria-label="回放速度" title="1× 每秒播放 5 条记录">
+       <option value=".25">0.25×</option><option value=".5">0.5×</option><option value="1" selected>1×</option>
+       <option value="2">2×</option><option value="4">4×</option><option value="8">8×</option>
+      </select>
+     </div>
+     <span id="tip" class="tip">滚轮缩放 · 拖动地图 · 点选单位</span>
+     <button id="live" aria-pressed="true" title="显示最新一条记录（End）"><svg><use href="#i-live"/></svg>跟随最新</button>
+    </div>
+   </div>
+  </div>
+  <aside aria-label="观战详情">
+   <div id="details">
+    <section>
+     <div class="line"><h2 class="cut" id="country">玩家 1</h2><span id="source">玩家视野</span></div>
+     <div class="metrics">
+      <div class="metric"><span id="moneyTitle">资金</span><strong id="money">—</strong></div>
+      <div class="metric"><span id="rewardTitle">本步奖励</span><strong id="reward">—</strong></div>
+      <div class="metric"><span id="ownLabel">己方单位与建筑</span><strong id="own">—</strong></div>
+      <div class="metric"><span id="enemyLabel">可见敌军</span><strong id="contacts">—</strong></div>
+      <div class="metric"><span id="powerTitle">供电 / 用电</span><strong id="power">—</strong></div>
+      <div class="metric"><span id="auxTitle">建筑数量</span><strong id="aux">—</strong></div>
+     </div>
+     <div id="legendSeen" hidden>
+      <div class="line small"><span id="sightText"></span><span id="fogText"></span></div>
+      <div id="visibility"><i id="seen"></i><i id="fogged"></i></div>
+     </div>
+    </section>
+    <section id="score" hidden><h3>本局统计</h3><div id="report"></div></section>
+    <section id="selection">
+     <div class="line"><h3 id="unitName">单位详情</h3><button id="clearUnit" hidden>取消选择</button></div>
+     <div id="unitInfo" class="detail" hidden></div>
+     <p id="chooseHint" class="small">点选地图或列表中的单位查看详情。</p>
+    </section>
+    <section>
+     <div class="line"><h3 id="orderTitle">本步指令</h3><span id="action" class="small"></span></div>
+     <div id="orders" aria-label="指令列表"></div>
+     <div id="receipt"></div>
+    </section>
+    <section>
+     <div class="line"><h3>单位列表</h3><span id="total" class="small"></span></div>
+     <div id="roster" aria-label="已观察单位列表"></div>
+    </section>
+   </div>
+  </aside>
+ </main>
+</div>
+<!-- battle:archive -->
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const archive = $("archive-index");
+const arr = v => Array.isArray(v) ? v : [];
+const finite = Number.isFinite;
+const fmt = value => finite(value) ? value.toLocaleString("zh-CN") : "—";
+const clamp = (v, min, max) => Math.min(Math.max(v, min), max);
+const show = (id, value) => { $(id).textContent = value; };
+const pressed = (id, value) => $(id).setAttribute("aria-pressed", String(value));
+const text = (value, other="") => typeof value === "string" && value ? value : other;
+const palette = ["#6ad9fc", "#ff9278", "#bbc2c5"];
+const seats = ["seat0","seat1","world"];
+const names = new Map(Object.entries({
+  Americans:"美国", Alliance:"韩国", French:"法国", Germans:"德国", British:"英国",
+  Africans:"利比亚", Arabs:"伊拉克", Confederation:"古巴", Russians:"苏俄", YuriCountry:"尤里"
+}));
+const kinds = new Map(Object.entries({
+  building:"建筑", infantry:"步兵", vehicle:"车辆", aircraft:"飞行器", harvester:"采矿车", mcv:"基地车"
+}));
+const verbs = new Map(Object.entries({
+  move:"移动", attack_move:"攻击移动", attack:"攻击", stop:"停止", deploy:"部署", harvest:"采矿",
+  enter:"进入载具", capture:"占领", disguise:"伪装", infiltrate:"渗透", produce:"生产",
+  place:"放置", place_near:"就近放置", cancel_ready:"取消放置", noop:"等待"
+}));
+const results = new Map(Object.entries({
+  victory:"胜利", defeat:"战败", aborted:"已中止", draw:"平局", timeout:"达到时限"
+}));
+const sideName = i => i === 0 || i === 1 ? "玩家 " + (i+1) : "中立";
+const country = code => names.get(code) || text(code);
+const unitName = u => text(u.name, kinds.get(u.kind) || "单位");
+const unitColor = u => palette[u.owner] || palette[2];
+const key = u => u.owner + "/" + u.id;
+const point = u => finite(u?.x) && finite(u?.y);
+const canvas = $("map"), ctx = canvas.getContext("2d");
+let record = null, previous = null, perspective = 0, focus = null;
+let scene = null, zoom = 1, shiftX = 0, shiftY = 0, transform = null, hitList = [];
+let paintId = 0;
+
+// Nothing on a player map (including details and hit testing) is derived from
+// the other player or from privileged labels. A final score can lack an obs.
+function playerScene(row, last, who) {
+  const p = row.players[who], state = p.state || {};
+  const prior = last?.episode === row.episode ? last?.players?.[who] : null;
+  const fallback = !state.obs && (row.terminated || row.truncated) && prior?.state?.obs;
+  const visible = fallback ? prior.state : state;
+  const match = p.match || state.match || prior?.match || {};
+  const obs = visible.obs || {};
+  const own = arr(obs.own).filter(point).map(u => ({...u,owner:who}));
+  const seen = arr(obs.contacts).filter(point).map(u => ({...u,owner:1-who}));
+  const status = results.get(state.result) || (row.truncated ? "达到时限" : row.terminated ? "已结束" : "进行中");
+  const surveyFrame = visible.survey_frame;
+  const commands = arr(p.actions).filter(a => Array.isArray(a) && a.length);
+  return {
+    all:false, match, status, own, seen, objects:own.concat(seen), map:visible.survey || {},
+    country:country(match.player) || sideName(who), money:obs.money, reward:p.reward,
+    power:obs.power, drain:obs.drain, report:state.report?.player, action:p.action,
+    invalid:p.invalid_action, receipts:arr(state.orders), commands,
+    context:fallback ? "末次观察 · 第 " + fmt(visible.frame ?? last.frame) + " 帧" :
+      !state.obs ? "本条无玩家观察" : !visible.survey ? "本条无地形记录" :
+      finite(surveyFrame) && surveyFrame!==visible.frame ? "地形记录于第 " + fmt(surveyFrame) + " 帧" : "玩家视野"
+  };
+}
+
+function worldScene(row) {
+  const w = row.world;
+  const objects = arr(w.objects).filter(point);
+  return {
+    all:true, match:row.players[0]?.match || {}, map:w, objects, country:"全图",
+    own:objects.filter(u => u.owner === 0), seen:objects.filter(u => u.owner === 1),
+    money:w.money?.[0], reward:w.money?.[1], power:w.power?.[0], drain:w.drain?.[0],
+    power2:w.power?.[1], drain2:w.drain?.[1], countries:arr(w.countries),
+    status:row.truncated ? "达到时限" : row.terminated ? "已结束" : "进行中",
+    context:"含隐藏对象", commands:[], players:row.players
+  };
+}
+
+function pair(left, right, styles="") {
+  const line = document.createElement("div");
+  line.className = "line " + styles;
+  for (const v of [left, right]) {
+    const item = document.createElement("span");
+    item.textContent = v;
+    line.append(item);
+  }
+  return line;
+}
+
+function updateScore(s) {
+  const report = $("report");
+  report.replaceChildren();
+  $("score").hidden = !s.report;
+  if (!s.report) return;
+  for (const [label,a,b] of [
+    ["击杀 / 损失单位","units_killed","units_lost"], ["摧毁 / 损失建筑","buildings_killed","buildings_lost"],
+    ["建造 / 花费","built","spent"]
+  ]) report.append(pair(label,fmt(s.report[a]) + " / " + fmt(s.report[b])));
+}
+
+function updateOrders(s) {
+  const orders = $("orders");
+  const scroll = orders.scrollTop;
+  orders.replaceChildren();
+  const rows = s.all ? s.players.map((p,i) => ({...p, prefix:sideName(i)+" "})) :
+    [{actions:s.commands,prefix:""}];
+  for (const p of rows) {
+    for (const a of arr(p.actions)) {
+      if (!Array.isArray(a) || !a.length) continue;
+      const item = pair(p.prefix + (verbs.get(a[0]) || text(a[0],"指令")),
+                        a.slice(1).filter(v => typeof v==="string" || finite(v)).join(" "),"command");
+      item.lastChild.className = "mono";
+      orders.append(item);
+    }
+  }
+  if (!orders.childElementCount) {
+    const item = document.createElement("span");
+    item.textContent = !s.all && s.invalid ? "无效动作，未下达指令" : "无指令";
+    item.className = s.invalid ? "red" : "small";
+    orders.append(item);
+  }
+  orders.scrollTop = scroll;
+  show("orderTitle", s.all ? "已记录指令" : "本步指令");
+  show("action", !s.all && Number.isInteger(s.action) ? "动作 " + s.action : "");
+  let receipt = "";
+  if (!s.all && s.receipts.length) {
+    const failures = s.receipts.filter(r => r !== null);
+    receipt = "回执 · 已受理 " + (s.receipts.length-failures.length) + " / " + s.receipts.length;
+    if (failures.length) receipt += " · " + [...new Set(failures)].slice(0,3).join("、");
+  }
+  show("receipt",receipt);
+}
+
+function updateSide(s) {
+  const [a,b] = s.all ? [0,1] : [perspective, 1-perspective];
+  const left = s.all ? country(s.countries[0]) || sideName(a) : "己方";
+  const right = s.all ? country(s.countries[1]) || sideName(b) : "可见敌军";
+  $("friendly").style.setProperty("--c",palette[a]);
+  $("hostile").style.setProperty("--c",palette[b]);
+  show("ownKey",s.all ? sideName(a) : left);
+  show("enemyKey",s.all ? sideName(b) : right);
+  $("neutralKey").hidden = !s.all;
+  $("fogKey").hidden = s.all || s.match.fog===false;
+  $("shroudKey").hidden = s.all;
+  show("country",s.country);
+  show("source",s.all ? "全局标签" : sideName(a));
+  show("moneyTitle",s.all ? "玩家 1 · " + left + "资金" : "资金");
+  show("rewardTitle",s.all ? "玩家 2 · " + right + "资金" : "本步奖励");
+  show("ownLabel",s.all ? "玩家 1 单位与建筑" : "己方单位与建筑");
+  show("enemyLabel",s.all ? "玩家 2 单位与建筑" : right);
+  show("powerTitle",s.all ? "玩家 1 供电 / 用电" : "供电 / 用电");
+  show("auxTitle",s.all ? "玩家 2 供电 / 用电" : "己方建筑");
+  show("money",fmt(s.money));
+  show("reward",s.all ? fmt(s.reward) : finite(s.reward) ? (s.reward>0 ? "+" : "")+s.reward.toFixed(3) : "—");
+  $("reward").className = s.all ? "" : s.reward>0 ? "positive" : s.reward<0 ? "negative" : "";
+  show("own",fmt(s.own.length));
+  show("contacts",fmt(s.seen.length));
+  show("power",fmt(s.power)+" / "+fmt(s.drain));
+  $("power").classList.toggle("low",s.power<s.drain);
+  show("aux",s.all ? fmt(s.power2)+" / "+fmt(s.drain2) : fmt(s.own.filter(u => u.kind==="building").length));
+  const {total,seen,fog} = s.raster;
+  $("legendSeen").hidden = s.all || !total;
+  const ratio = n => (100*n/(total || 1)).toFixed(1)+"%";
+  show("sightText","可见 " + ratio(seen));
+  show("fogText","迷雾 " + ratio(fog));
+  $("seen").style.width = ratio(seen);
+  $("fogged").style.width = ratio(fog);
+  updateScore(s);
+  updateOrders(s);
+  updateSelection();
+}
+
+function updateSelection() {
+  const objects = scene?.objects || [];
+  const u = objects.find(obj => key(obj) === focus);
+  if (!u) focus = null;
+  $("chooseHint").hidden = !!u;
+  $("clearUnit").hidden = $("unitInfo").hidden = !u;
+  show("unitName",u ? unitName(u) + (u.id>0 ? " #" + u.id : "") : "单位详情");
+  $("unitName").style.color = u ? unitColor(u) : "";
+  let info = "";
+  if (u) {
+    const owner = scene.all ? sideName(u.owner) : u.owner===perspective ? "己方" : "敌军";
+    const health = finite(u.hp) ? fmt(u.hp) + (finite(u.max_hp) ? " / "+fmt(u.max_hp) : "") :
+      ({red:"红色",yellow:"黄色",green:"绿色"})[u.health] || "—";
+    const parts = [owner, kinds.get(u.kind) || "单位", "坐标 " + u.x + ", " + u.y, "生命 " + health];
+    if (u.elite || u.veteran) parts.push(u.elite ? "精英" : "老兵");
+    if (finite(u.load) && finite(u.capacity)) parts.push("载矿 " + u.load + " / " + u.capacity);
+    if (finite(u.ammo) && u.ammo>=0) parts.push("弹药 " + u.ammo);
+    if (u.inside != null) parts.push("已搭载或驻守");
+    info = parts.join(" · ");
+  }
+  show("unitInfo",info);
+  const roster = $("roster"), scroll = roster.scrollTop;
+  roster.replaceChildren();
+  show("total", "共 "+fmt(objects.length)+" 项");
+  for (const item of objects) {
+    const button = document.createElement("button");
+    const name = document.createElement("span"), xy = document.createElement("span");
+    name.textContent = unitName(item) + (item.id>0 ? " #" + item.id : "") + (item.inside != null ? " · 搭载" : "");
+    name.style.color = unitColor(item);
+    xy.textContent = item.x + ", " + item.y;
+    button.append(name,xy);
+    button.className = key(item) === focus ? "chosen" : "";
+    button.onclick = () => selectUnit(item, true);
+    roster.append(button);
+  }
+  roster.scrollTop = scroll;
+}
+
+
+// One pixel per native cell, rotated at draw time. Off-map cells are
+// transparent. Visibility is checked again before showing terrain or ore.
+function rasterize(s) {
+  const [w,h] = arr(s.match.size).map(x => Number.isInteger(x) ? clamp(x,1,512) : 0);
+  const width = w || 80, height = h || 80;
+  const n = Math.min(512,width+height+1);
+  const sight = new Uint8Array(n*n), land = new Uint8Array(n*n);
+  const colors = [[26,39,45],[66,83,98],[55,91,74],[28,80,98],[121,111,88],[58,68,69]];
+  const kinds = new Map([["land",2],["water",3],["bridge",4],["blocked",5]]);
+  function each(runs, visit) {
+    for (const row of arr(runs)) {
+      if (!Array.isArray(row)) continue;
+      const [y,x1,x2,value] = row;
+      if (![x1,x2,y].every(Number.isInteger) || y<0 || y>=n || x1>x2) continue;
+      for (let x=Math.max(0,x1); x<=Math.min(x2,n-1); x++) visit(y*n+x,value);
+    }
+  }
+  const masked = !s.all && Array.isArray(s.map.sight);
+  if (masked) each(s.map.sight,(i,v) => { sight[i] = v===2 ? 3 : v===1 ? 2 : 1; });
+  each(s.map.runs,(i,v) => {
+    if (!masked) sight[i] = 3;
+    if (sight[i]===3) land[i] = kinds.get(v) || 2;
+  });
+  const img = document.createElement("canvas");
+  img.width = img.height = n;
+  const buffer = img.getContext("2d"), pixels = buffer.createImageData(n,n);
+  const rgba = pixels.data;
+  let total=0, seen=0, fog=0;
+  for (let i=0;i<sight.length;i++) {
+    if (!sight[i]) continue;
+    total++;
+    if (sight[i]===3) seen++;
+    if (sight[i]===2) fog++;
+    const color = colors[sight[i]===3 ? land[i] : sight[i]-1];
+    const noise = (Math.imul(i+1,2654435761)>>>29) - 3;
+    for (let c=0;c<3;c++) rgba[4*i+c] = color[c]+noise;
+    rgba[4*i+3] = 255;
+  }
+  if (s.all) each(s.map.heights,(i,v) => {
+    if (finite(v) && sight[i]) for (let c=0;c<3;c++) rgba[4*i+c] += clamp(v,-4,14)*2;
+  });
+  buffer.putImageData(pixels,0,0);
+  const ore = arr(s.map.ore).filter(p => Array.isArray(p) && Number.isInteger(p[0]) && Number.isInteger(p[1]) &&
+    p[0]>=0 && p[1]>=0 && p[0]<n && p[1]<n && (!masked || sight[p[1]*n+p[0]]===3));
+  return {img,width,height,ore,total:masked ? total : 0,seen,fog};
+}
+
+function repaint() {
+  if (!paintId) paintId = requestAnimationFrame(paint);
+}
+function xy(x,y) {
+  const {left,top,dx,dy,w} = transform;
+  return [left+(x-y+w)*dx*.5,top+((x+y-w)*.5-.25)*dy];
+}
+function polygon(points) {
+  ctx.beginPath();
+  for (let i=0;i<points.length;i+=2) ctx.lineTo(points[i],points[i+1]);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+}
+function unitSymbol(u, x, y) {
+  const size = clamp(Math.sqrt(transform.dx)*1.18,4,10);
+  const r = (u.kind==="building" ? 1.34 : u.kind==="infantry" ? .73 : 1)*size;
+  const color = unitColor(u);
+  const selected = key(u)===focus;
+  hitList.push({u,x,y,r});
+  ctx.save();
+  ctx.translate(x,y);
+  if (selected) {
+    ctx.strokeStyle = "#faffeb";
+    ctx.lineWidth = 1.7;
+    ctx.beginPath(); ctx.arc(0,0,r+5,0,2*Math.PI); ctx.stroke();
+  }
+  ctx.strokeStyle="#081a21"; ctx.fillStyle=color; ctx.lineWidth=1.6;
+  if (u.kind==="building") {
+    ctx.fillRect(-r,-r,r*2,r*2);
+    ctx.strokeRect(-r,-r,r*2,r*2);
+    ctx.fillStyle="#12272e"; ctx.fillRect(-r*.45,-r*.45,r*.9,r*.9);
+  } else if (u.kind==="aircraft") {
+    polygon([0,-r*1.4,r*1.3,r,-.1,r*.5,-r*1.3,r]);
+  } else if (u.kind==="infantry") {
+    ctx.beginPath(); ctx.arc(0,0,r,0,2*Math.PI); ctx.fill();ctx.stroke();
+  } else if (u.kind==="mcv" || u.kind==="harvester") {
+    polygon([-r,-r*.8,r,-r*.8,r*1.25,0,r,r*.8,-r,r*.8,-r*1.25,0]);
+    ctx.beginPath();ctx.moveTo(-r*.55,0);ctx.lineTo(r*.55,0);ctx.stroke();
+    if (u.kind==="mcv") {ctx.beginPath();ctx.moveTo(0,-r*.55);ctx.lineTo(0,r*.55);ctx.stroke();}
+  } else {
+    polygon([-r,-r*.65,r,-r*.65,r,r*.65,-r,r*.65]);
+    ctx.strokeStyle=color; ctx.lineWidth=2;
+    ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(r*1.4,-r*1.23);ctx.stroke();
+  }
+  if (selected || (zoom>=2.5 && scene.objects.length<40)) {
+    ctx.font="600 12px system-ui,sans-serif";
+    ctx.textAlign="center";
+    const label = unitName(u).slice(0,24);
+    const width = ctx.measureText(label).width;
+    ctx.fillStyle="#091316eb";ctx.fillRect(-width/2-5,-r-26,width+10,18);
+    ctx.fillStyle=color;ctx.fillText(label,0,-r-13);
+  }
+  ctx.restore();
+}
+
+function drawOrders(s) {
+  if (s.all || !s.commands.length) return;
+  const byId = new Map(s.objects.map(u => [u.id,u]));
+  ctx.save();
+  ctx.strokeStyle=palette[perspective];ctx.lineWidth=1.4;ctx.setLineDash([5,4]);
+  for (const [op,id,a,b] of s.commands.slice(0,64)) {
+    const from=byId.get(id);
+    if (!from || from.owner!==perspective) continue;
+    const to=["move","attack_move","harvest"].includes(op) ? {x:a,y:b} : byId.get(a);
+    if (!point(to) || to.x<0 || to.y<0 || to.x>=512 || to.y>=512) continue;
+    const [x,y]=xy(to.x,to.y);
+    ctx.beginPath();ctx.moveTo(...xy(from.x,from.y));ctx.lineTo(x,y);ctx.stroke();
+    ctx.beginPath();ctx.arc(x,y,4,0,2*Math.PI);ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function paint() {
+  paintId=0;
+  const W=canvas.clientWidth, H=canvas.clientHeight, dpr=Math.min(2,window.devicePixelRatio||1);
+  const pixelsW=Math.round(W*dpr), pixelsH=Math.round(H*dpr);
+  if (canvas.width!==pixelsW || canvas.height!==pixelsH) {
+    canvas.width=pixelsW;
+    canvas.height=pixelsH;
+  }
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+  ctx.clearRect(0,0,W,H);
+  hitList=[];
+  transform=null;
+  if (!scene || !W || !H) return;
+  const {width:w,height:h,img,ore}=scene.raster;
+  const dy=Math.max(.05,Math.min((W-46)/(w*1.55),(H-100)/h))*zoom;
+  const dx=dy*1.55, width=dx*w, height=dy*h;
+  const limitX=Math.max(0,(width-W+46)/2), limitY=Math.max(0,(height-H+100)/2);
+  shiftX=clamp(shiftX,-limitX,limitX);shiftY=clamp(shiftY,-limitY,limitY);
+  const left=(W-width)/2 + shiftX, top=(H-height)/2 + shiftY;
+  transform={dx,dy,left,top,w,h};
+  ctx.save();
+  ctx.beginPath();ctx.rect(left,top,width,height);ctx.clip();
+  ctx.fillStyle="#17252b";ctx.fillRect(left,top,width,height);
+  ctx.save();
+  ctx.transform(dx/2,dy/2,-dx/2,dy/2,left+w*dx/2,top-w*dy/2-.75*dy);
+  ctx.imageSmoothingEnabled=false;
+  ctx.drawImage(img,0,0);
+  ctx.restore();
+  // A sparse coordinate grid stays bound to the map during pan and zoom.
+  const step=Math.max(1,2**Math.round(Math.log2(60/dy)));
+  ctx.beginPath();
+  for(let i=step;i<w;i+=step) {ctx.moveTo(left+i*dx,top);ctx.lineTo(left+i*dx,top+height);}
+  for(let i=step;i<h;i+=step) {ctx.moveTo(left,top+i*dy);ctx.lineTo(left+width,top+i*dy);}
+  ctx.strokeStyle="#c3d8db14";ctx.lineWidth=1;ctx.stroke();
+  const r=clamp(.34*dx,1.2,6);
+  ctx.fillStyle="#fac05c";ctx.strokeStyle="#47361588";ctx.lineWidth=.7;
+  for (const [x,y] of ore) {
+    const [a,b]=xy(x,y);
+    if (a<-r || b<-r || a>W+r || b>H+r) continue;
+    polygon([a-r,b,a,b-r*.75,a+r,b,a,b+r*.75]);
+  }
+  drawOrders(scene);
+  ctx.restore();
+  ctx.strokeStyle="#71858b6e";ctx.lineWidth=1;
+  ctx.strokeRect(left,top,width,height);
+  ctx.strokeStyle="#9ab1b5c4";ctx.lineWidth=1.6;
+  for (const [i,j] of [[0,0],[1,0],[0,1],[1,1]]) {
+    const a=left+i*width,b=top+j*height;
+    ctx.beginPath();ctx.moveTo(a+(i?-12:12),b);ctx.lineTo(a,b);ctx.lineTo(a,b+(j?-12:12));ctx.stroke();
+  }
+  let selected;
+  for (const u of scene.objects) {
+    if (key(u)===focus) { selected=u;continue; }
+    if (u.inside!=null) continue;
+    const [x,y]=xy(u.x,u.y);
+    if (x>=-20 && y>=-20 && x<=W+20 && y<=H+20) unitSymbol(u,x,y);
+  }
+  if (selected) unitSymbol(selected,...xy(selected.x,selected.y));
+}
+
+function setZoom(value, x=canvas.clientWidth/2, y=canvas.clientHeight/2) {
+  const z=clamp(value,1,12);
+  const mx=x-canvas.clientWidth/2,my=y-canvas.clientHeight/2;
+  shiftX=mx-(mx-shiftX)*z/zoom;
+  shiftY=my-(my-shiftY)*z/zoom;
+  zoom=z;
+  if (zoom===1) shiftX=shiftY=0;
+  show("zoomLevel",Math.round(zoom*100)+"%");
+  $("zoomOut").disabled=zoom<=1; $("zoomIn").disabled=zoom>=12;
+  repaint();
+}
+function selectUnit(u, center=false) {
+  focus=u ? key(u) : null;
+  if (u && center && transform) {
+    const [x,y]=xy(u.x,u.y);
+    shiftX+=canvas.clientWidth/2-x;
+    shiftY+=canvas.clientHeight/2-y;
+  }
+  updateSelection();
+  if (u && center) $("selection").scrollIntoView({block:"nearest"});
+  repaint();
+}
+$("zoomIn").onclick=()=>setZoom(zoom*1.4);
+$("zoomOut").onclick=()=>setZoom(zoom/1.4);
+$("fit").onclick=()=>setZoom(1);
+$("clearUnit").onclick=()=>selectUnit(null);
+canvas.addEventListener("wheel", e=>{
+  if (!scene || e.ctrlKey || e.metaKey) return;
+  e.preventDefault();
+  setZoom(zoom*(e.deltaY<0?1.2:1/1.2),e.offsetX,e.offsetY);
+},{passive:false});
+canvas.ondblclick=e=>setZoom(zoom>1?1:2.5,e.offsetX,e.offsetY);
+let drag=null;
+canvas.onpointerdown=e=>{
+  if (!scene || !e.isPrimary || e.button!==0) return;
+  canvas.setPointerCapture(e.pointerId);
+  drag={id:e.pointerId,x:e.offsetX,y:e.offsetY,sx:shiftX,sy:shiftY,moved:false};
+};
+canvas.onpointermove=e=>{
+  if (!transform) return;
+  if (drag?.id===e.pointerId) {
+    const mx=e.offsetX-drag.x,my=e.offsetY-drag.y;
+    if (Math.hypot(mx,my)>4) drag.moved=true;
+    if (drag.moved) {
+      shiftX=drag.sx+mx;shiftY=drag.sy+my;
+      canvas.classList.add("drag");repaint();
+    }
+  }
+  const {w,h,left,top,dx,dy}=transform;
+  const a=(e.offsetX-left)/dx, b=(e.offsetY-top)/dy;
+  show("pos",a>=0 && a<w && b>=0 && b<h ?
+    "X "+Math.round(a+b+.25)+"  Y "+Math.round(w+b+.25-a) : "X —  Y —");
+};
+canvas.onpointerleave=()=>show("pos","X —  Y —");
+canvas.onpointerup=e=>{
+  if (drag?.id!==e.pointerId) return;
+  if (!drag.moved) {
+    const hits=hitList.map(p=>({...p,d:Math.hypot(p.x-e.offsetX,p.y-e.offsetY)}))
+      .filter(p=>p.d<=Math.max(12,p.r+4)).sort((a,b)=>a.d-b.d);
+    const first=hits[0];
+    const stack=hits.filter(p=>p.d<=first.d+1);
+    const selected=stack.findIndex(p=>key(p.u)===focus);
+    selectUnit(stack.length ? stack[(selected+1)%stack.length].u : null);
+  }
+  drag=null;canvas.classList.remove("drag");
+};
+canvas.onlostpointercapture=()=>{drag=null;canvas.classList.remove("drag");};
+new ResizeObserver(repaint).observe(canvas);
+
+let preferScreen=false;
+function discardImage() {
+  // Revoke the previous display before a new seat or frame can be painted.
+  // The opening and terminal entries intentionally have no rendered image.
+  const old=$("gameScreen");
+  if (old) {
+    old.onload=old.onerror=null;
+    old.remove();
+    old.removeAttribute("src");
+  }
+  $("screenHint").hidden=true;
+  show("screenHint","");
+}
+function picture() {
+  discardImage();
+  const player=record && perspective!==2 ? record.players[perspective] : null;
+  const available=!!player && Object.hasOwn(player,"screen_jpeg");
+  const active=available && preferScreen;
+  $("displayMode").hidden=!available;
+  $("bar").classList.toggle("captured",available);
+  pressed("screen",active);pressed("tactical",!active);
+  $("gameLayer").hidden=$("screenStatus").hidden=!active;
+  canvas.hidden=$("legend").hidden=$("tools").hidden=$("pos").hidden=active;
+  $("state").hidden=active || !record;
+  show("tip",active ? "每条记录显示一帧游戏画面" : "滚轮缩放 · 拖动地图 · 点选单位");
+  show("chooseHint",active ? "点选列表中的单位查看详情。" : "点选地图或列表中的单位查看详情。");
+  show("screenSeat",active ? sideName(perspective)+" · "+scene.country : "");
+  show("screenFrame",active ? scene.status+" · 第 "+fmt(record.frame)+" 帧" : "");
+  if (!active) return;
+  function hint(message) {
+    show("screenHint",message);
+    $("screenHint").hidden=false;
+  }
+  const raw=player.screen_jpeg;
+  if (raw==null) {
+    if (record.terminated || record.truncated) hint("本局已结束，可切换到战术图查看结算。");
+    else if (record.frame===0) hint(archive ? "等待第一帧游戏画面，请播放或前进一条。" : "等待第一帧游戏画面");
+    else hint("本条记录没有游戏画面");
+    return;
+  }
+  // Only the selected seat's bounded, inline JPEG may become an image URL.
+  const damaged="画面无法读取，请切换到战术图。";
+  if (typeof raw!=="string" || raw.length>4*1024*1024 || raw.length%4 ||
+      !raw.startsWith("/9j/") || !/^[A-Za-z0-9+/]+={0,2}$/.test(raw)) {
+    hint(damaged);
+    return;
+  }
+  const img=new Image();
+  img.id="gameScreen";
+  img.hidden=true;
+  img.alt=sideName(perspective)+" 的游戏画面，第 "+fmt(record.frame)+" 帧";
+  img.onload=()=>{ if (img.isConnected) img.hidden=false; };
+  img.onerror=()=>{ if (img.isConnected) { img.remove();hint(damaged); } };
+  $("gameLayer").append(img);
+  img.src="data:image/jpeg;base64,"+raw;
+}
+function chooseDisplay(game) {
+  if ($("displayMode").hidden || preferScreen===game) return;
+  preferScreen=game;
+  drag=null;
+  picture();
+  paint();
+}
+$("screen").onclick=()=>chooseDisplay(true);
+$("tactical").onclick=()=>chooseDisplay(false);
+
+const board=$("board");
+function expanded(on) {
+  board.classList.toggle("expanded",on);
+  document.body.toggleAttribute("data-expanded",on);
+  pressed("fullscreen",on);
+  $("fullscreen").title=on ? "退出全屏" : "全屏";
+  $("fullscreen").setAttribute("aria-label",$("fullscreen").title);
+  $("fullscreenIcon").setAttribute("href",on ? "#i-close" : "#i-full");
+  repaint();
+}
+document.addEventListener("fullscreenchange",()=>expanded(document.fullscreenElement===board));
+$("fullscreen").onclick=async()=>{
+  if (document.fullscreenElement===board) {
+    await document.exitFullscreen();
+  } else if (board.classList.contains("expanded")) {
+    expanded(false);
+  } else {
+    // A full-window layout also works on phones without the Fullscreen API.
+    try { await board.requestFullscreen(); }
+    catch { expanded(true); }
+  }
+};
+
+function display() {
+  if (!record) return;
+  const duo = !!record.players[1];
+  const hasLabels = Array.isArray(record.world?.objects);
+  $("seat1").hidden=!duo;
+  $("world").hidden=!hasLabels;
+  if ((perspective===1 && !duo) || (perspective===2 && !hasLabels)) {
+    perspective=0;focus=null;setZoom(1);
+  }
+  seats.forEach((id,i)=>pressed(id,perspective===i));
+  document.body.dataset.seat=perspective;
+  scene = perspective===2 ? worldScene(record) : playerScene(record,previous,perspective);
+  scene.raster=rasterize(scene);
+  show("episode",record.episode ?? "—");
+  show("frame",record.frame ?? "—");
+  const title=text(scene.match.title,text(scene.match.map,"战术地图"));
+  $("title").title=title;
+  show("title",title);
+  const mapInfo=[];
+  if (Array.isArray(scene.match.size)) mapInfo.push(scene.match.size.slice(0,2).join(" × "));
+  if (scene.match.fog) mapInfo.push("战争迷雾");
+  if (scene.match.map && scene.match.map!==title) mapInfo.push(scene.match.map);
+  $("mapInfo").title=mapInfo.join(" · ");
+  show("mapInfo",$("mapInfo").title);
+  show("result",scene.status);
+  $("result").classList.toggle("end",!!(record.terminated || record.truncated));
+  show("context",scene.context);
+  picture();
+  $("empty").hidden=true;
+  delete document.body.dataset.empty;
+  $("details").hidden=false;
+  updateSide(scene);
+  // Do not leave a frame of privileged imagery when switching perspectives.
+  hitList=[];
+  paint();
+}
+seats.forEach((id,i)=>$(id).onclick=()=>{
+  if (!record || $(id).hidden || i===perspective) return;
+  perspective=i;focus=null;drag=null;
+  setZoom(1);
+  show("pos","X —  Y —");
+  display();
+  $("details").scrollTop=0;
+});
+
+let count=0, cursor=-1, requested=-1, source=null, mode="live";
+let stepTimer=0, activeRequest=null, online=false, indexError="", frameError="";
+const cache=new Map();
+function controls() {
+  const playing=mode==="play", live=mode==="live";
+  const i=Math.max(0,requested);
+  $("range").max=Math.max(0,count-1);
+  $("range").value=i;
+  $("range").disabled=count<2;
+  $("range").style.setProperty("--pct", (count>1 ? i*100/(count-1) : count*100)+"%");
+  show("count", fmt(count ? i+1 : 0)+" / "+fmt(count));
+  $("prev").disabled=!count || i===0;
+  $("next").disabled=!count || i>=count-1;
+  $("play").disabled=count<2;
+  const label=playing ? "暂停" : "播放";
+  show("playText",label);
+  $("play").setAttribute("aria-label",label);
+  $("playIcon").setAttribute("href",playing ? "#i-pause" : "#i-play");
+  pressed("live",live);
+  const message=indexError || frameError;
+  $("notice").hidden=!message;
+  show("notice",message);
+  const status=archive ? (message ? "读取失败" : !count ? "离线记录" : playing ? "离线回放" : "离线 · 已暂停") :
+    message ? "正在重试" : !online ? "连接中" : !count ? "等待记录" :
+    live ? "跟随最新" : playing ? "回放中" : "已暂停";
+  show("connection",status);
+  $("connection").className="line "+(message?"gold":mode==="pause"?"small":"accent");
+}
+
+async function readJSON(path, controller) {
+  if (archive) {
+    const entry=path==="index.json" ? archive : $("archive-"+path.slice(6));
+    return JSON.parse(entry.textContent);
+  }
+  const timeout=setTimeout(()=>controller.abort(),8000);
+  try {
+    const response=await fetch(path,{cache:"no-store",signal:controller.signal,credentials:"omit"});
+    if (!response.ok) throw new Error("Unavailable");
+    return await response.json();
+  } finally { clearTimeout(timeout); }
+}
+
+async function lookup(i,controller) {
+  if (cache.has(i)) return cache.get(i);
+  const item=await readJSON("frame/"+i,controller);
+  if (!Array.isArray(item?.players) || !item.players[0]?.state) throw new Error("No player state");
+  if (!controller.signal.aborted) {
+    cache.set(i,item);
+    if (cache.size>8) cache.delete(cache.keys().next().value);
+  }
+  return item;
+}
+function schedule() {
+  clearTimeout(stepTimer);
+  if (mode!=="play" || activeRequest) return;
+  if (cursor>=count-1) { mode="pause";controls();return; }
+  stepTimer=setTimeout(()=>go(cursor+1),200/Number($("speed").value));
+}
+
+async function go(i) {
+  if (!count) return;
+  i=clamp(i,0,count-1);
+  clearTimeout(stepTimer);
+  requested=i;
+  controls();
+  if (activeRequest) activeRequest.abort();
+  const own=new AbortController();
+  activeRequest=own;
+  try {
+    const row=await lookup(i,own);
+    if (own!==activeRequest) return;
+    let last=null;
+    if (i>0 && (row.terminated || row.truncated) && row.players.some(p=>!p?.state?.obs)) {
+      // Only use the preceding entry in this episode. Never fill the final
+      // player map with observer state, even if world labels are present.
+      try { last=await lookup(i-1,own); } catch { /* Score alone is sufficient. */ }
+      if (own!==activeRequest) return;
+    }
+    if (!record || record.episode!==row.episode || row.frame===0) {
+      focus=null;setZoom(1);
+    }
+    record=row;previous=last;cursor=i;
+    display();
+    frameError="";
+  } catch {
+    if (own!==activeRequest) return;
+    frameError=archive ? "无法读取第 "+fmt(i+1)+" 条离线记录。" :
+      "暂时读不到第 "+fmt(i+1)+" 条记录，正在重新读取。";
+    if (mode==="play") mode="pause";
+  } finally {
+    if (own===activeRequest) {
+      activeRequest=null;
+      controls();
+      schedule();
+    }
+  }
+}
+
+function manual(i) {mode="pause";go(i);}
+function play() {
+  if (count<2) return;
+  if (mode==="play") {mode="pause";clearTimeout(stepTimer);controls();return;}
+  mode="play";
+  go(requested>=count-1 ? 0 : requested+1);
+}
+function follow() {
+  if (archive) { manual(count-1);return; }
+  mode="live";clearTimeout(stepTimer);controls();
+  if (count) go(count-1);
+}
+$("prev").onclick=()=>manual(requested-1);
+$("next").onclick=()=>manual(requested+1);
+$("range").oninput=e=>manual(+e.target.value);
+$("speed").onchange=schedule;
+$("play").onclick=play;
+$("live").onclick=()=>{
+  if (mode==="live") {mode="pause";controls();}
+  else follow();
+};
+document.addEventListener("keydown",e=>{
+  if (e.key==="Escape" && board.classList.contains("expanded")) {
+    if (!document.fullscreenElement) expanded(false);
+    return;
+  }
+  if (e.altKey || e.ctrlKey || e.metaKey || e.target.matches("input,select,button")) return;
+  switch(e.key) {
+    case " ":play();break;
+    case "ArrowLeft":manual(requested-1);break;
+    case "ArrowRight":manual(requested+1);break;
+    case "Home":manual(0);break;
+    case "End":follow();break;
+    case "+":case "=":if (!canvas.hidden) setZoom(zoom*1.4);break;
+    case "-":if (!canvas.hidden) setZoom(zoom/1.4);break;
+    case "Escape":selectUnit(null);break;
+    default:return;
+  }
+  e.preventDefault();
+});
+
+function clearRecord() {
+  if (activeRequest) activeRequest.abort();
+  activeRequest=null;clearTimeout(stepTimer);cache.clear();
+  frameError="";cursor=requested=-1;
+  mode=archive ? "pause" : "live";perspective=0;
+  record=previous=scene=focus=drag=null;
+  preferScreen=false;
+  picture();
+  $("state").hidden=$("world").hidden=$("seat1").hidden=true;
+  $("empty").hidden=false;
+  document.body.dataset.empty="";
+  $("details").hidden=true;
+  $("roster").replaceChildren();
+  pressed("seat0",true);
+  document.body.dataset.seat=0;
+  show("episode","—");show("frame","—");show("title","战术地图");show("mapInfo","等待首条记录");
+  setZoom(1);paint();
+}
+
+async function poll() {
+  try {
+    const index=await readJSON("index.json",new AbortController());
+    if (!Number.isSafeInteger(index?.count) || index.count<0) throw new Error("Invalid index");
+    const name=text(index.name,"本地记录");
+    if (source!==name || index.count<count) clearRecord();
+    source=name;count=index.count;online=true;indexError="";
+    show("filename",name);$("filename").title=name;
+    if (archive) {
+      $("live").hidden=true;
+      manual(0);
+      return;
+    }
+    if (!activeRequest && count) {
+      if (mode==="live" && (cursor!==count-1 || frameError)) go(count-1);
+      else if (frameError) go(requested);
+    }
+  } catch {
+    indexError=archive ? "无法读取离线文件中的记录目录。" :
+      "无法读取本地记录。请确认观战服务仍在运行，页面会自动重连。";
+  } finally {
+    controls();
+    if (!archive) setTimeout(poll,document.hidden?1400:750);
+  }
+}
+if (archive) $("live").hidden=true;
+controls();
+poll();
+</script>
+</body>
+</html>

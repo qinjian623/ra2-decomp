@@ -309,6 +309,16 @@ def trial_text(chinese=False, extra=None):
     # command handlers still ask StringTable for messages at run time.
     labels = {
         **match_labels,
+        # Reused training engines keep missing strings until the table is unloaded.
+        # Supply both player slots on the practice board, including its loading screen.
+        "GUI:LoadingEx": "正在加载" if chinese else "Loading",
+        "GUI:SkirmishGame": "遭遇战" if chinese else "Skirmish",
+        "Name:Americans": "美国" if chinese else "United States",
+        "Name:Alliance": "韩国" if chinese else "Korea",
+        "Name:Para": "伞兵" if chinese else "Paratroopers",
+        "Name:BEAGLE": "黑鹰战机" if chinese else "Black Eagle",
+        "LoadBrief:USA": "地面演练，红方" if chinese else "Ground exercise, red team",
+        "LoadBrief:Korea": "地面演练，蓝方" if chinese else "Ground exercise, blue team",
         "Name:Watch": "哨塔" if chinese else "Sentry",
         "Name:Revenue": "收入站" if chinese else "Revenue office",
         "Name:Clinic": "救护站" if chinese else "Clinic",

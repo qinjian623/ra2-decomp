@@ -35,6 +35,9 @@ bash macos/native/verify.sh build/personal --private
 按[安装和运行说明](../linux/ai/skirmish/README.md#在-mac-上运行一局)安装同一提交的 Python 包，指定 `--engine "/Applications/RA2.app"` 和 `--game-dir`。
 个人版可以直接使用应用里的 `Contents/Resources/GameData`。脚本使用独立的临时玩家目录和离屏绘图，不会操作当前窗口或改动存档。
 
+构建号 7 和 SDK 0.3.0 还支持[强化学习与双人对战](../linux/ai/skirmish/README.md#强化学习与双人对战)。
+记录对局时可选双方游戏画面。在另一个终端运行 `ra2-watch battle.jsonl --open` 可以[实时观战或回放](../linux/ai/skirmish/README.md#记录和观战)。
+
 ## 设置和存档
 
 原生版将用户文件写入 `~/Library/Application Support/RA2 Native/Player/`。游戏菜单使用 `Settings` 和 `Saves`，命令行战役的快速存档在 `Campaigns/<关卡名>`。替换应用前可备份整个 `Player` 目录。

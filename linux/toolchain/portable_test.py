@@ -36,9 +36,17 @@ def check_bot_skirmish(folder, root, env):
     assert files == {"__init__.py", "__main__.py", "game.py", "commander.py", "economy.py",
                      "maneuvers.py", "mining.py", "operations.py", "support.py",
                      "rendezvous.py", "volley.py",
+                     "rl.py", "features.py", "journal.py", "watch.py", "watch.html", "benchmark.py",
                      "runner.py", "example.py", "pyproject.toml", "tactics.py", "video.py", "README.md"}, files
     assert all(p.is_file() and not p.is_symlink() for p in package.iterdir())
     assert "(linux/ai/skirmish/README.md)" in (folder / "README.md").read_text(encoding="utf-8")
+    watch = [folder / "ra2", "--watch-skirmish"]
+    help_text = subprocess.check_output([*watch, "--help"], cwd=root, env=env, text=True, timeout=15)
+    assert "--export" in help_text and "--open" in help_text, help_text
+    journal = root / "对局.jsonl"
+    journal.write_text('{"format":"ra2.battle.v1","players":[{"state":{"frame":0}}],"frame":0}\n', encoding="utf-8")
+    subprocess.run([*watch, journal.name, "--export", "回放.html"], cwd=root, env=env, check=True, timeout=15)
+    assert 'id="archive-0"' in (root / "回放.html").read_text(encoding="utf-8")
 
     # Invoke the moved Python package from a different directory. An invalid
     # install must reach the bundled engine without needing any retail files.

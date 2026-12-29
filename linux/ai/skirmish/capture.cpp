@@ -98,11 +98,11 @@ void Capture::follow(int home, const std::string& name)
     if (dx || dy) TacticalMap->Set_Tactical_Position(Point2D(current.X + dx, current.Y + dy));
 }
 
-bool Capture::write_frame()
+bool Capture::write_frame(bool consume)
 {
     if (fd < 0) return true;
     if (!fresh) return false;
-    fresh = false;
+    if (consume) fresh = false;
     size_t offset = 0;
     while (offset < pixels.size()) {
         const auto n = ::write(fd, pixels.data() + offset, pixels.size() - offset);

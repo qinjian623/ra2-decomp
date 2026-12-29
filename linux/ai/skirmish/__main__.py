@@ -17,7 +17,8 @@ def play(args):
     policy = strategy_policy(args.strategy, args.tank_delay)
     return play_match(args.game_dir, engine=args.engine, policy=policy, seed=args.seed, map_name=args.map,
                       swap=args.swap, player=args.player, enemy=args.enemy, limit=args.limit,
-                      ticks=args.ticks, record=args.record, video=args.video, follow=args.follow)
+                      ticks=args.ticks, record=args.record, video=args.video, follow=args.follow, fog=args.fog,
+                      record_screen=args.record_screen, record_world=args.record_world)
 
 
 def series(args):
@@ -82,6 +83,9 @@ def main():
     parser.add_argument("--limit", type=int, default=36000)
     parser.add_argument("--ticks", type=int, default=12, help="Frames between decisions")
     parser.add_argument("--record", type=Path, help="New JSONL file of player observations and orders")
+    parser.add_argument("--record-screen", action="store_true", help="Include the player display in --record (Pillow)")
+    parser.add_argument("--record-world", action="store_true", help="Include hidden map and both armies in --record")
+    parser.add_argument("--fog", action="store_true", help="Return explored cells to fog after units leave")
     parser.add_argument("--video", type=Path, help="New silent MP4 of the player display (requires FFmpeg)")
     parser.add_argument("--follow", metavar="TYPE", help="Follow a friendly unit type, e.g. BORIS, even without video")
     args = parser.parse_args()
@@ -89,6 +93,8 @@ def main():
         parser.error("Expected ticks 1..4096, positive frame limit and non-negative tank delay")
     if args.jobs < 1:
         parser.error("--jobs must be positive")
+    if (args.record_screen or args.record_world) and args.record is None:
+        parser.error("--record-screen and --record-world require --record FILE")
     try:
         if args.list_maps:
             for row in list_maps(args.game_dir, engine=args.engine):
@@ -105,7 +111,7 @@ def main():
         outcome = play(args)
         print(json.dumps(outcome, ensure_ascii=False))
         return 0 if outcome["result"] in ("victory", "defeat") else 2
-    except (ValueError, OSError, RuntimeError) as exc:
+    except (ValueError, OSError, RuntimeError, ImportError) as exc:
         print(f"skirmish: {exc}", file=sys.stderr)
         return 1
 

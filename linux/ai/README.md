@@ -1,6 +1,7 @@
 # 用 Python 控制地面演练
 
-要在已安装的《尤里的复仇》里对战“疯狂的敌人”，请看[原版遭遇战脚本](skirmish/README.md)。
+已安装的《尤里的复仇》可以对战“疯狂的敌人”，也可以在原版地图上运行 [Gymnasium 和双人对战](skirmish/README.md#强化学习与双人对战)，
+并用浏览器[观战和回放](skirmish/README.md#记录和观战)。
 Linux 便携包的命令是 `./ra2 --bot-skirmish --game-dir DIR`。下文介绍单独的演练模式。
 
 程序在 Linux 上启动原引擎，生成一张两人地面地图。脚本可以建基地、造兵、采矿、侦察和作战。

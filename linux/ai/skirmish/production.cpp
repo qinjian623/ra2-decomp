@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "production.h"
+#include "view.h"
 #include <algorithm>
 #include <ostream>
 #include "always.h"
@@ -136,40 +137,18 @@ const char* pending_placement()
     return nullptr;
 }
 
-bool visible(int x, int y)
-{
-    if (x < 0 || y < 0 || x >= MAP_CELL_W || y >= MAP_CELL_H) return false;
-    const Cell p(x, y);
-    if (!Map.In_Radar(p) || !Map.Is_Valid(p) || !Map.In_Local_Radar(p, false)) return false;
-    const auto coord = Map[p].Cell_Coord();
-    return !Map.Is_Shrouded(coord) && (!Scen->Special.IsFogOfWar || !Map.Is_Fogged(coord));
-}
-
-bool surveyed(int x, int y)
-{
-    if (!visible(x, y)) return false;
-    // Match write_survey's height and bridge visibility checks.
-    const auto& cell = Map[Cell(x, y)];
-    if (cell.IsUnderBridge) {
-        auto deck = cell.Cell_Coord();
-        deck.Z += BRIDGE_LEPTON_HEIGHT;
-        if (Map.Is_Shrouded(deck)) return false;
-    }
-    return Map.In_Local_Radar(&cell, true);
-}
-
 bool legal(const BuildingTypeClass* type, int x, int y)
 {
-    if (!visible(x, y)) return false;
+    if (!surveyed(x, y)) return false;
     // Check the complete foundation and any extra occupied cells before the
     // engine tests terrain, obstructions and distance from the player's base.
     for (int dx = 0; dx < type->Width(); ++dx)
         for (int dy = 0; dy < type->Height(); ++dy)
-            if (!visible(x + dx, y + dy)) return false;
+            if (!surveyed(x + dx, y + dy)) return false;
     const auto* footprint = type->Occupy_List(true);
     if (!footprint || *footprint == REFRESH_EOL) return false;
     for (const auto* p = footprint; *p != REFRESH_EOL; ++p)
-        if (!visible(x + p->X, y + p->Y)) return false;
+        if (!surveyed(x + p->X, y + p->Y)) return false;
     const Cell cell(x, y);
     return type->Legal_Placement(cell, PlayerPtr) &&
            Map.Passes_Proximity_Check(type, PlayerPtr->HeapID, footprint, cell);
@@ -194,7 +173,7 @@ int shore_penalty(const BuildingTypeClass* type, int x, int y)
     for (int i = x - 1; i <= x + width; ++i)
         for (int j = y - 1; j <= y + height; ++j) {
             if (i != x - 1 && i != x + width && j != y - 1 && j != y + height) continue;
-            if (!visible(i, j) || Map[Cell(i, j)].Land_Type() != LAND_WATER ||
+            if (!surveyed(i, j) || Map[Cell(i, j)].Land_Type() != LAND_WATER ||
                 !Map[Cell(i, j)].Is_Clear_To_Move(SPEED_FLOAT, true, true, -1, MZONE_WATER))
                 ++blocked;
         }
@@ -207,7 +186,7 @@ int placement_penalty(const BuildingTypeClass* type, int x, int y)
 {
     const int width = type->Width(), height = type->Height();
     const Cell exit(x + width, y + 1);
-    if (vehicle_exit(type) && (!visible(exit.X, exit.Y) ||
+    if (vehicle_exit(type) && (!surveyed(exit.X, exit.Y) ||
         !Map[exit].Is_Clear_To_Move(SPEED_TRACK, true, true, -1, MZONE_NORMAL, Map[Cell(x, y)].Height)))
         return -1;
     int touching = 0;
@@ -228,7 +207,7 @@ int placement_penalty(const BuildingTypeClass* type, int x, int y)
     for (int dx = -radius; dx <= radius; ++dx)
         for (int dy = -radius; dy <= radius; ++dy) {
             const int squared = dx * dx + dy * dy;
-            if (squared >= distance || !visible(exit.X + dx, exit.Y + dy)) continue;
+            if (squared >= distance || !surveyed(exit.X + dx, exit.Y + dy)) continue;
             const auto& cell = Map[Cell(exit.X + dx, exit.Y + dy)];
             if (cell.Land == LAND_TIBERIUM && cell.OverlayData) distance = squared;
         }
@@ -320,7 +299,7 @@ void write_production(std::ostream& out)
     out << "}}";
 }
 
-const char* produce(const std::string& name)
+const char* produce(const std::string& name, bool check_only)
 {
     if (!active()) return "not_active";
     const TechnoTypeClass* type = nullptr;
@@ -336,11 +315,12 @@ const char* produce(const std::string& name)
         int x, y;
         if (shipyard(building) && !choose(building, x, y, true)) return "no_site";
     }
+    if (check_only) return nullptr;
     return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::PRODUCE, type->Fetch_RTTI(),
                                   type->Fetch_Heap_ID(), type->Naval)) ? nullptr : "queue_full";
 }
 
-static const char* queue_placement(int x, int y, const Cell* towards)
+static const char* queue_placement(int x, int y, const Cell* towards, bool check_only)
 {
     const auto* type = ready();
     if (!type) return "not_ready";
@@ -350,25 +330,26 @@ static const char* queue_placement(int x, int y, const Cell* towards)
     if (x == -1 && y == -1) {
         if (!choose(type, x, y, false, towards)) return "no_site";
     } else if (!legal(type, x, y)) return "invalid_site";
+    if (check_only) return nullptr;
     return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::PLACE, RTTI_BUILDING,
                                   type->Fetch_Heap_ID(), type->Naval, Cell(x, y))) ? nullptr : "queue_full";
 }
 
-const char* place(int x, int y)
+const char* place(int x, int y, bool check_only)
 {
     if (!active()) return "not_active";
-    return queue_placement(x, y, nullptr);
+    return queue_placement(x, y, nullptr, check_only);
 }
 
-const char* place_near(int x, int y)
+const char* place_near(int x, int y, bool check_only)
 {
     if (!active()) return "not_active";
     if (!surveyed(x, y)) return "not_visible";
     const Cell target(x, y);
-    return queue_placement(-1, -1, &target);
+    return queue_placement(-1, -1, &target, check_only);
 }
 
-const char* cancel_ready()
+const char* cancel_ready(bool check_only)
 {
     if (!active()) return "not_active";
     const auto* type = ready();
@@ -386,6 +367,7 @@ const char* cancel_ready()
     if (choose(type, x, y)) return "site_available";
     // Same single-item right click as the sidebar. The engine checks the
     // factory's BuildCat and object ID again and refunds the paid balance.
+    if (check_only) return nullptr;
     return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::ABANDON, RTTI_BUILDINGTYPE,
                                   id, type->Naval)) ? nullptr : "queue_full";
 }

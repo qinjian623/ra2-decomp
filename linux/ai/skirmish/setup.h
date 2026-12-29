@@ -9,5 +9,7 @@ namespace ra2::bot {
 void list_maps(std::ostream& out);
 bool list_countries(std::ostream& out);
 bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
-                 const std::string& enemy, const std::string& follow, std::ostream& info);
+                 const std::string& enemy, const std::string& follow, bool fog, int seat, std::ostream& info);
+// Reuse the selected map, country slots and installed archives.
+bool restart_match(int seed, int seat);
 } // namespace ra2::bot

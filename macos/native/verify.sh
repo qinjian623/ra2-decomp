@@ -156,6 +156,10 @@ if [[ $(bundle_property CFBundleVersion) -ge 3 ]]; then
         if [[ $(bundle_property CFBundleVersion) -ge 6 ]]; then
             check_invalid_args --game-dir . --bot-skirmish --seed -1
             check_invalid_args --game-dir . --bot-skirmish --follow ""
+            if [[ $(bundle_property CFBundleVersion) -ge 7 ]]; then
+                check_invalid_args --game-dir . --bot-skirmish --reuse --peer 0 1
+                check_invalid_args --game-dir . --bot-skirmish --screen-fd -1
+            fi
             # The protocol must use only the explicit path, even in a personal copy.
             rc=0
             "$bin/RA2" --game-dir "$work/tmp" --bot-skirmish --list-maps >"$work/bot.log" 2>&1 || rc=$?

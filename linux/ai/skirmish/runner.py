@@ -3,11 +3,11 @@
 from collections import Counter
 from contextlib import nullcontext
 from functools import partial
-import json
 from pathlib import Path
 
 from .commander import Commander
-from .game import Battle, ENGINE, number
+from .game import Battle, ENGINE, _batch, number
+from .journal import Recorder
 from .rendezvous import Rendezvous
 from .video import recording
 from .volley import Volley
@@ -28,7 +28,7 @@ def strategy_policy(strategy, tank_delay=None):
 
 def play(game_dir, *, policy=None, strategy=None, engine=ENGINE, player="Russians", enemy="Americans",
          map_name=None, seed=12345, swap=False, ticks=12, limit=36000, record=None, video=None,
-         survey_ticks=180, follow=None):
+         survey_ticks=180, follow=None, fog=False, record_world=False, record_screen=False):
     """Run one offline match. policy(match, arsenal=...) returns an object with decide(state).
 
     Select an included strategy or pass a custom policy factory. Each decision
@@ -48,14 +48,18 @@ def play(game_dir, *, policy=None, strategy=None, engine=ENGINE, player="Russian
         record = Path(record)
         if video is not None and record.resolve() == Path(video).resolve():
             raise ValueError("record and video need different output files")
+    if video is not None and record_screen:
+        raise ValueError("Choose video or record_screen, both require the display pipe")
+    journal = Recorder(record, labels=record_world, record_world=record_world, record_screen=record_screen)
     errors = Counter()
     commands = Counter()
     first_contact = None
     with (
         recording(video) as pipe,
-        record.open("x", encoding="utf-8") if record is not None else nullcontext() as log,
+        journal if journal else nullcontext() as log,
         Battle(game_dir, engine=engine, seed=seed, map_name=map_name, swap=swap,
-               player=player, enemy=enemy, capture_fd=pipe, survey_ticks=survey_ticks, follow=follow) as game,
+               player=player, enemy=enemy, capture_fd=pipe, survey_ticks=survey_ticks, follow=follow,
+               fog=fog, reusable=record_world, labels=record_world, screens=record_screen) as game,
     ):
         bot = policy(game.match, arsenal=game.arsenal)
         state = game.state
@@ -64,10 +68,9 @@ def play(game_dir, *, policy=None, strategy=None, engine=ENGINE, player="Russian
             if running and first_contact is None and state["obs"]["contacts"]:
                 first_contact = state["frame"]
             advance = min(ticks, limit - state["frame"]) if running else 0
-            actions = list(bot.decide(state)) if advance else []
+            actions = _batch(bot.decide(state)) if advance else ()
             if log:
-                log.write(json.dumps({"state": state, "actions": actions, "ticks": advance},
-                                     ensure_ascii=False, separators=(",", ":")) + "\n")
+                log.decision(game, actions, advance)
             if not advance:
                 break
             commands.update(cmd[0] for cmd in actions)

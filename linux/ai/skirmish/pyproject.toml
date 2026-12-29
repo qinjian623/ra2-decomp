@@ -4,12 +4,21 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ra2skirmish"
-version = "0.2.0"
-description = "Python controls for offline skirmishes against the installed game AI on Linux and Apple silicon"
+version = "0.3.0"
+description = "Offline skirmish controls, self-play, recording and optional Gymnasium environments"
 requires-python = ">=3.10"
 license = "GPL-3.0-or-later"
+
+[project.optional-dependencies]
+rl = ["gymnasium>=1.0,<2", "numpy>=1.24", "Pillow>=10"]
+
+[project.scripts]
+ra2-watch = "ra2skirmish.watch:main"
 
 [tool.setuptools]
 packages = ["ra2skirmish"]
 package-dir = {ra2skirmish = "."}
 include-package-data = false
+
+[tool.setuptools.package-data]
+ra2skirmish = ["watch.html"]

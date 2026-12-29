@@ -15691,7 +15691,7 @@
 +		[](const void * key, const void * row) { return stricmp((const char *)key, ((const CSFLabel *)row)->Name); });
  	if (found) {
  		if (extra) {
-@@ -356,4 +331,14 @@
+@@ -356,7 +331,23 @@
  		return Values[found->FirstValueIndex];
  	}
 +	return NULL;
@@ -15704,30 +15704,41 @@
 +	if (!Labels) {
 +		return L"***FATAL*** String Manager failed to initilaized properly";
 +	}
- 	CSFString * string = new CSFString;
- 	swprintf(string->Text, L"MISSING:\'%hs\'", label, file, line);
-@@ -428,5 +413,5 @@
+-	CSFString * string = new CSFString;
+-	swprintf(string->Text, L"MISSING:\'%hs\'", label, file, line);
++	// A missing name can be requested by the same rule on every map reload.
++	// Reuse its diagnostic until Unload clears the owning list.
++	CSFString missing{};
++	swprintf(missing.Text, L"MISSING:'%hs'", label ? label : "");
++	for (auto * entry = LastLoadedString; entry; entry = entry->PreviousEntry) {
++		if (!wcscmp(missing.Text, entry->Text)) return entry->Text;
++	}
++	CSFString * string = new CSFString(missing);
+ 	DebugString("***NO_STRING*** '%s' -> file:%s line:%d\n", label, file, line);
+ 	string->PreviousEntry = LastLoadedString;
+ 	LastLoadedString = string;
+@@ -428,5 +419,5 @@
  void __fastcall FUN_00735060(wchar_t * dest, char const * src, int max)
  {
 -	while (*src && max) {
 +	while (max && *src) {
  		*dest++ = (unsigned char)*src++;
  		if (max != -1) {
-@@ -440,5 +425,5 @@
+@@ -440,5 +431,5 @@
  void __fastcall WideToCharString(char * dest, wchar_t const * src, int max)
  {
 -	while (*src && max) {
 +	while (max && *src) {
  		*dest++ = (char)*src++;
  		if (max != -1) {
-@@ -461,5 +446,5 @@
+@@ -461,5 +452,5 @@
  	}
  	char * buffer = DAT_00B0FE94[DAT_00B1CF90];
 -	WideToCharString(buffer, text, 0x400);
 +	WideToCharString(buffer, text, 0x3FF);
  	buffer[0x3FF] = 0;
  	DAT_00B1CF90 = (DAT_00B1CF90 + 1) & 7;
-@@ -467,4 +452,14 @@
+@@ -467,4 +458,14 @@
  }
  
 +// Keep separate slots for comparisons that convert both operands.
@@ -15742,7 +15753,7 @@
 +
  // FUNCTION: GAMEMD 0x00735120
  wchar_t * __fastcall Narrow_To_Wide(char const * text)
-@@ -474,5 +469,9 @@
+@@ -474,5 +475,9 @@
  	}
  	wchar_t * buffer = DAT_00B13F24[DAT_00B1CF94];
 -	FUN_00735060(buffer, text, 0x400);
@@ -18768,9 +18779,11 @@
 +#include "ra2_ddraw.h"
  #include "_bench.h"
  #include "_keyboar.h"
-@@ -206,7 +207,14 @@
+@@ -206,7 +207,16 @@
  extern void Multiplayer_Debug_Print(bool);
  
++// Scripted offline games have no cursor to keep visible during a load.
++bool OfflineBattleDisplay = false;
 +// Only set during an offline, generated ground training step.
 +void (*TrialGroundFrame)() = nullptr;
 +
@@ -18783,7 +18796,7 @@
 +
  	Surface * oldpage = LogicalSurface;
  	LogicalSurface = CompositeSurface;
-@@ -218,2 +226,8 @@
+@@ -218,2 +228,8 @@
  	DrawFlags = GS_REDRAW_DIRTY;
 +	if (TrialGroundFrame) {
 +		TrialGroundFrame();
@@ -18792,3 +18805,12 @@
 +		return;
 +	}
  
+@@ -392,7 +408,7 @@
+ 	VisibleSurface->Blit_From(dest_rect, *surface, src_rect, false, _dialog_count == 0);
+ 
+ 	if (flip_mouse && MouseCursor != NULL) {
+-		Sleep(50);
++		if (!OfflineBattleDisplay) Sleep(50);
+ 		MouseCursor->Erase_Mouse(surface, false);
+ 	}
+ 	}

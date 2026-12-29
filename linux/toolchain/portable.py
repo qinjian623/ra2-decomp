@@ -20,7 +20,8 @@ ROOT = HERE.parents[1]
 PROGRAMS = ("ra2", "ra2-preview", "ra2_bootstrap_test")
 BOT_FILES = ("__init__.py", "fixtures.py", "ra2_env.py", "demo.py", "scout.py", "train_scout.py",
              "replay.py", "replay.template.html", "README.md",
-             "skirmish/__init__.py", "skirmish/__main__.py", "skirmish/game.py",
+             "skirmish/__init__.py", "skirmish/__main__.py", "skirmish/game.py", "skirmish/benchmark.py",
+             "skirmish/rl.py", "skirmish/features.py", "skirmish/journal.py", "skirmish/watch.py", "skirmish/watch.html",
              "skirmish/commander.py", "skirmish/economy.py", "skirmish/tactics.py",
              "skirmish/operations.py", "skirmish/support.py", "skirmish/mining.py", "skirmish/maneuvers.py",
              "skirmish/rendezvous.py", "skirmish/volley.py",
@@ -35,17 +36,21 @@ export RA2_LINUX_DEPS="$root/build/linux-deps"
 export PYTHONDONTWRITEBYTECODE=1 PYTHONNOUSERSITE=1
 export SDL_APP_ID="${SDL_APP_ID:-ra2-decomp-trials}"
 case "${1-}" in
-    --bot|--bot-skirmish|--bot-replay|--train-scout)
-        # Keep relative output paths in the caller's directory. Only the
-        # trainer needs packages installed in the active Python environment.
+    --bot|--bot-skirmish|--watch-skirmish|--bot-replay|--train-scout)
+        # Keep paths relative to the caller. Only training and JPEG capture
+        # need packages installed in the active Python environment.
         flags=-IBS
         case "$1" in
             --bot) module=linux.ai.demo ;;
             --bot-skirmish)
                 # A custom --engine must choose its own binary and loader.
                 unset RA2_BUILD_DIR RA2_LINUX_DEPS
+                for opt in "$@"; do
+                    if [ "$opt" = --record-screen ]; then flags=-IB; fi
+                done
                 module=linux.ai.skirmish ;;
             --bot-replay) module=linux.ai.replay ;;
+            --watch-skirmish) module=linux.ai.skirmish.watch ;;
             --train-scout) module=linux.ai.train_scout; flags=-IB ;;
         esac
         shift
@@ -215,6 +220,8 @@ def package(args):
             guide.write("\n## 离线机器人\n\n运行 `./ra2 --bot-skirmish --game-dir DIR`，让脚本在原版地图上"
                         "按原版规则对战游戏自带的“疯狂”电脑（最高难度）。"
                         "请将 `DIR` 换成自己已安装的《尤里的复仇》1.001 目录。"
+                        "加上 `--record battle.jsonl` 记录对局。另开终端运行 "
+                        "`./ra2 --watch-skirmish battle.jsonl --open` 在浏览器中观战。"
                         "选图、录像和脚本用法见[原版遭遇战说明](linux/ai/skirmish/README.md)。\n\n"
                         "运行 `./ra2 --bot` 可用 Python 标准库完成一局双人基地战演练。"
                         "演练使用生成的地图和规则，无需安装原版游戏。"
