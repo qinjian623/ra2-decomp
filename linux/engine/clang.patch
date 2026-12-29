@@ -3060,6 +3060,13 @@
 +			if (AllowVoice && Rule->MoveFlash) {
  				Coord coord = cell;
  				coord.Z = Map.Get_Height_GL(coord);
+@@ -2143,5 +2143,5 @@
+ 			clear = false;
+ 		}
+-		if (Get_Mission() == MISSION_CAPTURE && RTTI == RTTI_INFANTRY && ((InfantryClass *)this)->Class->Occupier && NavCom != NULL && (NavCom->AbstractFlags & 2) && ((ObjectClass *)NavCom)->IsActive && ((ObjectClass *)NavCom)->Strength > 0 && ((ObjectClass *)NavCom)->Get_Mission() != MISSION_DECONSTRUCTION) {
++		if (!all && Get_Mission() == MISSION_CAPTURE && RTTI == RTTI_INFANTRY && ((InfantryClass *)this)->Class->Occupier && NavCom != NULL && (NavCom->AbstractFlags & 2) && ((ObjectClass *)NavCom)->IsActive && ((ObjectClass *)NavCom)->Strength > 0 && ((ObjectClass *)NavCom)->Get_Mission() != MISSION_DECONSTRUCTION) {
+ 		} else if (clear) {
+ 			unknown_5A0 = NULL;
 @@ -2470,5 +2470,5 @@
  		IsIdle = false;
  
