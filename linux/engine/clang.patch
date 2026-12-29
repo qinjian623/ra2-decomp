@@ -2821,28 +2821,95 @@
 +		m = ra2_copy_bits<Matrix3DStruct>((Get_Slope_Matrix() * BASECLASS::Draw_Matrix(key)));
  	}
  	return(m);
-@@ -652,5 +652,5 @@
+@@ -401,12 +401,20 @@
+ }
+ 
++static bool current_drive(FootClass const * unit, ILocomotion * drive)
++{
++	return unit != NULL && unit->IsActive && unit->Locomotion.GetInterfacePtr() == drive;
++}
++
+ // FUNCTION: GAMEMD 0x004B0500
+ boolean STDMETHODCALLTYPE DriveLocomotionClass::Process(void)
+ {
++	// A Chrono Miner can switch back to teleportation during a docking callback.
++	// Keep this drive alive until Process returns and leave the new route alone.
++	ILocomotionPtr keep_alive(static_cast<ILocomotion *>(this));
+ 	Set_Slope(LinkedTo->Get_Cell_Ptr()->Ramp);
+ 
+ 	if (TrackNumber != -1 && IsDriving) {
+ 		if (While_Moving()) return(false);
+-		if (!LinkedTo->IsActive) return(false);
++		if (!current_drive(LinkedTo, this)) return(false);
+ 		if (TrackNumber == -1 && (Is_Moving() || LinkedTo->Path[0] != FACING_NONE) && (LinkedTo->Fetch_RTTI() != RTTI_UNIT || !((UnitClass*)LinkedTo)->IsDumping)) {
+ 			bool res = false;
+@@ -419,7 +427,7 @@
+ 			Start_Of_Move(res);
+ 			if (res) return(false);
+-			if (!LinkedTo->IsActive) return(false);
++			if (!current_drive(LinkedTo, this)) return(false);
+ 			While_Moving(true);
+-			if (LinkedTo == NULL || !LinkedTo->IsActive) return(false);
++			if (!current_drive(LinkedTo, this)) return(false);
+ 		}
+ 	} else {
+@@ -439,5 +447,5 @@
+ 					IsRotating = false;
+ 					LinkedTo->Per_Cell_Process(PCP_ROTATION);
+-					if (!LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
++					if (!current_drive(LinkedTo, this) || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
+ 				}
+ 
+@@ -446,5 +454,5 @@
+ 						if (LinkedTo->IsInPlayfield && LinkedTo->Mission != MISSION_ENTER && Is_Moving() && !LinkedTo->Is_In_Same_Zone(DestinationCoord)) {
+ 							Stop_Driver();
+-							if (Abandon_Navigation()) {
++							if (Abandon_Navigation() || !current_drive(LinkedTo, this)) {
+ 								return(false);
+ 							}
+@@ -453,7 +461,7 @@
+ 							Start_Of_Move(res);
+ 							if (res) return(false);
+-							if (!LinkedTo->IsActive) return(false);
++							if (!current_drive(LinkedTo, this)) return(false);
+ 							While_Moving();
+-							if (LinkedTo == NULL || !LinkedTo->IsActive) return(false);
++							if (!current_drive(LinkedTo, this)) return(false);
+ 						}
+ 					} else if (LinkedTo->IsSinking) {
+@@ -652,5 +660,5 @@
  			Cell c = tube->Exit;
  			HeadToCoord = c.As_Coord();
 -			memcpy((char*)&LinkedTo->Path, (char*)&LinkedTo->Path[1], sizeof(LinkedTo->Path[0]) * (CONQUER_PATH_MAX-1));
 +			memmove((char*)&LinkedTo->Path, (char*)&LinkedTo->Path[1], sizeof(LinkedTo->Path[0]) * (CONQUER_PATH_MAX-1));
  			LinkedTo->Path[CONQUER_PATH_MAX-1] = FACING_NONE;
  			LinkedTo->CurrentTube = tubenum;
-@@ -826,5 +826,5 @@
+@@ -823,8 +831,8 @@
+ 								LinkedTo->Per_Cell_Process(PCP_END);
+ 								IsDriving = false;
+-								if (!LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
++								if (!current_drive(LinkedTo, this) || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(false);
  								if (Start_Driver(c)) {
  									LinkedTo->Set_Speed(oldspeed);
 -									memcpy((char*)&LinkedTo->Path, (char*)&LinkedTo->Path[1], sizeof(LinkedTo->Path[0]) * (CONQUER_PATH_MAX-1));
 +									memmove((char*)&LinkedTo->Path, (char*)&LinkedTo->Path[1], sizeof(LinkedTo->Path[0]) * (CONQUER_PATH_MAX-1));
  									LinkedTo->Path[CONQUER_PATH_MAX-1] = FACING_NONE;
  								}
-@@ -1162,5 +1162,5 @@
+@@ -894,5 +902,5 @@
+ 
+ 				LinkedTo->Per_Cell_Process(PCP_END);
+-				if (LinkedTo == NULL || !LinkedTo->IsActive || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(true);
++				if (!current_drive(LinkedTo, this) || LinkedTo->IsInLimbo || LinkedTo->IsFalling) return(true);
+ 
+ 				if (arrived) {
+@@ -1162,5 +1170,5 @@
  
  	if (DirType(DIR_MIN) < (LinkedTo->PrimaryFacing.Current() - DirType(facing))) {
 -		Do_Turn((DirStruct &)DirType(facing));
 +		Do_Turn(ra2_copy_bits<DirStruct>(DirType(facing)));
  		return true;
  	} else {
-@@ -1441,10 +1441,10 @@
+@@ -1441,10 +1449,10 @@
  				}
  			} else {
 -				memcpy(&LinkedTo->Path[0], &LinkedTo->Path[2], sizeof(LinkedTo->Path[0]) * (CONQUER_PATH_MAX - 2));
