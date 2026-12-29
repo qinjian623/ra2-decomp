@@ -33,7 +33,9 @@ def check_audio_clients(lib, env):
 def check_bot_skirmish(folder, root, env):
     package = folder / "linux/ai/skirmish"
     files = {p.name for p in package.iterdir()}
-    assert files == {"__init__.py", "__main__.py", "game.py", "commander.py", "video.py", "README.md"}, files
+    assert files == {"__init__.py", "__main__.py", "game.py", "commander.py", "economy.py",
+                     "maneuvers.py", "mining.py", "operations.py", "support.py",
+                     "runner.py", "example.py", "pyproject.toml", "tactics.py", "video.py", "README.md"}, files
     assert all(p.is_file() and not p.is_symlink() for p in package.iterdir())
     assert "(linux/ai/skirmish/README.md)" in (folder / "README.md").read_text(encoding="utf-8")
 
@@ -41,12 +43,22 @@ def check_bot_skirmish(folder, root, env):
     # install must reach the bundled engine without needing any retail files.
     command = [folder / "ra2", "--bot-skirmish"]
     help_text = subprocess.check_output([*command, "--help"], cwd=root, env=env, text=True, timeout=15)
-    assert all(flag in help_text for flag in ("--game-dir", "--list-maps", "--record", "--video")), help_text
+    assert all(flag in help_text for flag in ("--game-dir", "--list-maps", "--record", "--video",
+                                              "--player", "--enemy", "--list-countries", "--strategy")), help_text
     missing = Path("未安装 游戏")
     result = subprocess.run([*command, "--game-dir", missing, "--list-maps"], cwd=root, env=env,
                             capture_output=True, text=True, timeout=30)
     assert result.returncode == 1 and "ra2: cannot open installation directory" in result.stderr, result
     assert not (root / missing).exists()
+    # Confirm the bundle's loader settings cannot silently override a
+    # deliberately selected launcher from another build.
+    alternate = root / "different engine"
+    alternate.write_text("#!/bin/sh\nset -eu\n"
+                         "test -z \"${RA2_BUILD_DIR-}\" && test -z \"${RA2_LINUX_DEPS-}\" || exit 42\n"
+                         "echo '@SKIRMISH []'\n", encoding="utf-8")
+    alternate.chmod(0o700)
+    subprocess.run([*command, "--game-dir", root, "--engine", alternate, "--list-maps"],
+                   cwd=root, env=env, check=True, timeout=15)
 
 
 def check_bot(folder, root, env):

@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ra2skirmish"
+version = "0.1.0"
+description = "Python controls for an offline Linux skirmish with the installed game AI"
+requires-python = ">=3.10"
+license = "GPL-3.0-or-later"
+
+[tool.setuptools]
+packages = ["ra2skirmish"]
+package-dir = {ra2skirmish = "."}
+include-package-data = false

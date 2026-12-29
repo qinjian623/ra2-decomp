@@ -2,70 +2,107 @@
 """Run a scripted commander against the installed skirmish AI."""
 import argparse
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
+from functools import partial
+from itertools import product
 import json
 from pathlib import Path
 import sys
 
-from .game import Battle, ENGINE, list_maps
+from .game import ENGINE, list_countries, list_maps
 from .commander import Commander
-from .video import recording
+from .runner import play as play_match
 
 
 def play(args):
-    if args.record and args.video and args.record.resolve() == args.video.resolve():
-        raise ValueError("--record and --video need different output files")
-    errors = Counter()
-    commands = Counter()
-    first_contact = None
-    with (
-        recording(args.video) as pipe,
-        args.record.open("x", encoding="utf-8") if args.record else nullcontext() as log,
-        Battle(args.game_dir, engine=args.engine, seed=args.seed, map_name=args.map, swap=args.swap,
-               capture_fd=pipe) as game,
-    ):
-        bot = Commander(game.match, tank_delay=args.tank_delay)
-        state = game.state
-        while True:
-            running = state["result"] == "running"
-            if running and first_contact is None and state["obs"]["contacts"]:
-                first_contact = state["frame"]
-            advance = min(args.ticks, args.limit - state["frame"]) if running else 0
-            actions = bot.decide(state) if advance else []
-            if log:
-                log.write(json.dumps({"state": state, "actions": actions, "ticks": advance},
-                                     ensure_ascii=False, separators=(",", ":")) + "\n")
-            if not advance:
-                break
-            commands.update(cmd[0] for cmd in actions)
-            state = game.step(actions, advance)
-            errors.update(e for e in state["orders"] if e)
-        return dict(match=game.match, result="timeout" if running else state["result"],
-                    frame=state["frame"], first_contact=first_contact, commands=dict(commands),
-                    rejected=dict(errors), report=state.get("report"))
+    policy = partial(Commander, tank_delay=args.tank_delay, strategy=args.strategy)
+    return play_match(args.game_dir, engine=args.engine, policy=policy, seed=args.seed, map_name=args.map,
+                      swap=args.swap, player=args.player, enemy=args.enemy, limit=args.limit,
+                      ticks=args.ticks, record=args.record, video=args.video)
+
+
+def series(args):
+    """Play each requested pairing once per starting position, including mirrors."""
+    if args.record or args.video:
+        raise ValueError("--record and --video are for a single match. Use --series for multiple results")
+    roster = {c["name"].casefold(): c["name"] for c in list_countries(args.game_dir, engine=args.engine)}
+
+    def select(name):
+        if name.casefold() == "all":
+            return list(roster.values())
+        if name.casefold() not in roster:
+            raise ValueError(f"Unknown country {name!r}. See --list-countries")
+        return [roster[name.casefold()]]
+
+    starts = [False, True] if args.both_starts else [args.swap]
+    cases = [argparse.Namespace(**(vars(args) | dict(player=p, enemy=e, swap=b)))
+             for p, e, b in product(select(args.player), select(args.enemy), starts)]
+    if not cases:
+        raise RuntimeError("No playable countries")
+    counts = Counter()
+    rows = []
+    with (args.series.open("x", encoding="utf-8") if args.series else nullcontext()) as log:
+        with ThreadPoolExecutor(min(args.jobs, len(cases))) as pool:
+            for case, outcome in zip(cases, pool.map(play, cases)):
+                result = dict(**outcome, swap=case.swap, strategy=case.strategy, tank_delay=case.tank_delay,
+                              ticks=case.ticks, limit=case.limit)
+                counts[result["result"]] += 1
+                if log:
+                    print(json.dumps(result, ensure_ascii=False), file=log, flush=True)
+                else:
+                    rows.append(result)
+    summary = dict(games=len(cases), victory=counts["victory"], defeat=counts["defeat"],
+                   timeout=counts["timeout"], aborted=counts["aborted"])
+    if rows:
+        summary["results"] = rows
+    else:
+        summary["series"] = str(args.series)
+    return summary
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--engine", type=Path, default=ENGINE)
-    parser.add_argument("--list-maps", action="store_true")
+    parser.add_argument("--engine", type=Path, default=ENGINE,
+                        help="Linux ra2 launcher (required for the standalone Python wheel)")
+    catalog = parser.add_mutually_exclusive_group()
+    catalog.add_argument("--list-maps", action="store_true")
+    catalog.add_argument("--list-countries", action="store_true", help="List playable countries and sides")
+    parser.add_argument("--player", default="Russians", help="Script's country or all (default Russians)")
+    parser.add_argument("--enemy", default="Americans", help="Computer's country or all (default Americans)")
     parser.add_argument("--map", help="Official two-player map filename (default Dune Patrol)")
+    parser.add_argument("--strategy", choices=("auto", "combined", "covert"), default="auto",
+                        help="Adaptive play, joint naval/air operations, or engineer and spy raids")
     parser.add_argument("--seed", type=int, default=12345)
-    parser.add_argument("--swap", action="store_true", help="Swap player and computer starting positions")
-    parser.add_argument("--tank-delay", type=int, default=780, help="Wait this many game frames before sending tanks")
+    start = parser.add_mutually_exclusive_group()
+    start.add_argument("--swap", action="store_true", help="Swap player and computer starting positions")
+    start.add_argument("--both-starts", action="store_true", help="Play each pairing from both positions")
+    parser.add_argument("--series", type=Path, help="Write one result per match to a new JSONL file")
+    parser.add_argument("--jobs", type=int, default=1, help="Concurrent games in a series (default 1)")
+    parser.add_argument("--tank-delay", type=int, help="Override the delay between the infantry and tank waves")
     parser.add_argument("--limit", type=int, default=36000)
     parser.add_argument("--ticks", type=int, default=12, help="Frames between decisions")
     parser.add_argument("--record", type=Path, help="New JSONL file of player observations and orders")
     parser.add_argument("--video", type=Path, help="New silent MP4 of the player display (requires FFmpeg)")
     args = parser.parse_args()
-    if not 1 <= args.ticks <= 4096 or args.limit < 1 or args.tank_delay < 0:
+    if not 1 <= args.ticks <= 4096 or args.limit < 1 or (args.tank_delay is not None and args.tank_delay < 0):
         parser.error("Expected ticks 1..4096, positive frame limit and non-negative tank delay")
+    if args.jobs < 1:
+        parser.error("--jobs must be positive")
     try:
         if args.list_maps:
             for row in list_maps(args.game_dir, engine=args.engine):
                 print(row["map"], row["title"], *row["size"], sep="\t")
             return 0
+        if args.list_countries:
+            for row in list_countries(args.game_dir, engine=args.engine):
+                print(row["name"], row["side"], sep="\t")
+            return 0
+        if args.series or args.both_starts or "all" in (args.player.casefold(), args.enemy.casefold()):
+            summary = series(args)
+            print(json.dumps(summary, ensure_ascii=False))
+            return 1 if summary["aborted"] else 2 if summary["timeout"] else 0
         outcome = play(args)
         print(json.dumps(outcome, ensure_ascii=False))
         return 0 if outcome["result"] in ("victory", "defeat") else 2

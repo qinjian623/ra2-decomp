@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Play one installed, offline Battle game. Only the human seat takes orders.
 #include "battle.h"
+#include "arsenal.h"
 #include "capture.h"
 #include "production.h"
 #include "setup.h"
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <charconv>
 #include <iostream>
+#include <limits>
 #include <numeric>
 #include <sstream>
 #include <string>
@@ -30,12 +32,15 @@
 
 namespace ra2::bot {
 namespace {
+enum class Catalog { none, maps, countries };
 struct Request {
     std::string map;
+    std::string player = "Russians";
+    std::string enemy = "Americans";
     int seed = 12345;
     int pipe = -1;
     bool swap = false;
-    bool catalog = false;
+    Catalog catalog = Catalog::none;
 };
 Request request;
 
@@ -57,14 +62,16 @@ const char* issue(const std::string& action)
 {
     if (Scen->IsInputLocked) return "input_locked";
     if (action.compare(0, 8, "produce ") == 0) return produce(action.substr(8));
+    if (action == "cancel_ready") return cancel_ready();
     if (action == "place") return place(-1, -1);
-    if (action.compare(0, 6, "place ") == 0) {
-        const std::string_view fields(action.data() + 6, action.size() - 6);
+    const bool nearest = action.compare(0, 11, "place_near ") == 0;
+    if (nearest || action.compare(0, 6, "place ") == 0) {
+        const auto fields = std::string_view(action).substr(nearest ? 11 : 6);
         int x, y;
         const auto sep = fields.find(' ');
         if (sep == std::string_view::npos || !number(fields.substr(0, sep), x) ||
             !number(fields.substr(sep + 1), y)) return "invalid_arguments";
-        return place(x, y);
+        return nearest ? place_near(x, y) : place(x, y);
     }
     return command(action);
 }
@@ -130,8 +137,9 @@ void respond(std::ostringstream& out, const Report& report, const char* result)
 int play(int)
 {
     std::ostringstream info;
-    if (request.catalog) {
-        list_maps(info);
+    if (request.catalog != Catalog::none) {
+        if (request.catalog == Catalog::maps) list_maps(info);
+        else if (!list_countries(info)) return 1;
         reply(info.str());
         return 0;
     }
@@ -141,7 +149,7 @@ int play(int)
             Session.Players.Clear();
         }
     } players;
-    if (!start_match(request.map, request.seed, request.swap, info)) return 1;
+    if (!start_match(request.map, request.seed, request.swap, request.player, request.enemy, info)) return 1;
     if (!Rule || Houses[1]->IQ != Rule->MaxIQ || !AITriggerTypes.Count() || !TeamTypes.Count() ||
         !ScriptTypes.Count() || !TaskForces.Count()) {
         std::cerr << "ra2: expected an active full-strength skirmish AI and loaded AI tables\n";
@@ -161,10 +169,37 @@ int play(int)
     initial << "{\"match\":" << info.str() << ",\"orders\":[";
     respond(initial, report, nullptr);
 
-    std::string line;
-    while (std::getline(std::cin, line)) {
+    char buffer[8193];
+    for (;;) {
+        if (!std::cin.getline(buffer, sizeof buffer)) {
+            if (std::cin.eof() || std::cin.bad()) break;
+            // Consume the rest of an oversized request without allocating a
+            // second buffer or interpreting fragments as game commands.
+            std::cin.clear();
+            std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
+            reply(R"({"error":"request_too_large"})");
+            continue;
+        }
+        // gcount includes the newline, except for a final line ending at EOF.
+        const std::string line(buffer, std::cin.gcount() - (std::cin.eof() ? 0 : 1));
         if (line == "quit") return 0;
-        if (line.size() > 8192 || std::count(line.begin(), line.end(), '\t') > 64) {
+        if (line == "arsenal") {
+            std::ostringstream types;
+            write_arsenal(types);
+            reply(types.str());
+            continue;
+        }
+        if (line == "survey") {
+            std::ostringstream survey;
+            survey << "{\"terrain\":";
+            write_survey(survey);
+            survey << ",\"sites\":";
+            write_sites(survey);
+            survey << '}';
+            reply(survey.str());
+            continue;
+        }
+        if (std::count(line.begin(), line.end(), '\t') > 64) {
             reply(R"({"error":"request_too_large"})");
             continue;
         }
@@ -218,7 +253,10 @@ int run(const char* directory, int argc, char** argv)
 {
     for (int i = 0; i < argc; ++i) {
         const std::string_view arg(argv[i]);
-        if (arg == "--list-maps" && argc == 1) request.catalog = true;
+        if (arg == "--list-maps" && argc == 1) request.catalog = Catalog::maps;
+        else if (arg == "--list-countries" && argc == 1) request.catalog = Catalog::countries;
+        else if (arg == "--player" && i + 1 < argc && *argv[i + 1]) request.player = argv[++i];
+        else if (arg == "--enemy" && i + 1 < argc && *argv[i + 1]) request.enemy = argv[++i];
         else if (arg == "--capture-fd" && i + 1 < argc && number(argv[i + 1], request.pipe)) ++i;
         else if (arg == "--seed" && i + 1 < argc && number(argv[i + 1], request.seed)) ++i;
         else if (arg == "--map" && i + 1 < argc && *argv[i + 1]) request.map = argv[++i];

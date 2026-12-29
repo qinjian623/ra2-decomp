@@ -120,6 +120,22 @@ bool pending(const TechnoTypeClass* type)
     return false;
 }
 
+const char* pending_placement()
+{
+    // A second command in the same frame still sees the original ready object.
+    for (int i = 0; i < OutList.Count; ++i) {
+        const auto& event = OutList[i];
+        if (event.ID != PlayerPtr->HeapID) continue;
+        if (event.Type == EventClass::PLACE &&
+            (event.Data.Place.Type == RTTI_BUILDING || event.Data.Place.Type == RTTI_BUILDINGTYPE))
+            return "place_pending";
+        if ((event.Type == EventClass::ABANDON || event.Type == EventClass::ABANDON_ALL) &&
+            (event.Data.Specific.Type == RTTI_BUILDINGTYPE || event.Data.Specific.Type == RTTI_BUILDING))
+            return "cancel_pending";
+    }
+    return nullptr;
+}
+
 bool visible(int x, int y)
 {
     if (x < 0 || y < 0 || x >= MAP_CELL_W || y >= MAP_CELL_H) return false;
@@ -127,6 +143,19 @@ bool visible(int x, int y)
     if (!Map.In_Radar(p) || !Map.Is_Valid(p) || !Map.In_Local_Radar(p, false)) return false;
     const auto coord = Map[p].Cell_Coord();
     return !Map.Is_Shrouded(coord) && (!Scen->Special.IsFogOfWar || !Map.Is_Fogged(coord));
+}
+
+bool surveyed(int x, int y)
+{
+    if (!visible(x, y)) return false;
+    // Match write_survey's height and bridge visibility checks.
+    const auto& cell = Map[Cell(x, y)];
+    if (cell.IsUnderBridge) {
+        auto deck = cell.Cell_Coord();
+        deck.Z += BRIDGE_LEPTON_HEIGHT;
+        if (Map.Is_Shrouded(deck)) return false;
+    }
+    return Map.In_Local_Radar(&cell, true);
 }
 
 bool legal(const BuildingTypeClass* type, int x, int y)
@@ -149,6 +178,27 @@ bool legal(const BuildingTypeClass* type, int x, int y)
 bool vehicle_exit(const BuildingTypeClass* type)
 {
     return !type->Naval && (type->IsDockUnload || type->IsWeaponsFactory);
+}
+
+bool shipyard(const BuildingTypeClass* type)
+{
+    return type->Naval && type->ToBuild == RTTI_UNITTYPE;
+}
+
+// Ships exit towards the rally point or use nearby open water. Prefer room
+// around the foundation without consulting water zones outside player vision.
+int shore_penalty(const BuildingTypeClass* type, int x, int y)
+{
+    const int width = type->Width(), height = type->Height(false);
+    int blocked = 0;
+    for (int i = x - 1; i <= x + width; ++i)
+        for (int j = y - 1; j <= y + height; ++j) {
+            if (i != x - 1 && i != x + width && j != y - 1 && j != y + height) continue;
+            if (!visible(i, j) || Map[Cell(i, j)].Land_Type() != LAND_WATER ||
+                !Map[Cell(i, j)].Is_Clear_To_Move(SPEED_FLOAT, true, true, -1, MZONE_WATER))
+                ++blocked;
+        }
+    return blocked;
 }
 
 // The refinery's unload order and the land factory's exit lead out of
@@ -185,11 +235,13 @@ int placement_penalty(const BuildingTypeClass* type, int x, int y)
     return distance + 4 * touching;
 }
 
-bool choose(const BuildingTypeClass* type, int& x, int& y)
+bool choose(const BuildingTypeClass* type, int& x, int& y, bool any_legal = false,
+            const Cell* towards = nullptr)
 {
     // Search within build range of owned base buildings.
     const int width = type->Width(), height = type->Height();
     const int distance = std::clamp(type->Adjacent, 0, MAP_CELL_W);
+    const bool naval = shipyard(type);
     int best = -1;
     const auto& buildings = PlayerPtr->Buildings;
     for (int n = 0; n < buildings.Count(); ++n) {
@@ -199,8 +251,16 @@ bool choose(const BuildingTypeClass* type, int& x, int& y)
         for (int i = origin.X - width - distance; i <= origin.X + base->Class->Width() + distance; ++i)
             for (int j = origin.Y - height - distance; j <= origin.Y + base->Class->Height() + distance; ++j) {
                 if (!legal(type, i, j)) continue;
-                const int penalty = placement_penalty(type, i, j);
+                int penalty = any_legal ? 0 :
+                    (naval ? shore_penalty(type, i, j) : placement_penalty(type, i, j));
                 if (penalty < 0) continue;
+                if (towards) {
+                    // Center_Coord in half-cells keeps even-sized foundations
+                    // symmetric and weights squared distance by four.
+                    const int dx = 2 * (i - towards->X) + width - 1;
+                    const int dy = 2 * (j - towards->Y) + height - 1;
+                    penalty += dx * dx + dy * dy;
+                }
                 if (best < 0 || penalty < best) {
                     x = i;
                     y = j;
@@ -212,6 +272,25 @@ bool choose(const BuildingTypeClass* type, int& x, int& y)
     return best >= 0;
 }
 } // namespace
+
+void write_sites(std::ostream& out)
+{
+    out << '{';
+    bool first = true;
+    if (active() && !Scen->IsInputLocked && room()) {
+        for (int i = 0; i < BuildingTypes.Count(); ++i) {
+            const auto* type = BuildingTypes[i];
+            if (!type || !shipyard(type) || !available(type) || pending(type)) continue;
+            int x, y;
+            if (!choose(type, x, y)) continue;
+            if (!first) out << ',';
+            first = false;
+            write_name(out, type);
+            out << ":[" << x << ',' << y << ']';
+        }
+    }
+    out << '}';
+}
 
 void write_production(std::ostream& out)
 {
@@ -252,26 +331,62 @@ const char* produce(const std::string& name)
     if (!available(type)) return "cannot_produce";
     if (pending(type)) return "order_pending";
     if (!room()) return "queue_full";
+    if (type->Fetch_RTTI() == RTTI_BUILDINGTYPE) {
+        const auto* building = static_cast<const BuildingTypeClass*>(type);
+        int x, y;
+        if (shipyard(building) && !choose(building, x, y, true)) return "no_site";
+    }
     return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::PRODUCE, type->Fetch_RTTI(),
                                   type->Fetch_Heap_ID(), type->Naval)) ? nullptr : "queue_full";
+}
+
+static const char* queue_placement(int x, int y, const Cell* towards)
+{
+    const auto* type = ready();
+    if (!type) return "not_ready";
+    if (!type->Who_Can_Build_Me(false, false, false, PlayerPtr)) return "no_builder";
+    if (const auto* error = pending_placement()) return error;
+    if (!room()) return "queue_full";
+    if (x == -1 && y == -1) {
+        if (!choose(type, x, y, false, towards)) return "no_site";
+    } else if (!legal(type, x, y)) return "invalid_site";
+    return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::PLACE, RTTI_BUILDING,
+                                  type->Fetch_Heap_ID(), type->Naval, Cell(x, y))) ? nullptr : "queue_full";
 }
 
 const char* place(int x, int y)
 {
     if (!active()) return "not_active";
+    return queue_placement(x, y, nullptr);
+}
+
+const char* place_near(int x, int y)
+{
+    if (!active()) return "not_active";
+    if (!surveyed(x, y)) return "not_visible";
+    const Cell target(x, y);
+    return queue_placement(-1, -1, &target);
+}
+
+const char* cancel_ready()
+{
+    if (!active()) return "not_active";
     const auto* type = ready();
     if (!type) return "not_ready";
-    if (!type->Who_Can_Build_Me(false, false, false, PlayerPtr)) return "no_builder";
-    for (int i = 0; i < OutList.Count; ++i) {
-        const auto& event = OutList[i];
-        if (event.ID == PlayerPtr->HeapID && event.Type == EventClass::PLACE &&
-            event.Data.Place.Type == RTTI_BUILDING) return "place_pending";
-    }
+    if (const auto* error = pending_placement()) return error;
     if (!room()) return "queue_full";
-    if (x == -1 && y == -1) {
-        if (!choose(type, x, y)) return "no_site";
-    } else if (!legal(type, x, y)) return "invalid_site";
-    return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::PLACE, RTTI_BUILDING,
-                                  type->Fetch_Heap_ID(), type->Naval, Cell(x, y))) ? nullptr : "queue_full";
+    const int id = type->Fetch_Heap_ID();
+    auto* f = factory(type);
+    if (id < 0 || id >= BuildingTypes.Count() || BuildingTypes[id] != type ||
+        !f || f->Get_House() != PlayerPtr || !f->Has_Completed() || f->Is_Building() ||
+        current(f) != type || f->Get_Object()->House != PlayerPtr) return "not_ready";
+    // Use the same exit checks as automatic placement. Otherwise a finished
+    // building could stay stuck when all legal sites block vehicle exits.
+    int x, y;
+    if (choose(type, x, y)) return "site_available";
+    // Same single-item right click as the sidebar. The engine checks the
+    // factory's BuildCat and object ID again and refunds the paid balance.
+    return OutList.Add(EventClass(PlayerPtr->HeapID, EventClass::ABANDON, RTTI_BUILDINGTYPE,
+                                  id, type->Naval)) ? nullptr : "queue_full";
 }
 } // namespace ra2::bot

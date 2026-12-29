@@ -19,6 +19,32 @@ permissions:
   contents: read
 
 jobs:
+  python-sdk:
+    name: Package the offline skirmish Python SDK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build and import the wheel without the checkout on sys.path
+        run: |
+          set -euo pipefail
+          python3 -m venv build/sdk-venv
+          py=build/sdk-venv/bin/python
+          "$py" -m pip wheel --no-deps --wheel-dir build/sdk ./linux/ai/skirmish
+          "$py" -m pip install --no-index --no-deps build/sdk/*.whl
+          "$py" -IB -c "from ra2skirmish import Battle, Commander, list_countries, list_maps, play"
+          "$py" -IB -m ra2skirmish.example --help
+          "$py" -IB -m ra2skirmish --help
+          (cd build/sdk && sha256sum *.whl > SHA256SUMS)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ra2skirmish-python-${{ github.sha }}
+          path: build/sdk/
+          if-no-files-found: error
+          compression-level: 0
+
   linux:
     runs-on: ubuntu-24.04
     timeout-minutes: 240

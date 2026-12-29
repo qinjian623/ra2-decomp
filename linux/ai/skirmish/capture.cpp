@@ -58,7 +58,9 @@ int Capture::present(void* user, const void* pixels, int w, int h, int pitch, co
 
 void Capture::follow(int home)
 {
-    if (fd < 0 || Frame < 1) return;
+    // Aircraft discovery can depend on the tactical viewport. Move the
+    // camera identically with and without the optional video encoder.
+    if (Frame < 1) return;
     // Start on the base, then follow the advancing group from the human seat.
     const Coord start = Scen->Get_Waypoint_Coord(home);
     const Coord other = Scen->Get_Waypoint_Coord(!home);

@@ -1,118 +1,193 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Example Soviet player. Inputs come from the human seat and public map starts."""
-from collections import Counter
+"""An example commander for the installed two-player Battle mode."""
+from .economy import ALLIED, SIDES, SOVIET, YURI, build
+from .maneuvers import Maneuvers
+from .mining import Mining
+from .operations import Operations
+from .support import Support
+from .tactics import Tactics, YARDS, distance, siege_priority
 
 GUARD = 5
-HEALTH = {"red": 0, "yellow": 1, "green": 2}
-SIEGE_PRIORITY = {"GACNST": 0, "GAPILE": 1, "GAWEAP": 2, "GAPOWR": 3, "GAPILL": 4}
-
-
-def distance(a, b):
-    return (a["x"] - b["x"])**2 + (a["y"] - b["y"])**2
 
 
 class Commander:
-    def __init__(self, match, *, tank_delay=780):
+    def __init__(self, match, *, arsenal, tank_delay=None, strategy="auto"):
+        if strategy not in ("auto", "combined", "covert"):
+            raise ValueError("Expected auto, combined or covert strategy")
+        self.strategy = strategy
+        self.tactics = Tactics(arsenal)
+        self.army = SIDES[match["player_side"]]
+        self.opening = 540 if self.army == YURI else 0
+        self.research = 4300
         self.destination = tuple(match["other_spawn"])
         self.home = dict(zip(("x", "y"), match["spawn"]))
+        if tank_delay is None:
+            tank_delay = 900 if self.army == ALLIED and match.get("enemy_side") == "ThirdSide" else 780
         self.tank_delay = tank_delay
         self.last = {}
+        self.switched = {}
+        self.retry_deploy = {}
         self.release_until = 0
+        self.engineers = 2
+        self.spies = 3 if strategy == "covert" else 1
+        self.support = Support(arsenal, self.home, self.destination, combined=strategy == "combined")
+        self.operations = Operations(arsenal, self.home, self.destination, strategy == "covert" and self.army != YURI)
+        self.mining = Mining(self.home)
+        self.maneuvers = Maneuvers(self.home, self.destination, self.army == SOVIET or strategy == "combined")
+        self.terrain = None
+        self.placing = None
+        self.previous = []
 
-    @staticmethod
-    def build(obs, production, siege):
-        counts = Counter(obj["name"] for obj in obs["own"])
-        available, busy = production["available"], production["busy"]
-        if not counts["NACNST"]:
-            truck = next((o for o in obs["own"] if o["kind"] == "mcv"), None)
-            if truck and truck["mission"] == GUARD and truck["controllable"]:
-                yield ("deploy", truck["id"])
-        if production["ready"]:
-            yield ("place",)
-        elif not busy["building"]:
-            plan = ["NAPOWR", "NAHAND", "NAREFN", "NAWEAP", "NAREFN", "NAPOWR", "NAWEAP"]
-            if siege and not counts["NARADR"] and "NARADR" in available:
-                plan.insert(0, "NARADR")
-            for name in plan:
-                if counts[name]:
-                    counts[name] -= 1
-                else:
-                    if name in available:
-                        yield ("produce", name)
-                    break
-        if not busy["unit"] and "HTNK" in available:
-            miners = sum(o["kind"] == "harvester" for o in obs["own"])
-            if not miners and "HARV" in available:
-                yield ("produce", "HARV")
-            elif siege and counts["V3"] < 4 and "V3" in available:
-                yield ("produce", "V3")
-            else:
-                yield ("produce", "HTNK")
-        if not busy["infantry"] and "E2" in available and obs["money"] > 1800 and counts["E2"] < 20:
-            yield ("produce", "E2")
+    def capture(self, frame, unit, contacts, assigned):
+        """Approach behind the first wave and split up at the enemy base."""
+        targets = self.operations.options(frame, unit, contacts)
+        if not targets:
+            if unit["captures"]:
+                return None
+            return ("move", unit["id"], *self.destination) if frame >= 820 else None
+        target = min(targets, key=lambda e: (e["id"] in assigned, siege_priority(e), distance(unit, e)))
+        assigned.add(target["id"])
+        return self.operations.approach_order(frame, unit, target)
 
-    def combat(self, frame, unit, enemies, rally):
-        tank = unit["kind"] == "vehicle"
-        if tank and frame < self.tank_delay:
-            return None
+    def combat(self, frame, unit, contacts, rally):
         uid = unit["id"]
-        if unit["name"] == "V3":
-            # Let the engine stop at missile range instead of driving into defenses.
-            goals = [e for e in enemies if e["kind"] == "building"]
-            if goals:
-                target = min(goals, key=lambda e: (SIEGE_PRIORITY.get(e["name"], 5), distance(unit, e)))
-                return ("attack", uid, target["id"])
-        # Engage nearby armor with tanks, use conscripts against infantry.
-        near = [e for e in enemies if distance(unit, e) <= 11**2 and not e["airborne"]
-                and e["kind"] != "aircraft"]
-        if near:
-            def priority(e):
-                if e["kind"] == ("vehicle" if tank else "infantry"):
-                    group = 0
-                elif e["kind"] in ("vehicle", "infantry"):
-                    group = 1
-                elif e["name"] in ("GACNST", "GAPILL", "GAPRIS"):
-                    group = 2
-                elif e["kind"] == "building":
-                    group = 3
-                else:
-                    group = 4
-                return group, 36 * HEALTH[e["health"]] + distance(unit, e), e["id"]
-            return ("attack", uid, min(near, key=priority)["id"])
+        if unit["name"] in ("YURI", "YURIPR") and unit["controlled"]:
+            # Changing targets releases the captive. Move its controller to safety.
+            if distance(unit, self.home) > 8**2:
+                return ("move", uid, self.home["x"], self.home["y"])
+            return None
+        # An empty target list can mean the soldier is still unfolding.
+        # Let it finish, and stay in cover while the gun is firing.
+        ready = frame - self.switched.get(uid, -1000) >= 48
+        if ready and frame >= self.retry_deploy.get(uid, 0) and self.tactics.deploy(unit, contacts.values()):
+            self.switched[uid] = frame
+            return ("deploy", uid)
+        battery = self.support.suppress(unit, contacts)
+        if battery is not None:
+            return ("attack", uid, battery)
+        if self.operations.screen and unit["name"] in ("E1", "SNIPE", "GHOST", "TANY", "VIRUS"):
+            weapons = self.tactics.weapons[unit["name"], unit["elite"]]
+            for target, slot in unit["targets"]:
+                gun = weapons.get(slot)
+                if target in self.operations.screen and gun and contacts[target]["kind"] == "infantry":
+                    d = distance(unit, contacts[target])
+                    if gun["min_range"]**2 <= d <= gun["range"]**2:
+                        return ("attack", uid, target)
+        target = self.tactics.target(unit, contacts)
+        if target:
+            if unit["name"] in ("MTNK", "HTNK", "LTNK") and target["kind"] == "infantry":
+                # These guns struggle against infantry. Leave them to the
+                # accompanying riflemen and hit the construction yard first.
+                buildings = [contacts[idx] for idx, _ in unit["targets"] if contacts[idx]["kind"] == "building"
+                             and distance(unit, contacts[idx]) < 13**2]
+                if buildings:
+                    target = min(buildings, key=lambda e: (e["name"] not in YARDS, distance(unit, e)))
+            return ("attack", uid, target["id"])
+        if self.tactics.too_close(unit, contacts):
+            # A launcher inside its minimum range needs space, not another
+            # move order toward the same building.
+            return ("move", uid, self.home["x"], self.home["y"])
+        if unit["deployed"]:
+            shot = unit.get("last_shot", -1)
+            if not ready or not unit["can_deploy"] or (shot >= 0 and frame - shot < 48):
+                return None
+            if shot < self.switched.get(uid, -1):
+                # Tile distance can look sufficient at a tall building or a
+                # ramp even when the deployed gun has no legal firing angle.
+                self.retry_deploy[uid] = frame + 360
+            self.switched[uid] = frame
+            return ("deploy", uid)
         if rally and distance(unit, self.home) < 14**2 and uid not in self.last:
             return None
-        structures = [e for e in enemies if e["kind"] == "building"]
+        if frame < self.opening or unit["kind"] == "vehicle" and frame < self.opening + self.tank_delay:
+            return None
+        structures = [e for e in contacts.values() if e["kind"] == "building"]
         if structures:
             goal = min(structures, key=lambda e: distance(unit, e))
             return ("move", uid, goal["x"], goal["y"])
         return ("move", uid, *self.destination)
 
+    def place(self, state):
+        building = state["production"]["ready"]
+        if self.placing == building and "no_site" in state.get("orders", ()):
+            self.placing = None
+            return ("cancel_ready",)
+        self.placing = building
+        if building == self.army.refinery and self.army != YURI:
+            field = self.mining.refinery_target(state)
+            if field:
+                return ("place_near", *field)
+        if (self.strategy == "combined" and "survey" in state and building != self.army.dock and
+                not any(o["name"] == self.army.dock for o in state["obs"]["own"])):
+            # Extend the edge of the base toward a scouted coast. The game
+            # still checks the entire footprint, proximity and vehicle exits.
+            water = [(x, y) for y, left, right, kind in state["survey"]["runs"]
+                     if kind == "water" for x in range(left, right + 1)]
+            if len(water) >= 24:
+                hx, hy = self.home["x"], self.home["y"]
+                d, x, y = min(((x-hx)**2 + (y-hy)**2, x, y) for x, y in water)
+                if d <= 24**2:
+                    return ("place_near", x, y)
+        return ("place",)
+
     def decide(self, state):
         obs, frame = state["obs"], state["frame"]
+        self.support.feedback(self.previous, state.get("orders", ()))
+        self.operations.feedback(self.previous, state.get("orders", ()))
+        self.previous = []
         if obs["input_locked"]:
             return []
-        siege = frame >= 10800 and any(e["kind"] == "building" for e in obs["contacts"])
-        actions = list(self.build(obs, state["production"], siege))
-        force = [u for u in obs["own"] if u["controllable"] and u["armed"] and "ENGINEER" not in u["name"]
-                 and u["kind"] in ("infantry", "vehicle")]
-        # A failed opening leaves the factory exposed. Keep new arrivals near
-        # the yard until there are enough tanks to go out together.
-        away = [u for u in force if distance(u, self.home) >= 14**2]
-        tanks = sum(u["name"] == "HTNK" for u in force)
-        if tanks >= 5 or len(away) >= 6:
+        if "survey" in state:
+            self.terrain = state["survey"]
+        contacts = {u["id"]: u for u in obs["contacts"]}
+        special, reserved = self.operations.orders(state, contacts)
+        support = self.support.orders(state, self.terrain)
+        orders = build(self.army, obs, state["production"], frame >= self.research, self.tactics.rules,
+                       recruit=self.engineers > 0 and frame <= 3300, strategy=self.strategy,
+                       sites=state.get("survey", {}).get("sites", ()),
+                       need_transport=self.operations.transport,
+                       want_spy=self.spies > 0 and (bool(contacts) or self.strategy == "covert"))
+        actions = []
+        for cmd in orders:
+            if cmd[0] == "produce":
+                if cmd[1].endswith("ENGINEER"):
+                    self.engineers -= 1
+                if cmd[1] == "SPY":
+                    self.spies -= 1
+            actions.append(self.place(state) if cmd[0] == "place" else cmd)
+        actions.extend(special)
+        actions.extend(self.mining.orders(state))
+        actions.extend(support)
+
+        force = [u for u in obs["own"] if u["controllable"] and u["armed"] and u["id"] not in reserved
+                 and "captures" not in u and "disguises" not in u and not self.support.handles(u)
+                 and u["kind"] in ("infantry", "vehicle") and u["name"] not in ("SMIN", "SLAV")
+                 and not self.tactics.rules.get(u["name"], {}).get("naval")]
+        away = sum(distance(u, self.home) >= 14**2 for u in force)
+        tanks = sum(u["kind"] == "vehicle" for u in force)
+        if tanks >= 5 or away >= 6:
             self.release_until = frame + 360
         rally = (frame > 2300 and frame > self.release_until and
-                 any(o["name"] == "NAWEAP" for o in obs["own"]))
-        for unit in force:
-            action = self.combat(frame, unit, obs["contacts"], rally)
-            if action is None:
-                continue
+                 any(o["name"] == self.army.factory for o in obs["own"]))
+        engineers = [u for u in obs["own"] if u["controllable"] and "captures" in u and u["id"] not in reserved]
+        assigned = set()
+        for unit in force + engineers:
             uid = unit["id"]
-            old, sent = self.last.get(uid, (None, -1000))
-            if old == action and frame - sent < (36 if unit["mission"] == GUARD else 180):
+            if "captures" in unit:
+                action = self.capture(frame, unit, contacts, assigned)
+                delay = 60 if unit["mission"] == GUARD else 3600
+            else:
+                order = self.combat(frame, unit, contacts, rally)
+                action = self.maneuvers.adjust(frame, unit, order, contacts, force, self.tactics.rules)
+                delay = 36 if unit["mission"] == GUARD else 180
+            if not action:
                 continue
+            old, sent = self.last.get(uid, (None, -1000))
+            if old == action and frame - sent < delay:
+                continue
+            if len(actions) >= 64:
+                break
             self.last[uid] = action, frame
             actions.append(action)
-            if len(actions) == 64:
-                break
-        return actions
+        self.previous = actions[:64]
+        return self.previous

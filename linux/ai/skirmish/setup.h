@@ -7,5 +7,7 @@
 namespace ra2::bot {
 // Call inside play_installed_menu's isolated test profile.
 void list_maps(std::ostream& out);
-bool start_match(const std::string& map, int seed, bool swap, std::ostream& info);
+bool list_countries(std::ostream& out);
+bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
+                 const std::string& enemy, std::ostream& info);
 } // namespace ra2::bot

@@ -27,6 +27,7 @@
 #include "_rules.h"
 #include "scenario.h"
 #include "session.h"
+#include "side.h"
 
 extern bool UserInputLocked;
 
@@ -53,6 +54,33 @@ void quote(std::ostream& out, const Char* text)
         }
     }
     out << '"';
+}
+
+bool load_countries()
+{
+    if (!Rule->Do_HouseTypes(*RuleINI) || !Rule->Do_Sides(*RuleINI))
+        return fail("missing Countries or Sides in the installed rules");
+    for (int i = 0; i < HouseTypes.Count(); ++i) HouseTypes[i]->Read_INI(*RuleINI);
+    return true;
+}
+
+bool playable(const HouseTypeClass* country)
+{
+    // Match the ten country slots of the original selector in gdlgsupp.cpp.
+    // Random, observer and passive houses are not playable country names.
+    return country && country->House >= 0 && country->House <= 9 && country->IsMultiplay &&
+           !country->IsMultiplayPassive && country->UIName && *country->UIName &&
+           country->Side >= 0 && country->Side < Sides.Count() && Sides[country->Side];
+}
+
+int country_index(const std::string& name)
+{
+    // Only accept INI identifiers. From_Name also accepts display names.
+    for (int i = 0; i < HouseTypes.Count(); ++i) {
+        const auto* country = HouseTypes[i];
+        if (playable(country) && !strcasecmp(country->Name(), name.c_str())) return i;
+    }
+    return -1;
 }
 
 struct Field {
@@ -139,7 +167,28 @@ void list_maps(std::ostream& out)
     out << ']';
 }
 
-bool start_match(const std::string& map, int seed, bool swap, std::ostream& info)
+bool list_countries(std::ostream& out)
+{
+    if (!load_countries()) return false;
+    out << '[';
+    bool comma = false;
+    for (int i = 0; i < HouseTypes.Count(); ++i) {
+        const auto* country = HouseTypes[i];
+        if (!playable(country)) continue;
+        if (comma) out << ',';
+        comma = true;
+        out << "{\"name\":";
+        quote(out, country->Name());
+        out << ",\"side\":";
+        quote(out, Sides[country->Side]->Name());
+        out << '}';
+    }
+    out << ']';
+    return true;
+}
+
+bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
+                 const std::string& enemy, std::ostream& info)
 {
     if (Session.Is_In_Game() || Session.Players.Count() || seed < 0)
         return fail("expected a fresh session and a non-negative seed");
@@ -153,12 +202,11 @@ bool start_match(const std::string& map, int seed, bool swap, std::ostream& info
     if (!Set_Scenario_Info_From_Index(field.index) || Session.ScenarioMaxPlayers != 2)
         return fail("could not load map information");
 
-    Rule->Do_HouseTypes(*RuleINI);
-    Rule->Do_Sides(*RuleINI);
-    for (int i = 0; i < HouseTypes.Count(); ++i) HouseTypes[i]->Read_INI(*RuleINI);
-    const int russia = HouseTypeClass::From_Name("Russians");
-    const int america = HouseTypeClass::From_Name("Americans");
-    if (russia < 0 || america < 0 || russia == america) return fail("missing Russians or Americans");
+    if (!load_countries()) return false;
+    const int player_id = country_index(player);
+    const int enemy_id = country_index(enemy);
+    if (player_id < 0) return fail("invalid --player country, see --list-countries");
+    if (enemy_id < 0) return fail("invalid --enemy country, see --list-countries");
 
     // Init_Rules already loaded the installation's credits, units and checkboxes.
     // Only fill the slots and the fixed settings of the skirmish dialog.
@@ -173,12 +221,12 @@ bool start_match(const std::string& map, int seed, bool swap, std::ostream& info
     Session.MaxPlayers = 2;
     options.AIPlayers = 1;
     options.AISlots.Difficulties[1] = DIFF_EASY; // GUI:AIHard assigns 0 to the computer.
-    options.AISlots.Countries[1] = america;
+    options.AISlots.Countries[1] = enemy_id;
     options.AISlots.Colors[1] = 1;
     options.AISlots.Starts[1] = !swap;
     options.AISlots.Allies[1] = -1;
     std::strcpy(Session.Handle, "Bot");
-    Session.Set_Side(russia, true);
+    Session.Set_Side(player_id, true);
     Session.Set_Color(0, true);
     Session.Start = swap;
     Session.Team = -2;
@@ -200,8 +248,9 @@ bool start_match(const std::string& map, int seed, bool swap, std::ostream& info
     NonCriticalRandomNumber = seed;
     if (!Read_Scenario(Session.ScenarioFileName)) return fail("could not read the selected scenario");
     if (Session.Type != GAME_SKIRMISH || Houses.Count() < 2 || !PlayerPtr || PlayerPtr != Houses[0] ||
-        PlayerPtr->Class != HouseTypes[russia] || !PlayerPtr->IsHuman ||
-        !Houses[1] || Houses[1]->IsHuman || Houses[1]->Class != HouseTypes[america] ||
+        country_index(player) != player_id || country_index(enemy) != enemy_id ||
+        PlayerPtr->Class != HouseTypes[player_id] || !PlayerPtr->IsHuman ||
+        !Houses[1] || Houses[1]->IsHuman || Houses[1]->Class != HouseTypes[enemy_id] ||
         Houses[1]->Difficulty != DIFF_EASY || PlayerPtr->Is_Ally(Houses[1]) ||
         Scen->HouseIndices[swap] != PlayerPtr->HeapID)
         return fail("unexpected player, computer or difficulty");
@@ -219,8 +268,15 @@ bool start_match(const std::string& map, int seed, bool swap, std::ostream& info
     describe(info, field);
     info << ",\"seed\":" << seed << ",\"spawn\":[" << home.X << ',' << home.Y
          << "],\"other_spawn\":[" << other.X << ',' << other.Y
-         << "],\"difficulty\":0,\"player\":\"Russians\",\"enemy\":\"Americans\""
-         << ",\"credits\":" << options.Credits << ",\"unit_count\":" << options.UnitCount
+         << "],\"difficulty\":0,\"player\":";
+    quote(info, PlayerPtr->Class->Name());
+    info << ",\"enemy\":";
+    quote(info, Houses[1]->Class->Name());
+    info << ",\"player_side\":";
+    quote(info, Sides[PlayerPtr->Class->Side]->Name());
+    info << ",\"enemy_side\":";
+    quote(info, Sides[Houses[1]->Class->Side]->Name());
+    info << ",\"credits\":" << options.Credits << ",\"unit_count\":" << options.UnitCount
          << ",\"short_game\":" << (options.ShortGame ? "true" : "false")
          << ",\"crates\":" << (options.Goodies ? "true" : "false")
          << ",\"fog\":" << (Scen->Special.IsFogOfWar ? "true" : "false")

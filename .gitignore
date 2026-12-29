@@ -3,6 +3,7 @@
 orig/
 /toolchain/
 build/
+/linux/ai/skirmish/*.egg-info/
 *.[eE][xX][eE]
 *.dll
 *.dbg

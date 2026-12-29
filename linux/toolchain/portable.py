@@ -21,7 +21,10 @@ PROGRAMS = ("ra2", "ra2-preview", "ra2_bootstrap_test")
 BOT_FILES = ("__init__.py", "fixtures.py", "ra2_env.py", "demo.py", "scout.py", "train_scout.py",
              "replay.py", "replay.template.html", "README.md",
              "skirmish/__init__.py", "skirmish/__main__.py", "skirmish/game.py",
-             "skirmish/commander.py", "skirmish/video.py", "skirmish/README.md")
+             "skirmish/commander.py", "skirmish/economy.py", "skirmish/tactics.py",
+             "skirmish/operations.py", "skirmish/support.py", "skirmish/mining.py", "skirmish/maneuvers.py",
+             "skirmish/runner.py", "skirmish/example.py", "skirmish/pyproject.toml",
+             "skirmish/video.py", "skirmish/README.md")
 PROFILES = ("x11", "pipewire", "desktop")
 LAUNCHER = """#!/bin/sh
 set -eu
@@ -37,7 +40,10 @@ case "${1-}" in
         flags=-IBS
         case "$1" in
             --bot) module=linux.ai.demo ;;
-            --bot-skirmish) module=linux.ai.skirmish ;;
+            --bot-skirmish)
+                # A custom --engine must choose its own binary and loader.
+                unset RA2_BUILD_DIR RA2_LINUX_DEPS
+                module=linux.ai.skirmish ;;
             --bot-replay) module=linux.ai.replay ;;
             --train-scout) module=linux.ai.train_scout; flags=-IB ;;
         esac
