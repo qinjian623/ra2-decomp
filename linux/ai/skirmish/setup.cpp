@@ -188,7 +188,7 @@ bool list_countries(std::ostream& out)
 }
 
 bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
-                 const std::string& enemy, std::ostream& info)
+                 const std::string& enemy, const std::string& follow, std::ostream& info)
 {
     if (Session.Is_In_Game() || Session.Players.Count() || seed < 0)
         return fail("expected a fresh session and a non-negative seed");
@@ -276,6 +276,10 @@ bool start_match(const std::string& map, int seed, bool swap, const std::string&
     quote(info, Sides[PlayerPtr->Class->Side]->Name());
     info << ",\"enemy_side\":";
     quote(info, Sides[Houses[1]->Class->Side]->Name());
+    if (!follow.empty()) {
+        info << ",\"follow\":";
+        quote(info, follow.c_str());
+    }
     info << ",\"credits\":" << options.Credits << ",\"unit_count\":" << options.UnitCount
          << ",\"short_game\":" << (options.ShortGame ? "true" : "false")
          << ",\"crates\":" << (options.Goodies ? "true" : "false")

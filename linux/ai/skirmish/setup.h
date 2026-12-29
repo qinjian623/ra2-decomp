@@ -9,5 +9,5 @@ namespace ra2::bot {
 void list_maps(std::ostream& out);
 bool list_countries(std::ostream& out);
 bool start_match(const std::string& map, int seed, bool swap, const std::string& player,
-                 const std::string& enemy, std::ostream& info);
+                 const std::string& enemy, const std::string& follow, std::ostream& info);
 } // namespace ra2::bot

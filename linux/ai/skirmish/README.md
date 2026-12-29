@@ -1,14 +1,14 @@
 # 用 Python 对战原版“疯狂的敌人”
 
-脚本在 Linux 上单独开一局《尤里的复仇》遭遇战，控制玩家一方。对手是游戏自带的最高难度电脑。
+脚本在 Linux 或 Apple 芯片的 Mac 上单独开一局《尤里的复仇》遭遇战，控制玩家一方。对手是游戏自带的最高难度电脑。
 双方各有十个国家可选，可以同国对战。默认由脚本控制苏俄，电脑控制美国。
 默认地图是 Dune Patrol（`DunePatr.MAP`）。游戏读取你安装目录里的地图、规则、兵种和 AI 脚本。
 本程序用临时的玩家设置和存档目录运行，不会接管已经打开的游戏。电脑的资源和难度加成沿用游戏规则。
 
-需要 Linux x86-64、Python 3.10 或更高版本，以及已安装的《尤里的复仇》。在 Steam 版 1.001 上测试。
+需要 Python 3.10 或更高版本和已安装的《尤里的复仇》。支持 Linux x86-64 和 macOS 13 以上的 Apple 芯片 Mac，在 Steam 版 1.001 上测试。
 要录制 MP4，另装带 libx264 的 FFmpeg。运行时不需要显示器或网络。
 
-## 运行一局
+## 在 Linux 上运行一局
 
 解压 Linux 便携包，进入 `ra2-linux` 目录。把下面的目录换成你的游戏安装目录。
 
@@ -31,12 +31,37 @@ python3 -B -m linux.ai.skirmish --game-dir "$game" --map BldFeud.MAP --swap --se
 python3 -B linux/ai/test_skirmish.py --game-dir "$game" -v
 ~~~
 
+## 在 Mac 上运行一局
+
+使用原生版 `RA2.app`（构建号 6 或更新）和对应的 `ra2skirmish` 安装包。解开 GitHub Actions 的
+`ra2skirmish-python-…` 压缩包，进入含有 `.whl` 文件的目录。把应用和游戏文件目录换成实际位置。
+
+~~~sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --no-index ./ra2skirmish-*.whl
+app="/Applications/RA2.app"
+game="/path/to/your/game"
+.venv/bin/python -m ra2skirmish --engine "$app" --game-dir "$game" --list-countries
+.venv/bin/python -m ra2skirmish --engine "$app" --game-dir "$game" --strategy covert \
+    --player Russians --enemy Americans --map XMP06T2.MAP --seed 12345 --record engineer.jsonl
+~~~
+
+自带个人安装文件的应用可以指定 `game="$app/Contents/Resources/GameData"`。脚本不弹出选目录窗口，也不读取你上次在菜单里选择的位置。
+离线对战使用 ARM64 引擎，在内存里绘图。常规双击启动仍用 Metal。要用 `--video`，请另装带 libx264 的命令行 `ffmpeg`，应用内的解码器不负责编码录像。
+
+## 对局参数
+
+在 Mac 上，把下文的 `./ra2 --bot-skirmish` 换成 `.venv/bin/python -m ra2skirmish --engine "$app"`。
+两种平台使用相同的指令格式。即使地图和种子相同，不同架构下的单位移动和战果也可能不同。复查一局时请保留平台、构建版本、游戏版本和指令日志。
+
 `--list-maps` 只列出安装目录中被引擎标为官方、支持普通作战模式且有两个出生点的地图。使用列表第一列的文件名选图。
 `--swap` 交换两个出生点。AI 在引擎内部使用难度值 0，和原版遭遇战菜单的 `GUI:AIHard` 一致。
 初始资金是菜单设置，电脑还会按游戏规则获得额外资金。默认不重新遮盖已探索区域。
 
 - `--record` 记录玩家的观察与指令，每行一个 JSON 对象。`state.orders` 按顺序对应上一行的 `actions`。`null` 表示点击已受理，不保证执行成功。对黑幕内的侦察移动，回执不会告诉你当地是否可达。
 - `--video` 录制玩家画面。镜头从基地移向进攻部队，每个游戏帧对应一帧视频。视频无声，800 × 600，按每秒 30 帧播放。日志和视频都不会覆盖已有文件。
+- `--follow BORIS` 让镜头跟拍一名己方鲍里斯，也可以指定 `TANY`、`SPY`、`SENGINEER` 等单位代号。目标登车后跟随载具，场上没有该单位时恢复全队视角。
+  镜头位置可能影响游戏发现飞机的时机。对照实验即使不录像也要保留相同的 `--follow` 参数。Python 里用 `play(..., follow="BORIS")` 或 `Battle(..., follow="BORIS")`。
 - `--ticks` 指定两次决策之间的游戏帧数，默认 12。`--limit` 默认 36000 帧。到达上限时若双方仍在作战，结果为 `timeout`，退出码为 2。
 - 胜负由游戏自己的 `PlayerWins` 和 `PlayerLoses` 决定。某方被淘汰后，脚本停止下令，引擎继续到宣布胜负。战报中的 `elimination_frame` 和最终 `frame` 因此可能不同。
 - `victory` 和 `defeat` 都表示比赛正常完成，退出码为 0。运行失败返回非零退出码。统计中的单位与建筑分开计算，来自游戏结算使用的计数器。
@@ -66,13 +91,13 @@ python3 -B linux/ai/test_skirmish.py --game-dir "$game" -v
 从源码或 Linux 便携包的根目录直接使用 `from linux.ai.skirmish import Battle, Commander, play`。如果想在自己的项目里导入，
 用 `python3 -m pip install ./linux/ai/skirmish` 安装。也可以下载同一提交的 GitHub Actions 产物 `ra2skirmish-python-…`，
 解压后用 `python3 -m pip install --no-index ./ra2skirmish-*.whl` 离线安装。
-安装包只含 Python 代码。独立安装后，传入同一版本 Linux 便携包内的 `ra2` 或源码树的 `linux/toolchain/run.sh` 作为 `engine`。
+安装包只含 Python 代码。`engine` 可以传同一版本的 `RA2.app`、Linux 便携包里的 `ra2` 或 Linux 源码树的 `linux/toolchain/run.sh`。
 
 ~~~python
 from ra2skirmish import list_countries, play
 
 game_dir = "/path/to/your/game"
-engine = "/path/to/ra2-linux/ra2"
+engine = "/path/to/ra2-linux/ra2"  # On macOS, use "/Applications/RA2.app"
 print(list_countries(game_dir, engine=engine))
 score = play(game_dir, engine=engine, player="British", enemy="Americans",
              map_name="XMP06T2.MAP", seed=12345, swap=True, strategy="covert")
@@ -87,7 +112,7 @@ print(score["result"], score["frame"], score["report"])
 python3 -m ra2skirmish.example --engine /path/to/ra2-linux/ra2 --game-dir "$game"
 ~~~
 
-## 三种打法
+## 选择打法
 
 默认的 `--strategy auto` 会尽早出动步兵和坦克，工程师随后出发，优先分头占领建造厂、兵营或战车工厂。
 发现敌军飞机会补防空车。德国遇到重甲部队会补坦克杀手，英国遇到步兵会造狙击手。尤里复制人控制敌军后会后撤，避免换目标放走俘虏。
@@ -97,14 +122,44 @@ python3 -m ra2skirmish.example --engine /path/to/ra2-linux/ra2 --game-dir "$game
 间谍模仿可见敌兵，缺钱时优先去矿石精炼厂。对面有耗电防御时会考虑电厂，也会考虑进入兵营、战车工厂或实验室。
 发现警犬等识破伪装的单位后，间谍尝试换目标、绕路或撤退，附近能打到它的步兵可以掩护。各阵营按可造兵种和资金选用谭雅、海豹突击队、鲍里斯、疯狂伊文或尤里改。
 
+谭雅、海豹突击队和鲍里斯遇到射程内的警犬会优先开火。谭雅和海豹已经在执行爆破任务时，脚本不再切换目标。
+发现目标周围有多名守军、前方又缺少掩护时，仍在己方基地的爆破手会等援军，最多等 7200 帧。
+鲍里斯在照射范围内对建筑使用副武器时，脚本会保留这个目标。要核对空袭，可以查看己方 `BPLN` 飞机是否出现、`last_shot` 是否更新。
+工程师或突击队连续尝试同一建筑，原地警戒 180 帧后会暂时放弃，720 帧后才重新考虑它。
+
 工程师搭车的思路参考[玩家攻略《偷与防别人偷》](https://www.gamersky.com/handbook/200803/99732.shtml)。
 潜入建筑的效果见[《尤里的复仇》说明书第 14 页](https://gamepedia.cursecdn.com/cnc_gamepedia_en/8/8e/Red_Alert_2_-_Yuri%27s_Revenge_-_English.pdf#page=14)。
 
+`--strategy commando` 在突袭开局中为第一名英雄留钱。盟军优先造谭雅，苏军优先造鲍里斯，尤里阵营优先造尤里改。
+矿车、首批工程师和运兵车仍可生产。英雄出场或到第 14400 帧后恢复 `covert` 的生产顺序。这个打法会推迟坦克增援，容易被快攻压制。
+
+~~~sh
+./ra2 --bot-skirmish --game-dir "$game" --strategy commando --player Russians \
+    --enemy Russians --map DunePatr.MAP --seed 12345 --swap --follow BORIS \
+    --record commando.jsonl --video commando.mp4
+~~~
+
 `--strategy combined` 会朝已探明的海岸扩建，找到合法位置才造船厂。军舰在已知连通水域里寻找能打到岸上目标的位置。
 盟军先出一架战机，留钱给第二座矿厂。飞机按可见防空武器射程估算航线风险，避开重叠火力。军舰、坦克和火炮优先打挡路的防空单位，合适时集中攻击同一目标。
+落单坦克受地面火力威胁时，会先按自身情况选目标。驱逐舰或海蝎反复到达同一段海岸后会守位，遇敌照常交火。
 投弹后由引擎自动返航，补弹前不会派去下一次攻击。苏军和尤里也会在科技和资金允许时尝试造基洛夫或镭射幽浮。
 
-三种打法都按本局游戏规则下令。拿到建造许可、下达进攻或潜入命令，都不能证明行动已经成功。比较胜率时应固定地图、种子和国家，交换出生点，把超时局计入总局数。
+`--strategy rally` 只改变尤里开局那批狂风坦克的行军路线。坦克出发时，从新兵聚集处选一个已探明的陆地格作路点。
+各车到达附近、接敌或等待 420 帧后恢复正常进攻。没有合适的路点或使用其他阵营时按 `auto` 行动。
+
+~~~sh
+./ra2 --bot-skirmish --game-dir "$game" --strategy rally --player YuriCountry \
+    --enemy Russians --map XMP06T2.MAP --seed 223606 --swap --record rally.jsonl
+~~~
+
+`--strategy volley` 试着减少地面部队对同一目标的过量射击。先安排装填快、可选目标少的单位，
+按武器对装甲的伤害、弹药、连发进度和敌人的血条颜色估算这一轮需要几发。火力够了就让后面的单位打另一个目标。
+每轮重新估算，不假定上一轮一定命中。这个估计忽略地形高差、转向耗时和弹丸飞行时间。
+
+这两种行军和射击试验也可用 `play(..., strategy="rally")` 或 `play(..., strategy="volley")` 运行。
+要自己修改规则，直接继承 [Rendezvous](rendezvous.py) 或 [Volley](volley.py)，并通过 `policy` 传入子类。
+
+拿到建造许可、下达进攻或潜入命令，都不能证明行动已经成功。比较胜率时应固定地图、种子和国家，交换出生点，把超时局计入总局数。
 脚本仍可能在桥头受阻、被围歼或耗尽资金。尚未实现用登陆艇跨海运送地面主力，也没有使用每个国家的全部特色兵种。
 
 ## 修改策略

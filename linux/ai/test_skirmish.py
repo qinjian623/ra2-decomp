@@ -56,8 +56,27 @@ class PlayerTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 Battle(".", **invalid)
 
+    def test_app_bundle_and_game_paths_are_single_arguments(self):
+        with TemporaryDirectory(prefix="SDK test ") as temp:
+            app = Path(temp) / "Renamed RA2.app"
+            binary = app / "Contents/MacOS/RA2"
+            binary.parent.mkdir(parents=True)
+            binary.touch()
+            game = Path(temp) / "Game files"
+            for engine in (app, binary):
+                args = Battle(game, engine=engine).link.args
+                self.assertEqual(args[:4], [binary.resolve(), "--game-dir", game.resolve(), "--bot-skirmish"])
+
+    def test_tracking_uses_a_unit_type_and_does_not_require_a_recording(self):
+        args = Battle(".", engine=EXE, follow="boris").link.args
+        self.assertEqual(args[args.index("--follow") + 1], "BORIS")
+        self.assertNotIn("--capture-fd", args)
+        for invalid in ("", "a b", "--swap", "X" * 33, True):
+            with self.assertRaises(ValueError):
+                Battle(".", engine=EXE, follow=invalid)
+
     def test_process_lifetime(self):
-        game = Battle(".")
+        game = Battle(".", engine=EXE)
         with patch.object(game, "link") as proc:
             proc.receive.return_value = {"match": {"difficulty": 1, "ai_triggers": 0}, "result": "running"}
             with self.assertRaises(RuntimeError):
@@ -73,7 +92,7 @@ class PlayerTests(unittest.TestCase):
             self.assertEqual((proc.__enter__.call_count, proc.__exit__.call_count), (2, 2))
 
     def test_timeout_invalidates_only_after_sending(self):
-        game = Battle(".")
+        game = Battle(".", engine=EXE)
         with patch.object(game, "link") as proc:
             info = {"match": {"difficulty": 0, "ai_triggers": 5}, "result": "running", "frame": 0}
             proc.receive.side_effect = [info, TimeoutError("no reply"), info, {"orders": [], "frame": 12}]
@@ -101,7 +120,8 @@ class PlayerTests(unittest.TestCase):
                 list_maps(Path(temp) / "missing", engine=EXE)
             with self.assertRaisesRegex(RuntimeError, "missing RA2MD.MIX"):
                 list_maps(temp, engine=EXE)
-            bad = subprocess.run([EXE, "--game-dir", temp, "--bot-skirmish", "--seed", "-1"],
+            program = Battle(temp, engine=EXE).link.args[0]
+            bad = subprocess.run([program, "--game-dir", temp, "--bot-skirmish", "--seed", "-1"],
                                  capture_output=True, timeout=5)
             self.assertEqual(bad.returncode, 64)
 
@@ -184,6 +204,78 @@ class PlayerTests(unittest.TestCase):
         self.assertEqual(bot.capture(1800, dict(engineer, id=2), sights, assigned), ("capture", 2, 9))
         self.assertIsNone(bot.capture(600, dict(engineer, captures=[]), {}, set()))
 
+    def test_unsupported_tank_has_a_more_urgent_ground_threat(self):
+        bot = Commander(MATCH, strategy="combined", arsenal={
+            "MTNK": equipment(weapon(range=5)),
+            "NASAM": equipment(weapon(ag=False, aa=True)),
+            "GAPILL": equipment(weapon(range=5)),
+        })
+        tank = fighter("MTNK", kind="vehicle")
+        contacts = {8: target(name="NASAM", kind="building", x=37),
+                    9: target(id=9, name="GAPILL", kind="building", x=35)}
+        bot.support.threats.add(8)
+        self.assertEqual(bot.combat(1200, tank, contacts, False), ("attack", 1, 9))
+        bot.cover = [tank, fighter("MTNK", id=2, x=33)]
+        self.assertEqual(bot.combat(1212, tank, contacts, False), ("attack", 1, 8))
+        bot.cover = [tank]
+        contacts[8]["health"] = "red"
+        self.assertEqual(bot.combat(1224, tank, contacts, False), ("attack", 1, 8))
+        contacts[8]["health"] = "green"
+        contacts[9]["x"] = 50
+        self.assertEqual(bot.combat(1236, tank, contacts, False), ("attack", 1, 8))
+
+    def test_raiders_protect_live_missions(self):
+        bot = Commander(MATCH, arsenal={"TANY": equipment(weapon()), "GHOST": equipment(weapon()),
+                                        "BORIS": equipment(weapon(), weapon(slot=1, range=9))})
+        contacts = {8: target(name="GACNST", kind="building", x=38), 9: target(id=9, name="ENGINEER")}
+        for name in ("TANY", "GHOST"):
+            self.assertIsNone(bot.combat(1020, fighter(name, mission=17), contacts, False))
+        boris = fighter("BORIS", mission=1, target=8, targets=[[8, 1], [9, 0]])
+        self.assertIsNone(bot.combat(1020, boris, contacts, False))
+        # An enemy disappearing into shroud releases the designation.
+        self.assertEqual(bot.combat(1032, dict(boris, targets=[[9, 0]], target=None), {9: contacts[9]}, False),
+                         ("attack", 1, 9))
+
+    def test_shoot_an_in_range_dog_before_running_to_a_building(self):
+        bot = Commander(MATCH, arsenal={"TANY": equipment(weapon())})
+        tanya = fighter("TANY", targets=[[8, 0], [9, 0], [10, 0]])
+        contacts = {8: target(name="GACNST", kind="building", x=39),
+                    9: target(id=9), 10: target(id=10, name="ADOG", x=36)}
+        self.assertEqual(bot.combat(600, tanya, contacts, False), ("attack", 1, 10))
+        contacts[10]["x"] = 42
+        self.assertEqual(bot.combat(612, tanya, contacts, False), ("attack", 1, 9))
+
+    def test_hold_a_raid_until_supported_or_the_wait_expires(self):
+        bot = Commander(MATCH, arsenal={"GHOST": equipment(weapon()), "E1": equipment(weapon())})
+        commando = fighter("GHOST", targets=[[8, 0]])
+        contacts = {8: target(name="GACNST", kind="building", x=75), 9: target(id=9, x=70),
+                    10: target(id=10, name="DOG", x=71)}
+        self.assertIsNone(bot.combat(600, commando, contacts, False))
+        bot.last[1] = ("move", 1, 75, 70), 600
+        self.assertEqual(bot.combat(612, dict(commando, mission=2), contacts, False), ("stop", 1))
+        bot.last[1] = ("stop", 1), 612
+        self.assertIsNone(bot.combat(624, dict(commando, mission=2), contacts, False))
+        self.assertEqual(bot.combat(7800, commando, contacts, False), ("attack", 1, 8))
+        bot.cover = [fighter("E1", id=i, x=64) for i in (2, 3, 4)]
+        self.assertEqual(bot.combat(7812, commando, contacts, False), ("attack", 1, 8))
+        bot.cover = []
+        self.assertIsNone(bot.combat(7824, commando, contacts, False))
+        contacts[9]["name"] = "ENGINEER"
+        self.assertEqual(bot.combat(7836, commando, contacts, False), ("attack", 1, 8))
+
+    def test_stalled_raider_changes_targets_and_skips_the_blocked_approach(self):
+        bot = Commander(MATCH, arsenal={"TANY": equipment(weapon())})
+        commando = fighter("TANY")
+        contacts = {8: target(name="GACNST", kind="building", x=59),
+                    9: target(id=9, name="GAPILE", kind="building", x=62)}
+        self.assertEqual(bot.combat(900, commando, contacts, False), ("attack", 1, 8))
+        commando["x"] += 1
+        self.assertEqual(bot.combat(1080, commando, contacts, False), ("attack", 1, 8))
+        self.assertEqual(bot.combat(1260, commando, contacts, False), ("attack", 1, 9))
+        # A fallback move to the same blocked building would undo the skip.
+        self.assertIsNone(bot.combat(1440, commando, contacts, False))
+        self.assertEqual(bot.combat(1980, commando, contacts, False), ("attack", 1, 8))
+
     def test_failed_deployment_allows_time_to_reposition(self):
         bot = Commander(MATCH, arsenal={"E1": equipment(weapon(), weapon(slot=1, range=6))})
         unit = fighter("E1", targets=[], can_deploy=True, last_shot=-1)
@@ -227,12 +319,51 @@ class PlayerTests(unittest.TestCase):
         for army in (ALLIED, SOVIET, YURI):
             self.assertIn(("produce", army.aa), reinforcements(army, [target(airborne=True)], "TNKD"))
 
+    def test_commando_budget_allows_the_miner_and_the_first_engineer(self):
+        for army, hero in [(ALLIED, "TANY"), (SOVIET, "BORIS"), (YURI, "YURIPR")]:
+            with self.subTest(hero=hero):
+                own = [{"name": army.yard, "kind": "building"}]
+                obs = dict(own=own, contacts=[], money=1200)
+                prod = dict(ready=None, busy={"infantry": None, "building": None, "unit": None},
+                            available=[army.rifle, army.tank, army.miner, "IVAN", "SPY", "ENGINEER"])
+                rules = {hero: {"cost": 1200}, "IVAN": {"cost": 600}}
+
+                def orders(**extra):
+                    return list(build(army, obs, prod, False, rules, strategy="covert",
+                                      save_for_hero=True, want_spy=True, **extra))
+
+                self.assertEqual(orders(recruit=True), [("produce", army.miner), ("produce", "ENGINEER")])
+                own.append({"name": army.miner, "kind": "vehicle"})
+                self.assertEqual(orders(), [])
+                prod["available"].append(hero)
+                self.assertEqual(orders(), [("produce", hero)])
+                obs["money"] -= 1
+                self.assertEqual(orders(), [])
+
+    def test_commando_budget_ends_after_hero_or_timeout(self):
+        def decide(bot, frame, hero=False):
+            own = [fighter("BORIS", controllable=False)] if hero else []
+            obs = dict(input_locked=False, own=own, contacts=[], money=800)
+            prod = dict(ready=None, busy={"infantry": None, "building": None, "unit": None},
+                        available=["E2", "IVAN"])
+            return bot.decide(dict(obs=obs, frame=frame, production=prod))
+
+        for trained in (True, False):
+            bot = Commander(MATCH | {"player_side": "Nod"}, arsenal={"IVAN": equipment() | {"cost": 600}},
+                            strategy="commando")
+            self.assertEqual(decide(bot, 6000), [])
+            if trained:
+                self.assertEqual(decide(bot, 6100, True), [])
+            self.assertEqual(decide(bot, 6200 if trained else 14400), [("produce", "IVAN")])
+            self.assertFalse(bot.save_for_hero)
+
     def test_country_series_has_mirrors_and_both_starts(self):
         with TemporaryDirectory() as folder:
             path = Path(folder) / "results.jsonl"
             args = argparse.Namespace(player="all", enemy="ALL", jobs=2, map=None, seed=0, swap=False,
                                       strategy="covert", tank_delay=None, ticks=12, limit=36000,
-                                      record=None, video=None, both_starts=True, series=path, game_dir="", engine=EXE)
+                                      record=None, video=None, follow=None, both_starts=True,
+                                      series=path, game_dir="", engine=EXE)
             countries = [{"name": name} for name in ("A", "B")]
 
             def play(case):
@@ -248,6 +379,16 @@ class PlayerTests(unittest.TestCase):
             rows = [json.loads(line) for line in path.read_text().splitlines()]
             self.assertTrue(all(r["strategy"] == "covert" and r["ticks"] == 12 for r in rows))
             self.assertEqual(len({(r["match"]["player"], r["match"]["enemy"], r["swap"]) for r in rows}), 8)
+
+    def test_strategy_selection_preserves_opening_options(self):
+        from linux.ai.skirmish import Rendezvous, Volley
+        for name, cls in (("rally", Rendezvous), ("volley", Volley), ("auto", Commander)):
+            policy = driver.strategy_policy(name, tank_delay=123)
+            bot = policy(MATCH | {"player_side": "ThirdSide"}, arsenal={})
+            self.assertIs(type(bot), cls)
+            self.assertEqual(bot.tank_delay, 123)
+        with self.assertRaises(ValueError):
+            play(".", strategy="")
 
 
 class InstalledTests(unittest.TestCase):
@@ -297,6 +438,13 @@ class InstalledTests(unittest.TestCase):
                 self.assertEqual("survey" in game.step(ticks=1), bool(interval))
             with self.assertRaises(RuntimeError):
                 game.survey()
+
+    def test_follow_camera_is_part_of_the_match(self):
+        with Battle(DATA, engine=EXE, player="Russians", follow="htnk") as game:
+            self.assertEqual(game.match["follow"], "HTNK")
+            self.assertTrue(any(u["name"] == "HTNK" for u in game.state["obs"]["own"]))
+            game.step([], ticks=60)
+            self.assertEqual(game.state["result"], "running")
 
     def test_catalog_and_swap(self):
         fields = list_maps(DATA, engine=EXE)
@@ -550,5 +698,7 @@ if __name__ == "__main__":
     parser.add_argument("--engine", default=ENGINE, type=Path)
     parser.add_argument("--game-dir", type=Path)
     args, rest = parser.parse_known_args()
+    if args.engine is None:
+        parser.error("Pass --engine pointing to the native executable or RA2.app")
     EXE, DATA = args.engine.resolve(), args.game_dir
     unittest.main(argv=[sys.argv[0], *rest])

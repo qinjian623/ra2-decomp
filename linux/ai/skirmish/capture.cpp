@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "capture.h"
+#include "view.h"
 #include <algorithm>
 #include <cerrno>
 #include <csignal>
@@ -56,7 +57,7 @@ int Capture::present(void* user, const void* pixels, int w, int h, int pitch, co
     return 1;
 }
 
-void Capture::follow(int home)
+void Capture::follow(int home, const std::string& name)
 {
     // Aircraft discovery can depend on the tactical viewport. Move the
     // camera identically with and without the optional video encoder.
@@ -65,7 +66,8 @@ void Capture::follow(int home)
     const Coord start = Scen->Get_Waypoint_Coord(home);
     const Coord other = Scen->Get_Waypoint_Coord(!home);
     Coord aim = start;
-    if (Frame >= 750) {
+    const bool focused = !name.empty() && camera_point(name, selected, aim);
+    if (!focused && Frame >= 750) {
         Coord total(0, 0, 0);
         int weight = 0;
         for (int i = 0; i < Technos.Count(); ++i) {

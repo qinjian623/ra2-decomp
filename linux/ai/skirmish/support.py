@@ -53,6 +53,7 @@ class Support:
         self.water = None
         self.basins = {}
         self.blocked = set()
+        self.station = {}
 
     def feedback(self, previous, results):
         """A scouted water tile beside a bridge may still reject a move."""
@@ -204,6 +205,20 @@ class Support:
                 break
         else:
             goal = frontier
+            # A coastal waypoint can be adjusted by the game. An escort
+            # reaching the same stretch of coast repeatedly should hold it.
+            if self.combined and unit["name"] in ("DEST", "HYD") and goal:
+                move = ("move", uid, *goal)
+                near = (start[0] - goal[0])**2 + (start[1] - goal[1])**2 <= 2**2
+                if not near or old != move:
+                    self.station.pop(uid, None)
+                elif goal != start:
+                    point, since, retries = self.station.get(uid, (goal, frame, 0))
+                    if point != goal:
+                        since, retries = frame, 0
+                    if retries >= 3 and frame - since >= 540:
+                        return None
+                    self.station[uid] = goal, since, retries + 1
         if goal and goal != start:
             return ("move", uid, *goal)
 

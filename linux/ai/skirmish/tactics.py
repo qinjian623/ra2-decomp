@@ -7,6 +7,7 @@ FACTORIES = {"GAWEAP", "NAWEAP", "YAWEAP"}
 BARRACKS = {"GAPILE", "NAHAND", "YABRCK"}
 DEFENSE = {"GAPILL", "GAGUN", "ATESLA", "NALASR", "TESLA", "YAGGUN", "YAPSYT", "GTGCAN"}
 ARTILLERY = {"V3", "TELE", "SREF"}
+RAIDERS = {"GHOST", "TANY", "BORIS", "IVAN"}
 PSYCHICS = {"YURI", "YURIPR", "MIND"}
 HEALTH = {"red": 1.7, "yellow": 1.3, "green": 1.0}
 
@@ -37,7 +38,7 @@ class Tactics:
             self.weapons[name, False] = slots
             self.weapons[name, True] = slots | {w["slot"]: w for w in data["elite_weapons"]}
 
-    def danger(self, unit, enemy, d):
+    def danger(self, unit, enemy, d=None):
         """Upper bound from ordinary public weapon types, not an enemy's current orders."""
         u = self.rules[unit["name"]]
         other = self.rules.get(enemy["name"], {})
@@ -45,7 +46,9 @@ class Tactics:
         damage = 0.0
         # We do not know the opponent's reload timer, upgrades or weapon selection.
         for w in other.get("weapons", ())[:2]:
-            if not w["ag"] or w["never_use"] or d < w["min_range"] or d > w["range"] + 2:
+            if not w["ag"] or w["never_use"]:
+                continue
+            if d is not None and not w["min_range"] <= d <= w["range"] + 2:
                 continue
             if w["mind_control"] and not u.get("immune_psionics"):
                 return 1.0
@@ -91,6 +94,23 @@ class Tactics:
         value *= 1 + self.danger(unit, enemy, d)
         return damage * value * HEALTH[enemy["health"]] / (1 + 0.48 * gap + 0.05 * d)
 
+    def close_cover(self, unit, contacts):
+        """Commandos can be killed by a dog while running to a building."""
+        weapons = self.weapons.get((unit["name"], unit["elite"]), {})
+        threats = []
+        for uid, slot in unit["targets"]:
+            e = contacts[uid]
+            if e["kind"] != "infantry" or e["airborne"]:
+                continue
+            gun = weapons.get(slot)
+            if not gun:
+                continue
+            d = sqrt(distance(unit, e))
+            if gun["min_range"] <= d <= gun["range"] and self.score(unit, e, gun, d) > 0:
+                threats.append((e["name"] not in ("ADOG", "DOG"), d, uid))
+        if threats:
+            return min(threats)[-1]
+
     def target(self, unit, contacts):
         """Choose among contacts the human player could currently click."""
         weapons = self.weapons.get((unit["name"], unit["elite"]), {})
@@ -99,7 +119,7 @@ class Tactics:
             e = contacts[uid]
             d = sqrt(distance(unit, e))
             w = weapons.get(slot)
-            if unit["name"] in ("GHOST", "TANY", "BORIS", "IVAN") and e["kind"] == "building":
+            if unit["name"] in RAIDERS and e["kind"] == "building":
                 # The demolitions and airstrike cursors use a different
                 # payload from the infantryman's rifle.
                 score = 18 - 3 * siege_priority(e) - d * 0.2

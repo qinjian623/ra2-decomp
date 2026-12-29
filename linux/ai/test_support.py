@@ -103,6 +103,21 @@ class SupportTests(unittest.TestCase):
         self.assertEqual(self.orders([ship], [enemy()], chart, frame=180), [("move", 1, 14, 5)])
         self.assertEqual(self.orders([ship | dict(x=14)], [enemy()], chart, frame=192), [("attack", 1, 8)])
 
+    def test_escort_holds_a_coast_but_still_engages_or_scouts_new_water(self):
+        self.bot.combined = True
+        ship = unit("DEST")
+        chart = dict(runs=[[5, 1, 15, "water"]])
+        advance = [("move", 1, 15, 5)]
+        self.assertEqual(self.orders([ship], [], chart), advance)
+        ship["x"] = 14
+        for f in (120, 300, 480):
+            self.assertEqual(self.orders([ship], [], chart.copy(), frame=f), advance)
+        self.assertFalse(self.orders([ship], [], chart.copy(), frame=660))
+        self.assertFalse(self.orders([ship], [], chart.copy(), frame=840))
+        self.assertEqual(self.orders([ship], [enemy()], chart, frame=852), [("attack", 1, 8)])
+        self.assertEqual(self.orders([ship], [], dict(runs=[[5, 1, 20, "water"]]), frame=1044),
+                         [("move", 1, 20, 5)])
+
     def test_rejected_ship_goal_is_not_repeated_after_a_new_survey(self):
         ship = unit("DEST")
         chart = dict(runs=[[5, 1, 6, "water"], [5, 7, 9, "bridge"]])

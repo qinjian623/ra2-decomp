@@ -23,6 +23,7 @@ BOT_FILES = ("__init__.py", "fixtures.py", "ra2_env.py", "demo.py", "scout.py", 
              "skirmish/__init__.py", "skirmish/__main__.py", "skirmish/game.py",
              "skirmish/commander.py", "skirmish/economy.py", "skirmish/tactics.py",
              "skirmish/operations.py", "skirmish/support.py", "skirmish/mining.py", "skirmish/maneuvers.py",
+             "skirmish/rendezvous.py", "skirmish/volley.py",
              "skirmish/runner.py", "skirmish/example.py", "skirmish/pyproject.toml",
              "skirmish/video.py", "skirmish/README.md")
 PROFILES = ("x11", "pipewire", "desktop")

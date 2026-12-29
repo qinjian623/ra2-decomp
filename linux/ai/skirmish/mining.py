@@ -129,8 +129,13 @@ class Mining:
                 continue
             uid = unit["id"]
             reserved.append(target)
-            if unit["mission"] == HARVEST and uid in self.working and squared(self.working[uid], target) <= 4**2:
-                continue
+            if unit["mission"] == HARVEST:
+                # A miner leaving a refinery can already be driving through
+                # this deposit. Avoid a redundant click on the adjacent cell.
+                if squared(cell(unit), target) <= 2:
+                    continue
+                if uid in self.working and squared(self.working[uid], target) <= 4**2:
+                    continue
             # A queued click may fail to reach its destination. Only a later
             # observation of ore being gathered confirms this assignment.
             self.working.pop(uid, None)

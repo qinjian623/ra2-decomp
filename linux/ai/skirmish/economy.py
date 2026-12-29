@@ -29,6 +29,7 @@ ALLIED = Army("GACNST", "GAPOWR", "GAPILE", "GAREFN", "GAWEAP", "GAAIRC", "GATEC
 YURI = Army("YACNST", "YAPOWR", "YABRCK", "YAREFN", "YAWEAP", "NAPSIS", "YATECH",
             "SMIN", "LTNK", "INIT", "YTNK", "TELE", "YAYARD", "BSUB", "BSUB")
 SIDES = {"Nod": SOVIET, "GDI": ALLIED, "ThirdSide": YURI}
+HEROES = {SOVIET: "BORIS", ALLIED: "TANY", YURI: "YURIPR"}
 
 
 def construction(army, counts, available, siege, dock, strategy):
@@ -66,7 +67,7 @@ def construction(army, counts, available, siege, dock, strategy):
 
 
 def build(army, obs, production, siege, rules, *, recruit=False, strategy="auto", sites=(),
-          need_transport=False, want_spy=False):
+          need_transport=False, want_spy=False, save_for_hero=False):
     contacts = obs["contacts"]
     air = sum(e["airborne"] for e in contacts)
     infantry = sum(e["kind"] == "infantry" and not e["airborne"] for e in contacts)
@@ -117,8 +118,8 @@ def build(army, obs, production, siege, rules, *, recruit=False, strategy="auto"
             yield ("produce", army.miner)
         elif need_transport and army.aa in available and not counts[army.aa]:
             yield ("produce", army.aa)
-        elif spy_tech or (covert and want_spy and not counts["SPY"] and "SPY" in available):
-            pass  # Leave enough cash for the lab and the first infiltrator.
+        elif save_for_hero or spy_tech or (covert and want_spy and not counts["SPY"] and "SPY" in available):
+            pass  # Leave enough cash for the lab and the first specialist.
         elif "TNKD" in available and heavy >= 2 and counts["TNKD"] * 2 < heavy and (not air or counts[army.aa]):
             yield ("produce", "TNKD")
         elif army.aa in available and counts[army.aa] < escorts:
@@ -143,6 +144,11 @@ def build(army, obs, production, siege, rules, *, recruit=False, strategy="auto"
         if engineer:
             yield ("produce", engineer)
             return
+    if save_for_hero:
+        hero = HEROES[army]
+        if hero in available and cash >= rules[hero]["cost"] and not counts[hero]:
+            yield ("produce", hero)
+        return
     if want_spy and "SPY" in available and not counts["SPY"] and (covert or cash >= 1000):
         yield ("produce", "SPY")
         return

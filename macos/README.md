@@ -29,6 +29,12 @@ bash macos/native/verify.sh build/personal --private
 
 应用采用本地临时签名，未经 Apple 公证。可用 `codesign --verify --deep --strict RA2.app` 检查签名。遇到系统提示时请核对下载来源，参见 [Apple 的说明](https://support.apple.com/zh-cn/102445)。
 
+## 用 Python 打遭遇战
+
+从构建号 6 开始，Python 3.10 或更新版本可以用 `ra2skirmish` 单独开一局，对战原版“疯狂的敌人”。
+按[安装和运行说明](../linux/ai/skirmish/README.md#在-mac-上运行一局)安装同一提交的 Python 包，指定 `--engine "/Applications/RA2.app"` 和 `--game-dir`。
+个人版可以直接使用应用里的 `Contents/Resources/GameData`。脚本使用独立的临时玩家目录和离屏绘图，不会操作当前窗口或改动存档。
+
 ## 设置和存档
 
 原生版将用户文件写入 `~/Library/Application Support/RA2 Native/Player/`。游戏菜单使用 `Settings` 和 `Saves`，命令行战役的快速存档在 `Campaigns/<关卡名>`。替换应用前可备份整个 `Player` 目录。

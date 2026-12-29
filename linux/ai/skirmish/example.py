@@ -24,7 +24,7 @@ class Escort(Commander):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", required=True)
-    parser.add_argument("--engine", default=ENGINE)
+    parser.add_argument("--engine", default=ENGINE, required=ENGINE is None)
     parser.add_argument("--seed", type=int, default=12345)
     args = parser.parse_args()
     result = play(args.game_dir, engine=args.engine, policy=Escort, seed=args.seed,

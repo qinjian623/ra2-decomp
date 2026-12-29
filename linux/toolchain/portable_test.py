@@ -35,6 +35,7 @@ def check_bot_skirmish(folder, root, env):
     files = {p.name for p in package.iterdir()}
     assert files == {"__init__.py", "__main__.py", "game.py", "commander.py", "economy.py",
                      "maneuvers.py", "mining.py", "operations.py", "support.py",
+                     "rendezvous.py", "volley.py",
                      "runner.py", "example.py", "pyproject.toml", "tactics.py", "video.py", "README.md"}, files
     assert all(p.is_file() and not p.is_symlink() for p in package.iterdir())
     assert "(linux/ai/skirmish/README.md)" in (folder / "README.md").read_text(encoding="utf-8")
@@ -44,7 +45,8 @@ def check_bot_skirmish(folder, root, env):
     command = [folder / "ra2", "--bot-skirmish"]
     help_text = subprocess.check_output([*command, "--help"], cwd=root, env=env, text=True, timeout=15)
     assert all(flag in help_text for flag in ("--game-dir", "--list-maps", "--record", "--video",
-                                              "--player", "--enemy", "--list-countries", "--strategy")), help_text
+                                              "--player", "--enemy", "--list-countries", "--strategy",
+                                              "--follow", "commando", "rally", "volley")), help_text
     missing = Path("未安装 游戏")
     result = subprocess.run([*command, "--game-dir", missing, "--list-maps"], cwd=root, env=env,
                             capture_output=True, text=True, timeout=30)

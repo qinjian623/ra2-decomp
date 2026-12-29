@@ -153,6 +153,29 @@ if [[ $(bundle_property CFBundleVersion) -ge 3 ]]; then
         check_invalid_args --choose-game --self-test
         check_invalid_args --choose-game --check-install
         check_invalid_args --game-dir ""
+        if [[ $(bundle_property CFBundleVersion) -ge 6 ]]; then
+            check_invalid_args --game-dir . --bot-skirmish --seed -1
+            check_invalid_args --game-dir . --bot-skirmish --follow ""
+            # The protocol must use only the explicit path, even in a personal copy.
+            rc=0
+            "$bin/RA2" --game-dir "$work/tmp" --bot-skirmish --list-maps >"$work/bot.log" 2>&1 || rc=$?
+            [[ "$rc" == 1 ]]
+            grep -qF 'missing RA2MD.MIX' "$work/bot.log"
+            if [[ "$2" == --private ]]; then
+                python3 -B - "$bin/RA2" "$res/GameData" <<'PY'
+import json
+import subprocess
+import sys
+
+output = subprocess.check_output(
+    [sys.argv[1], "--game-dir", sys.argv[2], "--bot-skirmish", "--list-countries"],
+    stdin=subprocess.DEVNULL, text=True, timeout=90)
+catalog = [json.loads(row[len("@SKIRMISH "):]) for row in output.splitlines() if row.startswith("@SKIRMISH ")]
+if len(catalog) != 1 or not isinstance(catalog[0], list) or not catalog[0]:
+    raise SystemExit("Missing skirmish country list")
+PY
+            fi
+        fi
         if [[ "$2" == --public ]]; then
             # On a fresh system CLI checks must fail promptly, without a picker.
             rc=0

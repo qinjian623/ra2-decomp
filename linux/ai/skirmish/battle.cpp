@@ -35,6 +35,7 @@ namespace {
 enum class Catalog { none, maps, countries };
 struct Request {
     std::string map;
+    std::string follow;
     std::string player = "Russians";
     std::string enemy = "Americans";
     int seed = 12345;
@@ -149,7 +150,8 @@ int play(int)
             Session.Players.Clear();
         }
     } players;
-    if (!start_match(request.map, request.seed, request.swap, request.player, request.enemy, info)) return 1;
+    if (!start_match(request.map, request.seed, request.swap, request.player, request.enemy, request.follow, info))
+        return 1;
     if (!Rule || Houses[1]->IQ != Rule->MaxIQ || !AITriggerTypes.Count() || !TeamTypes.Count() ||
         !ScriptTypes.Count() || !TaskForces.Count()) {
         std::cerr << "ra2: expected an active full-strength skirmish AI and loaded AI tables\n";
@@ -225,7 +227,7 @@ int play(int)
         // signals the actual result, even if this extends the final step.
         for (int i = 0; i < count || report.elimination >= 0; ++i) {
             const int before = Frame;
-            if (report.elimination < 0) movie.follow(request.swap);
+            if (report.elimination < 0) movie.follow(request.swap, request.follow);
             const bool ended = Main_Loop();
             if (Frame == before + 1 && !movie.write_frame()) {
                 std::cerr << "ra2: could not write frame " << Frame << '\n';
@@ -257,6 +259,12 @@ int run(const char* directory, int argc, char** argv)
         else if (arg == "--list-countries" && argc == 1) request.catalog = Catalog::countries;
         else if (arg == "--player" && i + 1 < argc && *argv[i + 1]) request.player = argv[++i];
         else if (arg == "--enemy" && i + 1 < argc && *argv[i + 1]) request.enemy = argv[++i];
+        else if (arg == "--follow" && i + 1 < argc) {
+            request.follow = argv[++i];
+            if (request.follow.empty() || request.follow.size() > 32 || request.follow.front() == '-' ||
+                request.follow.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+                return 64;
+        }
         else if (arg == "--capture-fd" && i + 1 < argc && number(argv[i + 1], request.pipe)) ++i;
         else if (arg == "--seed" && i + 1 < argc && number(argv[i + 1], request.seed)) ++i;
         else if (arg == "--map" && i + 1 < argc && *argv[i + 1]) request.map = argv[++i];

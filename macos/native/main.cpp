@@ -6,6 +6,7 @@
 #include <filesystem>
 #include <string>
 #include <string_view>
+#include "../../linux/ai/skirmish/battle.h"
 #include "../../linux/ddraw/display_modes.h"
 #include "components.h"
 #include "engine_session.h"
@@ -42,6 +43,12 @@ int main(int argc, char** argv)
         return paths.empty() ? 1 : 0;
     }
     SDL_SetAppMetadata("RA2", "1.001", "org.ra2-decomp.native");
+    // The SDK starts a private, offscreen match and supplies its installation
+    // explicitly. It must never present the game picker or open the main menu.
+    if (argc >= 4 && std::string_view(argv[1]) == "--game-dir" && std::string_view(argv[3]) == "--bot-skirmish") {
+        SDL_SetHint(SDL_HINT_MAC_BACKGROUND_APP, "1");
+        return ra2::bot::run(argv[2], argc - 4, argv + 4);
+    }
     enum class Mode { menu, verify, startup, campaign, resume };
     Mode mode = Mode::menu;
     fs::path game;
@@ -112,6 +119,7 @@ int main(int argc, char** argv)
             return 0;
         } else {
             std::fprintf(stderr, "RA2 --find-game\n"
+                         "RA2 --game-dir DIR --bot-skirmish [--list-maps | --list-countries | --map NAME --seed N --swap --follow TYPE]\n"
                          "RA2 [--game-dir DIR | --choose-game] [--check-install | --check-startup | --original-menu | "
                          "--play-campaign ID | --resume-campaign ID] [--self-test] [--test-save-in DIR] "
                          "[--test-frames N] [--test-resolution WIDTHxHEIGHT] "

@@ -1,17 +1,18 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""One isolated Linux game process per match. No external Python packages."""
+"""One isolated native game process per match. No external Python packages."""
 import json
 import os
 from pathlib import Path
 import select
 import subprocess
+import sys
 from time import monotonic
 
 # A moved Linux package needs its bundled loader rather than the build
 # machine's absolute ELF interpreter. The launcher also works in the checkout.
 _PACKAGE = Path(__file__).resolve().parent
 ENGINE = (_PACKAGE.parent.parent / "toolchain/run.sh"
-          if _PACKAGE.parts[-3:] == ("linux", "ai", "skirmish") else None)
+          if sys.platform == "linux" and _PACKAGE.parts[-3:] == ("linux", "ai", "skirmish") else None)
 _PREFIX = b"@SKIRMISH "
 _ARITY = {"move": (3,), "attack_move": (3,), "attack": (2,), "stop": (1,),
           "capture": (2,), "enter": (2,), "disguise": (2,), "infiltrate": (2,),
@@ -25,6 +26,13 @@ def number(value, low, high, field):
     return value
 
 
+def identifier(item):
+    if (type(item) is not str or not 0 < len(item) <= 32 or not item.isascii()
+            or not all(c.isalnum() or c in "_-" for c in item)):
+        raise ValueError("Expected a rules identifier like NAPOWR")
+    return item
+
+
 def encode(action):
     if not isinstance(action, (tuple, list)) or not action or type(action[0]) is not str:
         raise ValueError('Expected an action like ("move", 4, 35, 79)')
@@ -32,10 +40,7 @@ def encode(action):
     if len(args) not in _ARITY.get(name, ()):
         raise ValueError(f"Invalid action or argument count: {name!r}")
     if name == "produce":
-        item = args[0]
-        if (type(item) is not str or not 0 < len(item) <= 32 or not item.isascii()
-                or not all(c.isalnum() or c in "_-" for c in item)):
-            raise ValueError("Expected a rules identifier like NAPOWR")
+        identifier(args[0])
     else:
         for n in args:
             number(n, 0, 2**31 - 1, name)
@@ -45,8 +50,11 @@ def encode(action):
 class _Process:
     def __init__(self, engine, directory, args, capture_fd=None):
         if engine is None:
-            raise ValueError("Supply engine= or --engine pointing to the Linux ra2 launcher")
-        self.args = [Path(engine).resolve(), "--game-dir", Path(directory).resolve(), "--bot-skirmish", *args]
+            raise ValueError("Supply engine= or --engine pointing to ra2-linux/ra2 or RA2.app")
+        program = Path(engine).expanduser().resolve()
+        if program.suffix.lower() == ".app" and program.is_dir():
+            program = program / "Contents/MacOS/RA2"
+        self.args = [program, "--game-dir", Path(directory).expanduser().resolve(), "--bot-skirmish", *args]
         self.pipes = ()
         if capture_fd is not None:
             self.args.extend(["--capture-fd", str(capture_fd)])
@@ -112,7 +120,7 @@ class Battle:
     """Use with a context manager. Read state, then submit a batch and advance."""
 
     def __init__(self, game_dir, *, engine=ENGINE, seed=12345, swap=False, map_name=None,
-                 player="Russians", enemy="Americans", capture_fd=None, survey_ticks=180):
+                 player="Russians", enemy="Americans", capture_fd=None, survey_ticks=180, follow=None):
         self.survey_ticks = number(survey_ticks, 0, 2**31 - 1, "survey_ticks")
         args = ["--seed", str(number(seed, 0, 2**31 - 1, "seed"))]
         for option, name in (("--player", player), ("--enemy", enemy)):
@@ -123,6 +131,11 @@ class Battle:
             raise ValueError("swap must be a boolean")
         if swap:
             args.append("--swap")
+        if follow is not None:
+            name = identifier(follow).upper()
+            if name.startswith("-"):
+                raise ValueError("Expected a unit type like BORIS for follow")
+            args.extend(["--follow", name])
         if map_name is not None:
             if not isinstance(map_name, str) or not map_name.strip() or map_name.startswith("-"):
                 raise ValueError("Expected an official map filename from list_maps()")

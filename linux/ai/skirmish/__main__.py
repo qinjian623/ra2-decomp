@@ -4,22 +4,20 @@ import argparse
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
-from functools import partial
 from itertools import product
 import json
 from pathlib import Path
 import sys
 
 from .game import ENGINE, list_countries, list_maps
-from .commander import Commander
-from .runner import play as play_match
+from .runner import STRATEGIES, play as play_match, strategy_policy
 
 
 def play(args):
-    policy = partial(Commander, tank_delay=args.tank_delay, strategy=args.strategy)
+    policy = strategy_policy(args.strategy, args.tank_delay)
     return play_match(args.game_dir, engine=args.engine, policy=policy, seed=args.seed, map_name=args.map,
                       swap=args.swap, player=args.player, enemy=args.enemy, limit=args.limit,
-                      ticks=args.ticks, record=args.record, video=args.video)
+                      ticks=args.ticks, record=args.record, video=args.video, follow=args.follow)
 
 
 def series(args):
@@ -64,16 +62,16 @@ def series(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--game-dir", type=Path, required=True)
-    parser.add_argument("--engine", type=Path, default=ENGINE,
-                        help="Linux ra2 launcher (required for the standalone Python wheel)")
+    parser.add_argument("--engine", type=Path, default=ENGINE, required=ENGINE is None,
+                        help="Path to ra2-linux/ra2 or RA2.app")
     catalog = parser.add_mutually_exclusive_group()
     catalog.add_argument("--list-maps", action="store_true")
     catalog.add_argument("--list-countries", action="store_true", help="List playable countries and sides")
     parser.add_argument("--player", default="Russians", help="Script's country or all (default Russians)")
     parser.add_argument("--enemy", default="Americans", help="Computer's country or all (default Americans)")
     parser.add_argument("--map", help="Official two-player map filename (default Dune Patrol)")
-    parser.add_argument("--strategy", choices=("auto", "combined", "covert"), default="auto",
-                        help="Adaptive play, joint naval/air operations, or engineer and spy raids")
+    parser.add_argument("--strategy", choices=STRATEGIES, default="auto",
+                        help="Adaptive play, combined arms, raids, early hero, Yuri's opening rendezvous, or split fire")
     parser.add_argument("--seed", type=int, default=12345)
     start = parser.add_mutually_exclusive_group()
     start.add_argument("--swap", action="store_true", help="Swap player and computer starting positions")
@@ -85,6 +83,7 @@ def main():
     parser.add_argument("--ticks", type=int, default=12, help="Frames between decisions")
     parser.add_argument("--record", type=Path, help="New JSONL file of player observations and orders")
     parser.add_argument("--video", type=Path, help="New silent MP4 of the player display (requires FFmpeg)")
+    parser.add_argument("--follow", metavar="TYPE", help="Follow a friendly unit type, e.g. BORIS, even without video")
     args = parser.parse_args()
     if not 1 <= args.ticks <= 4096 or args.limit < 1 or (args.tank_delay is not None and args.tank_delay < 0):
         parser.error("Expected ticks 1..4096, positive frame limit and non-negative tank delay")

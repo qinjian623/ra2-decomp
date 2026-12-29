@@ -8,7 +8,7 @@ target_compile_options(ra2_game_picker PRIVATE "$<$<COMPILE_LANGUAGE:OBJCXX>:-fo
 target_link_libraries(ra2_game_picker PRIVATE "-framework AppKit")
 add_executable(ra2
     macos/native/main.cpp macos/native/playtest.cpp macos/native/find_game.cpp
-    linux/native/installed_game.cpp linux/native/engine_session.cpp
+    linux/native/installed_game.cpp linux/native/engine_session.cpp ${skirmish_sources}
     linux/native/settings.cpp linux/native/shortcuts.cpp linux/native/art_profile.cpp
     linux/native/game_archive.cpp linux/native/pcx_image.cpp
     linux/map/objects/scenery.cpp linux/map/objects/trial_images.cpp
@@ -25,6 +25,15 @@ if(BUILD_TESTING)
     add_test(NAME arm64_steam_folders COMMAND "${Python3_EXECUTABLE}" -B
         "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/steam_test.py" "$<TARGET_FILE:ra2>")
     set_tests_properties(arm64_steam_folders PROPERTIES TIMEOUT 45)
+    if(Python3_VERSION VERSION_GREATER_EQUAL "3.10")
+        add_test(NAME arm64_skirmish_sdk COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_skirmish.py" --engine "$<TARGET_FILE:ra2>")
+        add_test(NAME arm64_skirmish_policies COMMAND "${Python3_EXECUTABLE}" -B -m unittest
+            linux.ai.test_mining linux.ai.test_operations linux.ai.test_support
+            linux.ai.test_rendezvous linux.ai.test_volley)
+        set_tests_properties(arm64_skirmish_policies PROPERTIES WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}")
+        set_tests_properties(arm64_skirmish_sdk arm64_skirmish_policies PROPERTIES TIMEOUT 60)
+    endif()
     add_executable(arm64_save_test linux/storage/save_game_test.cpp linux/storage/check_save.cpp)
     link_game(arm64_save_test)
     target_link_libraries(arm64_save_test PRIVATE ra2_codec ra2_metal)

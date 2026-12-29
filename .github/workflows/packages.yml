@@ -32,9 +32,11 @@ jobs:
           set -euo pipefail
           python3 -m venv build/sdk-venv
           py=build/sdk-venv/bin/python
+          "$py" -B -m unittest linux.ai.test_mining linux.ai.test_operations linux.ai.test_support \
+            linux.ai.test_rendezvous linux.ai.test_volley
           "$py" -m pip wheel --no-deps --wheel-dir build/sdk ./linux/ai/skirmish
           "$py" -m pip install --no-index --no-deps build/sdk/*.whl
-          "$py" -IB -c "from ra2skirmish import Battle, Commander, list_countries, list_maps, play"
+          "$py" -IB -c "from ra2skirmish import Battle, Commander, Rendezvous, Volley, list_countries, list_maps, play"
           "$py" -IB -m ra2skirmish.example --help
           "$py" -IB -m ra2skirmish --help
           (cd build/sdk && sha256sum *.whl > SHA256SUMS)

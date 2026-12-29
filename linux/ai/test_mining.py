@@ -40,6 +40,14 @@ class MiningTests(unittest.TestCase):
             with self.subTest(changes=changes):
                 self.assertEqual(Mining(HOME).orders(snapshot(miner(2, **changes))), [])
 
+    def test_miner_already_harvesting_beside_the_selected_deposit(self):
+        unit = miner(2, x=16, y=11, name="CMIN")
+        state = snapshot(unit)
+        state["survey"]["runs"].append([11, 4, 50, "land"])
+        self.assertEqual(Mining(HOME).orders(state), [])
+        unit["mission"] = 5
+        self.assertEqual(Mining(HOME).orders(state), [("harvest", 2, 17, 10)])
+
     def test_retry_after_unconfirmed_delivery_and_remember_first_patch(self):
         mining = Mining(HOME)
         first = snapshot()

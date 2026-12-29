@@ -35,7 +35,7 @@ static int usage(FILE* out)
     std::fprintf(out,
         "Usage: ra2 [--game-dir DIR] [--menu | -- GAME_ARGS...]\n"
         "       ra2 [--game-dir DIR] --original-menu [--self-test]\n"
-        "       ra2 --game-dir DIR --bot-skirmish [--list-maps | --map NAME --seed N --swap]\n"
+        "       ra2 --game-dir DIR --bot-skirmish [--list-maps | --list-countries | --map NAME --seed N --swap --follow TYPE]\n"
         "       ra2 --find-game\n"
         "       ra2 [--game-dir DIR] [--self-test] (--play-campaign ID | --resume-campaign ID)\n"
         "       ra2 [--game-dir DIR] --mission-test (--scenario [FILE] | --export-scenario FILE [--battlefield MAP [--starts N]])\n"

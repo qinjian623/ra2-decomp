@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "view.h"
+#include <algorithm>
 #include <charconv>
 #include <cstdlib>
 #include <iomanip>
@@ -431,6 +432,45 @@ void refresh_view()
         if (!it->second.present) it = handles.erase(it);
         else ++it;
     }
+}
+
+bool camera_point(const std::string& name, int& selected, Coord& aim)
+{
+    Entries own, contacts;
+    collect(own, contacts);
+    const TechnoClass* focus = nullptr;
+    int first = 0;
+    for (const auto& entry : own) {
+        const auto* unit = entry.object;
+        if (unit->Fetch_RTTI() == RTTI_BUILDING) continue;
+        if (selected && carrier(unit)) {
+            bool aboard = false;
+            passengers(unit, [&](const Handle& h) { if (h.id == selected) aboard = true; });
+            if (aboard) {
+                aim = unit->Center_Coord();
+                return true;
+            }
+        }
+        if (name != unit->Techno_Type_Class()->Name()) continue;
+        if (entry.id == selected || !first || entry.id < first) {
+            first = entry.id;
+            focus = unit;
+            if (entry.id == selected) break;
+        }
+    }
+    selected = first;
+    if (!focus) return false;
+    aim = focus->Center_Coord();
+    // Keep both ends of a short-range engagement in frame. A target in
+    // shroud or an unrecognized disguise must not steer the camera.
+    for (const auto& enemy : contacts) {
+        if (focus->TarCom != enemy.object) continue;
+        const Coord pos = enemy.object->Center_Coord();
+        aim.X += std::clamp((pos.X - aim.X) / 2, -1024, 1024);
+        aim.Y += std::clamp((pos.Y - aim.Y) / 2, -1024, 1024);
+        break;
+    }
+    return true;
 }
 
 void write_view(std::ostream& out)

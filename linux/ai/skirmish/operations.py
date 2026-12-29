@@ -35,23 +35,33 @@ class Operations:
         self.approach = {}
         self.skip = {}
 
-    def options(self, frame, unit, contacts):
-        """Try a different building if repeated entry attempts end in guard mode."""
+    def track(self, frame, unit, candidates):
+        """After several failed attempts in guard mode, try a different building."""
         uid = unit["id"]
         pos = unit["x"], unit["y"]
         old, since, start = self.approach.get(uid, (None, frame, pos))
-        if old not in unit["captures"] or pos != start:
+        if old not in candidates:
+            self.approach.pop(uid, None)
+        elif pos != start:
             self.approach[uid] = old, frame, pos
         elif unit["mission"] == 5 and frame - since >= 180:
             self.skip[uid, old] = frame + 720
             self.approach.pop(uid, None)
-        return [contacts[t] for t in unit["captures"] if self.skip.get((uid, t), 0) <= frame]
 
-    def approach_order(self, frame, unit, target):
+    def options(self, frame, unit, contacts):
+        self.track(frame, unit, unit["captures"])
+        return [contacts[t] for t in unit["captures"] if self.skip.get((unit["id"], t), 0) <= frame]
+
+    def raid_targets(self, frame, unit):
+        self.track(frame, unit, {t for t, _ in unit["targets"]})
+        return unit | {"targets": [(t, slot) for t, slot in unit["targets"]
+                                  if self.skip.get((unit["id"], t), 0) <= frame]}
+
+    def approach_order(self, frame, unit, target, command="capture"):
         uid, building = unit["id"], target["id"]
         if self.approach.get(uid, (None,))[0] != building:
             self.approach[uid] = building, frame, (unit["x"], unit["y"])
-        return ("capture", uid, building)
+        return (command, uid, building)
 
     def feedback(self, previous, results):
         for order, reason in zip(previous, results):

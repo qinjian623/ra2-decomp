@@ -44,13 +44,13 @@ class Maneuvers:
         if not action:
             return None
         uid = unit["id"]
+        if self.retreating.get(uid, 0) > frame:
+            return None
         if (self.flank and action[0] == "move" and action[2:] == self.goal and frame < 6500
                 and not any(e["kind"] == "building" for e in contacts.values())):
             return self.flank_order(frame, unit) or action
         if unit["name"] not in SKIRMISHERS or distance(unit, self.home) <= 11**2:
             return action
-        if self.retreating.get(uid, 0) > frame:
-            return None
         # Use the actual bullet timestamp. An accepted attack order does not
         # mean a shell has left the barrel. Avoid retreating without cover.
         shot = unit.get("last_shot", -1)
