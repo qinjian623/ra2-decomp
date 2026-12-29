@@ -1501,6 +1501,11 @@ bool exercise_setup_dialog()
 
 int exercise_engine_menu()
 {
+    // A map line ending exactly at a corner used to alternate between two
+    // outside edges forever on some Clang builds. Keep the one visible pixel.
+    Point2D start(-3, 7), end(0, 0);
+    if (!Clip_Line_To_Rect(start, end, Rect(0, 0, 4, 4)) ||
+        start.X || start.Y || end.X || end.Y) fail("corner line clipping");
     if (!long_labels()) fail("long label conversion");
     if (!long_seed_name()) fail("long UTF-8 seed filename");
     const auto campaign = CampaignClass::From_Name("all1");

@@ -17989,6 +17989,26 @@
 +	return out;
  }
  #pragma warning(default: 4035)
+@@ -942,4 +930,5 @@
+ 	outcode1 = Compute_Code(x1, y1, rect);
+ 
++	int clips = 0;
+ AGAIN:
+ 	if (outcode0 == CODE_INSIDE && outcode1 == CODE_INSIDE) {
+@@ -955,4 +944,13 @@
+ 	}
+ 
++	// One cut per edge suffices. At a corner, roundoff can alternate
++	// between two outside edges forever. Keep a touching endpoint.
++	if (clips++ == 4) {
++		if (rect.Is_Point_Within(point1)) point2 = point1;
++		else if (rect.Is_Point_Within(point2)) point1 = point2;
++		else return false;
++		return true;
++	}
++
+ 	outcodeOut = (outcode0 != CODE_INSIDE) ? outcode0 : outcode1;
+ 
 --- a/include/bitfont.h
 +++ b/include/bitfont.h
 @@ -40,4 +40,5 @@
