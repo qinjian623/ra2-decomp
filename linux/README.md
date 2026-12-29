@@ -3,6 +3,9 @@
 在 x86-64 Linux 上编译和运行 32 位 x86 程序。窗口支持 X11 和 Wayland，
 运行时不需要 Wine。仓库不含商业游戏文件。
 
+用 `./ra2 --bot-skirmish --game-dir DIR` 可以让 Python 脚本控制苏俄，对战游戏自带的美国“疯狂”电脑。
+将 `DIR` 换成自己的游戏安装目录。选图、录制视频和修改脚本见[原版遭遇战说明](ai/skirmish/README.md)。
+
 [Python 机器人和训练](ai/README.md)使用生成的双人地面地图，支持战争迷雾、单脚本对电脑和双脚本自对战。
 便携包可运行 `./ra2 --bot` 或 `./ra2 --bot --self-play`，无需原版数据。
 

@@ -30,6 +30,25 @@ def check_audio_clients(lib, env):
                 assert line.split(" => ", 1)[1].startswith(str(lib) + "/"), line
 
 
+def check_bot_skirmish(folder, root, env):
+    package = folder / "linux/ai/skirmish"
+    files = {p.name for p in package.iterdir()}
+    assert files == {"__init__.py", "__main__.py", "game.py", "commander.py", "video.py", "README.md"}, files
+    assert all(p.is_file() and not p.is_symlink() for p in package.iterdir())
+    assert "(linux/ai/skirmish/README.md)" in (folder / "README.md").read_text(encoding="utf-8")
+
+    # Invoke the moved Python package from a different directory. An invalid
+    # install must reach the bundled engine without needing any retail files.
+    command = [folder / "ra2", "--bot-skirmish"]
+    help_text = subprocess.check_output([*command, "--help"], cwd=root, env=env, text=True, timeout=15)
+    assert all(flag in help_text for flag in ("--game-dir", "--list-maps", "--record", "--video")), help_text
+    missing = Path("未安装 游戏")
+    result = subprocess.run([*command, "--game-dir", missing, "--list-maps"], cwd=root, env=env,
+                            capture_output=True, text=True, timeout=30)
+    assert result.returncode == 1 and "ra2: cannot open installation directory" in result.stderr, result
+    assert not (root / missing).exists()
+
+
 def check_bot(folder, root, env):
     files = {p.name for p in (folder / "linux/ai").iterdir() if p.is_file()}
     assert files == {"__init__.py", "fixtures.py", "ra2_env.py", "demo.py",
@@ -82,6 +101,7 @@ def check(folder):
 
         version = subprocess.check_output([launcher, "--low-cpu", "--version"], cwd=root, env=env, text=True, timeout=15)
         assert "ra2 Linux x86, engine 1.001, product 1.11" in version, version
+        check_bot_skirmish(folder, root, env)
         check_bot(folder, root, env)
         # The short launcher must work outside the installation directory.
         river = subprocess.check_output([folder / "play-river", "--self-test"], cwd=root,

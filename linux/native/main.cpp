@@ -12,6 +12,7 @@
 #include "trial.h"
 #include "engine_session.h"
 #include "installed_game.h"
+#include "../ai/skirmish/battle.h"
 #include "game_directory.h"
 #include "launch_folder.h"
 #include "steam_folders.h"
@@ -34,6 +35,7 @@ static int usage(FILE* out)
     std::fprintf(out,
         "Usage: ra2 [--game-dir DIR] [--menu | -- GAME_ARGS...]\n"
         "       ra2 [--game-dir DIR] --original-menu [--self-test]\n"
+        "       ra2 --game-dir DIR --bot-skirmish [--list-maps | --map NAME --seed N --swap]\n"
         "       ra2 --find-game\n"
         "       ra2 [--game-dir DIR] [--self-test] (--play-campaign ID | --resume-campaign ID)\n"
         "       ra2 [--game-dir DIR] --mission-test (--scenario [FILE] | --export-scenario FILE [--battlefield MAP [--starts N]])\n"
@@ -151,6 +153,8 @@ static int usage(FILE* out)
 
 int main(int argc, char** argv)
 {
+    if (argc >= 4 && !std::strcmp(argv[1], "--game-dir") && !std::strcmp(argv[3], "--bot-skirmish"))
+        return ra2::bot::run(argv[2], argc - 4, argv + 4);
     if (argc == 2 && !std::strcmp(argv[1], "--find-game")) {
         const auto dirs = ra2::game::steam_folders();
         for (const auto& dir : dirs) std::puts(dir.c_str());

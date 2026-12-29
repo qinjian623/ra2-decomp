@@ -133,6 +133,8 @@ if(RA2_BUILD_ENGINE)
     endif()
     add_executable(ra2 linux/font/trial_font.cpp linux/native/main.cpp linux/native/check.cpp linux/native/engine_session.cpp
         linux/native/installed_game.cpp
+        linux/ai/skirmish/battle.cpp linux/ai/skirmish/setup.cpp linux/ai/skirmish/capture.cpp
+        linux/ai/skirmish/view.cpp linux/ai/skirmish/production.cpp
         linux/map/objects/scenery.cpp linux/map/objects/trial_images.cpp linux/map/voxel/vehicle.cpp
         linux/native/map_view.cpp linux/native/voxel_view.cpp linux/native/data_check.cpp linux/native/movie_view.cpp
         linux/native/image_view.cpp linux/native/pcx_image.cpp linux/native/interface_art.cpp
@@ -558,6 +560,9 @@ if(RA2_BUILD_ENGINE)
         add_test(NAME game_ai COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_arena.py" "$<TARGET_FILE:ra2_bootstrap_test>")
         set_tests_properties(game_ai PROPERTIES TIMEOUT 180)
+        add_test(NAME game_skirmish_bot COMMAND "${Python3_EXECUTABLE}" -B
+            "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_skirmish.py" --engine "$<TARGET_FILE:ra2>")
+        set_tests_properties(game_skirmish_bot PROPERTIES TIMEOUT 30)
         add_test(NAME game_factory_mission COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/native/production_mission_test.py" "$<TARGET_FILE:ra2_bootstrap_test>")
         add_test(NAME game_scout_maps COMMAND "${Python3_EXECUTABLE}"
