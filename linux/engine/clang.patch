@@ -15161,6 +15161,13 @@
 +	} else if (RTTI == RTTI_UNIT && ((UnitClass const *)this)->TerrainPalette) {
  		converter = EightBitDrawer;
  	} else {
+@@ -6502,5 +6561,5 @@
+ 			Shorten_Targeting_Timer();
+ 			Assign_Target(NULL);
+-			if (Has_Suspended_Mission()) {
++			if ((PlayerPtr || !ScenarioInit) && Has_Suspended_Mission()) { // Never resume movement during Clear_Scenario.
+ 				Restore_Mission();
+ 				if (RTTI == RTTI_AIRCRAFT && CurrentMission == MISSION_PATROL) {
 @@ -6958,5 +7017,5 @@
  	}
  
