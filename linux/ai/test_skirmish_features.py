@@ -110,6 +110,26 @@ class BattleFeaturesTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.f.encode(state, validate=lambda orders: [1] * len(orders))
 
+    def test_validation_callback_batches_preserve_candidate_order(self):
+        state = snapshot()
+        state["obs"]["own"] = [unit(uid, "TANK", can_attack_move=True) for uid in range(1, 33)]
+        batches = []
+
+        def validate(orders):
+            batches.append(orders)
+            return [True] * len(orders)
+
+        # Slot zero is reserved for waiting and never sent for validation.
+        for size, expected in ((512, [511]), (1024, [512, 511])):
+            with self.subTest(max_actions=size):
+                f = BattleFeatures(max_actions=size)
+                f.reset(MATCH, ARSENAL)
+                batches.clear()
+                f.encode(state, validate=validate)
+                self.assertEqual(list(map(len, batches)), expected)
+                self.assertEqual(f.decode(0), [])
+                self.assertEqual(f.candidates[1:], tuple(cmd for batch in batches for cmd in batch))
+
     def test_sdk_batches_probes_without_sending_step_commands(self):
         batches = []
 

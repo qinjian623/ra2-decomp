@@ -229,7 +229,10 @@ with BattlePair(game, engine=engine) as pair:
     red, blue = pair.reset(seed=7)
 ~~~
 
-`BattlePair.step` 每席可传 0 到 64 条指令。`validate` 逐条预检，不推进游戏，也不保证多条命令一起下达时都能执行。
+`Battle.step` 和 `BattlePair.step` 每步每席可提交 0 到 64 条指令。`validate` 自动分批，每批最多预检 512 条。预检逐条判断，不推进游戏，也不保证多条命令一起下达时都能执行。
+
+`BattleFeatures.encode` 可能多次调用自定义的 `validate` 回调，每次最多传入 512 条候选指令。回调须按原顺序为每条指令返回一个布尔值。默认 512 个动作槽中，等待占 1 个，首批最多预检 511 条。
+
 `Battle(..., reusable=True)` 允许同进程 `reset(seed=...)`。`Battle` 开日志时自动启用进程重用并记录每步地形。
 
 `labels=True` 时才能调用 `world()`。全图数据单独返回，不出现在策略观察或 `info` 里。

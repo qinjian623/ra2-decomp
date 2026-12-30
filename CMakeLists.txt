@@ -563,8 +563,12 @@ if(RA2_BUILD_ENGINE)
         add_test(NAME game_ai COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_arena.py" "$<TARGET_FILE:ra2_bootstrap_test>")
         set_tests_properties(game_ai PROPERTIES TIMEOUT 180)
+        target_sources(ra2_bootstrap_test PRIVATE linux/ai/skirmish/frame_test.cpp
+            linux/ai/skirmish/peers.cpp linux/ai/skirmish/view.cpp)
+        target_compile_definitions(ra2_bootstrap_test PRIVATE RA2_TEST_SKIRMISH_FRAME)
         add_test(NAME game_skirmish_bot COMMAND "${Python3_EXECUTABLE}" -B
-            "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_skirmish.py" --engine "$<TARGET_FILE:ra2>")
+            "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_skirmish.py" --engine "$<TARGET_FILE:ra2>"
+            --bootstrap "$<TARGET_FILE:ra2_bootstrap_test>")
         add_test(NAME game_skirmish_mining COMMAND "${Python3_EXECUTABLE}" -B
             "${CMAKE_CURRENT_SOURCE_DIR}/linux/ai/test_mining.py")
         add_test(NAME game_skirmish_support COMMAND "${Python3_EXECUTABLE}" -B

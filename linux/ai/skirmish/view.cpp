@@ -70,10 +70,13 @@ bool detected(const TechnoClass* object)
     auto pos = object->Center_Coord();
     if (object->Fetch_RTTI() == RTTI_AIRCRAFT || object->In_Air()) pos.Z = Map.Get_Height_GL(pos);
     if (Map.Is_Shrouded(pos) || (Scen->Special.IsFogOfWar && Map.Is_Fogged(pos))) return false;
+    // A stationary vehicle keeps its disguise while firing. During the
+    // weapon's reveal interval the ordinary attack cursor can target it.
+    const bool revealed = object->Fetch_RTTI() == RTTI_UNIT && object->DisguiseBlinkTimer.Value() > 0;
     DetectedType how = DETECTED_NONE;
     return object->Is_Radar_Visible(how) && how != DETECTED_SUBTERRANEAN &&
            object->Visual_Character(true, PlayerPtr) != VISUAL_HIDDEN &&
-           object->IsClearlyVisibleTo(PlayerPtr) && !object->IsDisguisedAs(PlayerPtr);
+           object->IsClearlyVisibleTo(PlayerPtr) && (revealed || !object->IsDisguisedAs(PlayerPtr));
 }
 
 TechnoClass* lookup(int id, bool mine)

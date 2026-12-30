@@ -2,6 +2,7 @@
 """Protocol and strategy tests. --game-dir also exercises a local installation."""
 import argparse
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -18,6 +19,7 @@ from linux.ai.skirmish.tactics import Tactics  # noqa: E402
 from linux.ai.skirmish.video import recording  # noqa: E402
 
 EXE = ENGINE
+BOOTSTRAP = None
 DATA = None
 MATCH = {"spawn": [35, 70], "other_spawn": [70, 35], "player": "Russians", "player_side": "Nod"}
 
@@ -391,6 +393,36 @@ class PlayerTests(unittest.TestCase):
             play(".", strategy="")
 
 
+class FrameTests(unittest.TestCase):
+    def test_ownership_and_temporary_reveal(self):
+        if BOOTSTRAP is None:
+            self.skipTest("requires the native test harness")
+        with TemporaryDirectory(prefix="ra2-frame-") as root:
+            fixtures = Path(__file__).resolve().with_name("fixtures.py")
+            subprocess.run([sys.executable, "-IB", fixtures, "5000", "hard", "6"],
+                           check=True, cwd=root, timeout=20)
+            env = dict(os.environ, HOME=root, XDG_CONFIG_HOME=root, SDL_VIDEO_DRIVER="dummy",
+                       SDL_RENDER_DRIVER="software", SDL_AUDIO_DRIVER="dummy")
+            p = subprocess.run([BOOTSTRAP, "--test-skirmish-frame"], cwd=root, env=env,
+                               text=True, capture_output=True, timeout=20)
+            self.assertEqual(p.returncode, 0, p.stderr or p.stdout[-1000:])
+        views = {}
+        for line in p.stdout.splitlines():
+            if line.startswith("@view "):
+                _, stage, payload = line.split(" ", 2)
+                views[stage] = json.loads(payload)
+        for stage in ("hidden", "fog", "expired"):
+            self.assertEqual(views[stage]["contacts"], [], stage)
+        ids = set()
+        for stage in ("plain", "revealed", "visible-again"):
+            view = views[stage]
+            self.assertEqual(len(view["contacts"]), 1, stage)
+            uid = view["contacts"][0]["id"]
+            ids.add(uid)
+            self.assertTrue(any(t == uid for u in view["own"] for t, _ in u["targets"]), stage)
+        self.assertEqual(len(ids), 3, "lost contacts must not keep their old identifiers")
+
+
 class InstalledTests(unittest.TestCase):
     def setUp(self):
         if DATA is None:
@@ -696,9 +728,11 @@ class InstalledTests(unittest.TestCase):
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--engine", default=ENGINE, type=Path)
+    parser.add_argument("--bootstrap", type=Path)
     parser.add_argument("--game-dir", type=Path)
     args, rest = parser.parse_known_args()
     if args.engine is None:
         parser.error("Pass --engine pointing to the native executable or RA2.app")
     EXE, DATA = args.engine.resolve(), args.game_dir
+    BOOTSTRAP = args.bootstrap.resolve() if args.bootstrap else None
     unittest.main(argv=[sys.argv[0], *rest])

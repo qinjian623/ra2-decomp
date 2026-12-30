@@ -326,11 +326,14 @@ class BattleFeatures:
     def encode(self, state, *, validate=None):
         """Encode a single snapshot, masking every rejected command before returning.
 
-        validate(commands) must return one boolean per proposed command, in
-        order, without advancing the game. It may be called multiple times,
-        in batches of at most 64. actions_truncated marks an incomplete menu
-        when the action or probe budget is reached. Without validation only
-        player-visible prerequisites are checked; the game can reject a click.
+        validate(commands) may be called multiple times with up to 512
+        candidates (PROBE_BATCH) per call. Return one boolean per command
+        in order without advancing the game. Battle.step and BattlePair.step
+        accept up to 64 actual orders per player per step.
+
+        actions_truncated marks an incomplete menu when the action or probe
+        budget is reached. Without validation only player-visible prerequisites
+        are checked and the game can reject a click.
         """
         if self._match is None:
             raise RuntimeError("Call reset(match, arsenal) before encode()")

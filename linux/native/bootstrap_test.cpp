@@ -28,6 +28,14 @@ int trial_score_test();
 int main(int argc, char** argv)
 {
     auto is = [&](const char* option) { return argc >= 2 && !std::strcmp(argv[1], option); };
+#ifdef RA2_TEST_SKIRMISH_FRAME
+    if (argc == 2 && is("--test-skirmish-frame")) {
+        int test_skirmish_frame();
+        ra2::EngineComponents components;
+        if (!components || !ra2::platform::set_game_directory(".")) return 1;
+        return ra2::game::run_trial_engine(false, {}, [] { return run_base_mission(test_skirmish_frame); });
+    }
+#endif
 #ifdef RA2_TEST_CHAT
     extern int test_lan_names();
     if (is("--test-lan-names")) return test_lan_names();

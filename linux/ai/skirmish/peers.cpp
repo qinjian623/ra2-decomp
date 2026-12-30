@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Local lockstep for two copies of the same installed game. No listener and no
-// native event bytes in the Python command or observation streams.
+// Frame and order handling for local skirmishes. Two-player battles run
+// in lockstep without sending native events through the Python interface.
 #include "peers.h"
 #include <SDL3/SDL_stdinc.h>
 #include <poll.h>
@@ -131,22 +131,42 @@ bool object(const xTargetClass& t, int owner = -1)
 // owner. A received order must still resolve on the other copy of the map.
 bool obsolete(const EventClass& e)
 {
+    const int owner = e.ID;
     auto lost = [](const xTargetClass& ref, int owner = -1) {
         return ref.RTTI == RTTI_ABSTRACT && !object(ref, owner);
     };
     switch (e.Type) {
     case EventClass::IDLE: case EventClass::DEPLOY:
-        return lost(e.Data.Target.Whom, seat);
+        return lost(e.Data.Target.Whom, owner);
     case EventClass::ARCHIVE:
-        return lost(e.Data.NavCom.Whom, seat) || lost(e.Data.NavCom.Where);
+        return lost(e.Data.NavCom.Whom, owner) || lost(e.Data.NavCom.Where);
     case EventClass::MEGAMISSION: {
         const auto& m = e.Data.MegaMission;
-        return lost(m.Whom, seat) || lost(m.Target) ||
-               lost(m.Destination, m.Mission == MISSION_ENTER ? seat : -1);
+        return lost(m.Whom, owner) || lost(m.Target) ||
+               lost(m.Destination, m.Mission == MISSION_ENTER ? owner : -1);
     }
     default:
         return false;
     }
+}
+
+bool discard_obsolete_orders()
+{
+    // In a solo battle house 0 is the bot. The AI can enqueue its own
+    // factory orders too. Keep those and preserve the queue's timestamps.
+    // Compact towards the tail so Next() can drop the unused head slots.
+    int dropped = 0;
+    for (int i = OutList.Count - 1; i >= 0; --i) {
+        const auto& order = OutList[i];
+        if (order.ID == 0 && obsolete(order)) {
+            ++dropped;
+        } else if (dropped) {
+            OutList[i + dropped] = order;
+            OutList.Timing(i + dropped) = OutList.Timing(i);
+        }
+    }
+    while (dropped-- > 0) OutList.Next();
+    return true;
 }
 
 const TechnoTypeClass* product(int type, int id)
@@ -390,15 +410,22 @@ bool sync_reset(int fd, int seed)
            exchange(mine, other, Clock::now() + std::chrono::seconds(30));
 }
 
-bool paired_frame(int fd, int remaining, bool& running)
+bool battle_frame(int fd, int remaining, bool& running)
 {
-    if (fd < 0 || fd != link_fd || seat < 0 || TrialLocalOrders) return false;
-    ticks = remaining;
-    synchronized = false;
-    TrialLocalOrders = [] { return synchronized = exchange_orders(); };
+    const bool paired = fd >= 0;
+    if (TrialLocalOrders || (paired && (fd != link_fd || seat < 0))) return false;
+    struct ClearHook {
+        ~ClearHook() { TrialLocalOrders = nullptr; }
+    } clear;
+    if (paired) {
+        ticks = remaining;
+        synchronized = false;
+        TrialLocalOrders = [] { return synchronized = exchange_orders(); };
+    } else {
+        TrialLocalOrders = discard_obsolete_orders;
+    }
     running = !Main_Loop();
-    TrialLocalOrders = nullptr;
-    return synchronized;
+    return !paired || synchronized;
 }
 
 const char* check_position(int fd)

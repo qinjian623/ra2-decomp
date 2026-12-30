@@ -25,7 +25,6 @@
 #include "conquer.h"
 #include "goptions.h"
 #include "house.h"
-#include "mainloop.h"
 #include "rules.h"
 #include "_rules.h"
 #include "scenario.h"
@@ -327,8 +326,7 @@ int play(int)
             const int before = Frame;
             if (report.elimination < 0) movie.follow(request.swap ^ (request.seat == 1), request.follow);
             bool running;
-            if (request.peer < 0) running = !Main_Loop();
-            else if (!paired_frame(request.peer, count - i, running)) {
+            if (!battle_frame(request.peer, count - i, running)) {
                 reply(R"({"error":"order_exchange_failed"})");
                 return 1;
             }
