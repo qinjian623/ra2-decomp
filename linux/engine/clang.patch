@@ -1763,6 +1763,19 @@
 +	ra2::files::release_art(UnderRoofDoorAnim, UnderRoofDoorAnimLoaded);
  }
  
+--- a/src/capturemanager.cpp
++++ b/src/capturemanager.cpp
+@@ -236,4 +236,10 @@
+ 		ControlNode * node = ControlNodes[index];
+ 		if (node->Unit == ptr) {
++			// A downed aircraft can stay in Technos after its control node
++			// is removed. Do not leave a link to a controller that may die
++			// before the next ownership query.
++			if (node->Unit != NULL && node->Unit->MindControlledBy == Owner) {
++				node->Unit->MindControlledBy = NULL;
++			}
+ 			delete node;
+ 			ControlNodes.Delete_Index(index);
 --- a/src/ccfile.cpp
 +++ b/src/ccfile.cpp
 @@ -10,4 +10,5 @@
