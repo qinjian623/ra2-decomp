@@ -59,8 +59,8 @@
 #undef LoadString
 #include "stringtable.h"
 
-extern int DAT_00B0B504;
-bool DAT_00AC4E78;
+extern int SidebarCameoAreaHeight;
+bool PowerPipShapeNeedsDelete;
 #include "_tooltip.h"
 #include "cctooltip.h"
 
@@ -110,16 +110,16 @@ void PowerClass::One_Time(void)
 void PowerClass::Init_For_House(void)
 {
 	BASECLASS::Init_For_House();
-	PowerPipShape = FileSystem::LoadWholeFileEx("POWERP.SHP", DAT_00AC4E78);
+	PowerPipShape = FileSystem::LoadWholeFileEx("POWERP.SHP", PowerPipShapeNeedsDelete);
 }
 
 // FUNCTION: GAMEMD 0x0063F7E0
 void PowerClass::DisposeOfArt(void)
 {
 	BASECLASS::DisposeOfArt();
-	if (DAT_00AC4E78) {
+	if (PowerPipShapeNeedsDelete) {
 		delete [] (char *)PowerPipShape;
-		DAT_00AC4E78 = false;
+		PowerPipShapeNeedsDelete = false;
 	}
 }
 
@@ -169,7 +169,7 @@ int PowerClass::Update_Delay(void)
 // FUNCTION: GAMEMD 0x0063F940
 int PowerClass::Max_Power_Height(void)
 {
-	return((DAT_00B0B504 + 3) / 3);
+	return((SidebarCameoAreaHeight + 3) / POWER_PIP_HEIGHT);
 }
 
 // FUNCTION: GAMEMD 0x0063F960
@@ -224,20 +224,20 @@ void PowerClass::Draw_It(bool complete)
 
 			int side = Scen->PlayerSideIndex;
 			int x;
-			if (side == 0) {
+			if (side == SIDE_GDI) {
 				x = 5;
-			} else if (side == 1) {
+			} else if (side == SIDE_NOD) {
 				x = 0;
-			} else if (side == 2) {
+			} else if (side == SIDE_CIVILIAN) {
 				x = 0;
 			} else {
 				x = 0;
 			}
 			side = Scen->PlayerSideIndex;
 			int yoff;
-			if (side == 0) {
+			if (side == SIDE_GDI) {
 				yoff = 69;
-			} else if (side == 1) {
+			} else if (side == SIDE_NOD) {
 				yoff = 69;
 			} else {
 				yoff = 69;
@@ -417,22 +417,22 @@ void PowerClass::Reposition_Sidebar(void)
 		tt.ID = GADGET_POWER;
 		tt.Text = TXT_NONE;
 		int x = 0;
-		if (Scen->PlayerSideIndex == 0) {
+		if (Scen->PlayerSideIndex == SIDE_GDI) {
 			x = 5;
 		}
 		tt.Region.X = SidebarRect.X + x;
 		int side = Scen->PlayerSideIndex;
 		int yoff;
-		if (side == 0) {
+		if (side == SIDE_GDI) {
 			yoff = 69;
-		} else if (side == 1) {
+		} else if (side == SIDE_NOD) {
 			yoff = 69;
 		} else {
 			yoff = 69;
 		}
 		tt.Region.Y = SidebarRect.Y + yoff;
 		tt.Region.Width = 8;
-		tt.Region.Height = DAT_00B0B504;
+		tt.Region.Height = SidebarCameoAreaHeight;
 		ToolTips->Remove(tt.ID);
 		ToolTips->Add(&tt);
 	}

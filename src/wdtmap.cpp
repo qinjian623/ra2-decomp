@@ -4,23 +4,23 @@
 // Derived from Electronic Arts source code; EA's GPL Section 7 terms apply (COPYING.md).
 
 #include "always.h"
-#include "vector.h"
 
 namespace WorldDominationTour {
 	class Map;
 }
 
+#include "vector.h"
 #include "refcount.h"
 #include "surface.h"
 #include "wdtfaction.h"
 #include "ini.h"
-#include "_surface.h"
 
 typedef VectorClass<Rect> RECT_LIST;
 typedef VectorCursor<Rect, RECT_LIST> RECT_ITER;
 
-#include "wdttour.h"
 
+#include "_surface.h"
+#include "wdttour.h"
 #include <cstdio>
 #include <math.h>
 #include "geometry.h"
@@ -34,9 +34,9 @@ typedef VectorCursor<Rect, RECT_LIST> RECT_ITER;
 
 using namespace WorldDominationTour;
 
-bool DAT_008487BC = true;
-bool DAT_008487BD = true;
-void __fastcall FUN_0072E450(Surface * surface, Rect const * rect, bool flag);
+bool FrameAdvanceDraws = true;
+bool FrameRedrawDraws = true;
+void __fastcall Draw_Interface_Frame(Surface * surface, Rect const * rect, bool hide_button);
 
 class MSFrameAnim : public MSAnim
 {
@@ -92,8 +92,8 @@ MSFrameAnim::~MSFrameAnim(void)
 // FUNCTION: GAMEMD 0x00767ED0
 bool MSFrameAnim::Advance(Surface * surface, Rect & rect)
 {
-	if (DAT_008487BC) {
-		FUN_0072E450(surface, &rect, 1);
+	if (FrameAdvanceDraws) {
+		Draw_Interface_Frame(surface, &rect, true);
 	}
 	return false;
 }
@@ -101,15 +101,15 @@ bool MSFrameAnim::Advance(Surface * surface, Rect & rect)
 // FUNCTION: GAMEMD 0x00767EF0
 void MSFrameAnim::Redraw(Surface * surface, Rect const * rect)
 {
-	if (DAT_008487BD) {
+	if (FrameRedrawDraws) {
 		int w = surface->Get_Width();
 		int h = surface->Get_Height();
 		if (rect) {
 			Rect r = *rect;
-			FUN_0072E450(surface, &r, 1);
+			Draw_Interface_Frame(surface, &r, true);
 		} else {
 			Rect r(0, 0, w, h);
-			FUN_0072E450(surface, &r, 1);
+			Draw_Interface_Frame(surface, &r, true);
 		}
 	}
 }
@@ -121,8 +121,8 @@ Rect MSFrameAnim::Get_Rect(void) const
 }
 
 // FUNCTION: GAMEMD 0x00767FB0
-// ?FUN_00767FB0@WorldDominationTour@@YI?AV?$rc_ptr@VMap@WorldDominationTour@@@@HHH@Z
-rc_ptr<Map> __fastcall WorldDominationTour::FUN_00767FB0(int map_id, int vq_anim, int faction)
+// ?WDT_New_Map@WorldDominationTour@@YI?AV?$rc_ptr@VMap@WorldDominationTour@@@@HHH@Z
+rc_ptr<Map> __fastcall WorldDominationTour::WDT_New_Map(int map_id, int vq_anim, int faction)
 {
 	return rc_ptr<Map>(new Map(map_id, vq_anim, faction));
 }
@@ -282,16 +282,16 @@ void Map::Load(INIClass const & ini, Selection * selection, bool value)
 
 	for (int id = 0; id < MAX_WDT_TERRITORIES; id++) {
 		if (ini.Get_String(section, "Territory" + Wstring_FromInt(id, 2), (char const *)NULL, buffer) > 0) {
-			rc_ptr<Territory> territory = FUN_0076F910(id, ini, buffer, Name, key);
+			rc_ptr<Territory> territory = WDT_New_Map_Territory(id, ini, buffer, Name, key);
 			Territories.Add(territory);
 		}
 	}
 
 	for (int owner = 0; owner < Territories.Count(); owner++) {
-		Territories[owner]->FUN_0076FB90(selection, OverlayDrawer, Origin);
+		Territories[owner]->Create_Owner_Anim(selection, OverlayDrawer, Origin);
 	}
 	for (int highlight = 0; highlight < Territories.Count(); highlight++) {
-		Territories[highlight]->FUN_0076FC50(selection, OverlayDrawer, Origin);
+		Territories[highlight]->Create_Highlight_Anim(selection, OverlayDrawer, Origin);
 	}
 }
 
@@ -330,7 +330,7 @@ MSShapeAnim * Map::Load_Anim(INIClass const & ini, Wstring const & section, Wstr
 			if (drawer == NULL) {
 				drawer = fallback;
 			}
-			bool available = CCFileClass(name).Is_Available(0);
+			bool available = CCFileClass(name).Is_Available();
 			if (available && drawer) {
 				return new MSShapeAnim(name, x, y, drawer, rate, true, SHAPE_NORMAL);
 			}
@@ -376,7 +376,7 @@ Map::AnimationPalette::~AnimationPalette(void)
 void Map::Start_Intro(Selection * selection, Voices * voices)
 {
 	if (IntroAnim) {
-		voices->Queue(0, true, 0);
+		voices->Queue(Voices::VOICE_STARTUP, true, 0);
 		selection->Wait_For_Anim(IntroAnim);
 	}
 	if (BackgroundAnim) {
@@ -475,10 +475,10 @@ Wstring operator+(Wstring const & a, Wstring const & b);
 inline void Rewind(RECT_ITER & it, RECT_LIST & list);
 
 // FUNCTION: GAMEMD 0x00769550
-void __fastcall FUN_00769550(Wstring const & map_name, Wstring const & pcx_file_name)
+void __fastcall Write_Map_INI(Wstring const & map_name, Wstring const & pcx_file_name)
 {
 	CDFileClass ifile;
-	ifile.Open("WDTMapMD.ini", 1);
+	ifile.Open("WDTMapMD.ini", FileClass::READ);
 	INIClass ini;
 	ini.Load(ifile);
 	ifile.Close();
@@ -548,9 +548,9 @@ void __fastcall FUN_00769550(Wstring const & map_name, Wstring const & pcx_file_
 		ci++;
 	}
 
-	ifile.Open("WDTMapMD.ini", 2);
+	ifile.Open("WDTMapMD.ini", FileClass::WRITE);
 	ini.Save(ifile);
-	ifile.Open("..\\code\\wdtmapMD.ini", 2);
+	ifile.Open("..\\code\\wdtmapMD.ini", FileClass::WRITE);
 	ini.Save(ifile);
 }
 

@@ -42,17 +42,16 @@
 #include "windlg.h"
 #include <commctrl.h>
 
-extern CCINIClass RA2MDINI;
 extern int MessageLoopCount;
 bool exercise_setup_dialog();
-extern int DAT_00A8F7A8;  // hovered campaign icon ID
-extern HWND DAT_00A8F7B0; // pressed campaign icon
+extern int CampaignHoverID;  // hovered campaign icon ID
+extern HWND CampaignPressedButton; // pressed campaign icon
 
 void Init_Game_Modes();
 void Free_Game_Modes();
 bool Skirmish_Mode_Dialog();
 bool Prepare_LAN_Host_Map();
-int __fastcall FUN_0060D380(int, DLGPROC, bool);
+int __fastcall Dialog_Box(int, DLGPROC, bool);
 BOOL CALLBACK Movie_List_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
 
 namespace {
@@ -147,8 +146,8 @@ void reload_options()
     if (!Init_Hotkeys()) fail("missing saved keyboard");
     check_keys('J');
     CCFileClass settings("RA2MD.INI");
-    RA2MDINI.Clear();
-    if (!RA2MDINI.Load(settings,false)) fail("missing main settings");
+    ConfigINI.Clear();
+    if (!ConfigINI.Load(settings,false)) fail("missing main settings");
     Options.ScreenWidth = 800;
     Options.Load_Settings();
     check_options(true);
@@ -246,9 +245,9 @@ void skirmish_modes(int action)
 {
     if (action == restore_mode || action == default_modes) {
         CCFileClass settings("RA2MD.INI");
-        RA2MDINI.Clear();
-        if (!RA2MDINI.Load(settings,false)) fail("could not reload skirmish settings");
-        check_saved_name(RA2MDINI,action == restore_mode ? exact_name : clipped_name);
+        ConfigINI.Clear();
+        if (!ConfigINI.Load(settings,false)) fail("could not reload skirmish settings");
+        check_saved_name(ConfigINI,action == restore_mode ? exact_name : clipped_name);
         Session.Handle[0] = 0; // Require the next dialog to read its name from the saved file.
     }
     // Change only the test's in-memory mode list, leaving the generated MIX intact.
@@ -261,8 +260,8 @@ void skirmish_modes(int action)
         }
         else {
             Init_Game_Modes();
-            RA2MDINI.Clear("Skirmish");
-            RA2MDINI.Clear("MultiPlayer", "GameMode");
+            ConfigINI.Clear("Skirmish");
+            ConfigINI.Clear("MultiPlayer", "GameMode");
         }
     } else if (action == unmatched_modes) {
         Init_Game_Modes();
@@ -272,18 +271,18 @@ void skirmish_modes(int action)
         first->MapFilter = "unavailable";
         second->MapFilter = "unavailable";
         second->MPModeIndex = 7;
-        RA2MDINI.Put_Int("Skirmish", "GameMode", 0);
-        RA2MDINI.Put_Int("Skirmish", "ScenIndex", 0);
+        ConfigINI.Put_Int("Skirmish", "GameMode", 0);
+        ConfigINI.Put_Int("Skirmish", "ScenIndex", 0);
     } else if (action == sparse_mode) {
         auto* mode = MultiplayerGameMode::Get(7);
         if (!mode) fail("sparse game mode missing");
         mode->MapFilter = "river";
         // A name imported from another installation can fit in 19 UTF-16
         // units yet exceed the 19 bytes available in Session.Handle.
-        RA2MDINI.Put_UnicodeString("MultiPlayer","Handle",long_name.wide);
+        ConfigINI.Put_UnicodeString("MultiPlayer","Handle",long_name.wide);
     } else if (action == restore_mode) {
-        if (RA2MDINI.Get_Int("Skirmish","GameMode",-1) != 7 ||
-            RA2MDINI.Get_Int("Skirmish","ScenIndex",-1) != 1) fail("wrong saved skirmish mode or map");
+        if (ConfigINI.Get_Int("Skirmish","GameMode",-1) != 7 ||
+            ConfigINI.Get_Int("Skirmish","ScenIndex",-1) != 1) fail("wrong saved skirmish mode or map");
         auto* first = MultiplayerGameMode::Get(0);
         if (!first) fail("first mode missing while restoring the saved mode");
         first->MapFilter = "ffa";
@@ -403,15 +402,15 @@ void exercise_campaign(HWND dialog, int action)
         pointer(SDL_EVENT_MOUSE_BUTTON_DOWN,mid);
         break;
     case campaign_blur:
-        if (GetCapture() != dialog || DAT_00A8F7B0 != icon) fail("campaign press did not capture");
+        if (GetCapture() != dialog || CampaignPressedButton != icon) fail("campaign press did not capture");
         switch_away_and_back();
         break;
     case campaign_resume:
-        if (GetCapture() || DAT_00A8F7B0) fail("campaign press survived focus loss");
+        if (GetCapture() || CampaignPressedButton) fail("campaign press survived focus loss");
         pointer(SDL_EVENT_MOUSE_MOTION,mid);
         break;
     case campaign_release: {
-        if (DAT_00A8F7A8 != 1770) fail("campaign hover did not resume");
+        if (CampaignHoverID != 1770) fail("campaign hover did not resume");
         // SDL filters unmatched releases. Exercise the dialog procedure directly.
         POINT p{mid,y};
         if (!ScreenToClient(dialog,&p)) fail("cannot locate campaign release");
@@ -434,18 +433,18 @@ void exercise_campaign(HWND dialog, int action)
         break;
     }
     case campaign_drag:
-        if (GetCapture() != dialog || DAT_00A8F7B0 != icon) fail("shifted campaign press missed");
+        if (GetCapture() != dialog || CampaignPressedButton != icon) fail("shifted campaign press missed");
         // A second origin subtraction on release would select this icon.
         pointer(SDL_EVENT_MOUSE_MOTION,rect.right + 4);
         pointer(SDL_EVENT_MOUSE_BUTTON_UP,rect.right + 4);
         break;
     case campaign_return:
-        if (GetCapture() || DAT_00A8F7B0 || DAT_00A8F7A8 == 1770)
+        if (GetCapture() || CampaignPressedButton || CampaignHoverID == 1770)
             fail("campaign icon stayed active after drag-out");
         pointer(SDL_EVENT_MOUSE_MOTION,rect.left + 4);
         break;
     case campaign_check:
-        if (DAT_00A8F7A8 != 1770) fail("shifted campaign hover missed");
+        if (CampaignHoverID != 1770) fail("shifted campaign hover missed");
         move(original.x);
         break;
     }
@@ -972,7 +971,7 @@ bool exercise_random_setup()
 {
     next = 0;
     deadline = SDL_GetTicks() + 20000;
-    const bool resume = RA2MDINI.Is_Present("TrialDraft", "Seat0");
+    const bool resume = ConfigINI.Is_Present("TrialDraft", "Seat0");
     if (!SetTimer(MainWindow, 312, 40, resume ? continue_setup : configure_random_setup))
         fail("no random map test timer");
     const bool started = Skirmish_Mode_Dialog();
@@ -1141,9 +1140,9 @@ void check_session_log()
 void exercise_match_setup()
 {
     Session.Type = GAME_SKIRMISH;
-    RA2MDINI.Put_Int("Skirmish","GameMode",1);
-    RA2MDINI.Put_Int("Skirmish","ScenIndex",0);
-    RA2MDINI.Put_Int("Skirmish","Credits",match_credits);
+    ConfigINI.Put_Int("Skirmish","GameMode",1);
+    ConfigINI.Put_Int("Skirmish","ScenIndex",0);
+    ConfigINI.Put_Int("Skirmish","Credits",match_credits);
     Session.Read_MultiPlayer_Settings();
     for (int i = 0; i < HouseTypes.Count(); ++i) HouseTypes[i]->Read_INI(*RuleINI);
     if (!exercise_setup_dialog() || Session.Players.Count() != 1 || Session.Options.AIPlayers != 1)
@@ -1186,7 +1185,7 @@ void check_map_warning(HWND dialog)
     wchar_t message[128]{};
     SendDlgItemMessageA(dialog,1456,0x4b3,std::size(message),LPARAM(message));
     if (wcscmp(message,L"Could not read the mission files.")) {
-        std::fprintf(stderr,"map error: %s\n",FUN_007350C0(message));
+        std::fprintf(stderr,"map error: %s\n",Wide_To_Narrow(message));
         fail("missing map error message");
     }
 }
@@ -1440,7 +1439,7 @@ bool long_labels()
     std::fill_n(wide,1030,L'x');
     for (int i = 0; i < 8; ++i) {
         const auto* a = Narrow_To_Wide(label);
-        const auto* b = FUN_007350C0(wide);
+        const auto* b = Wide_To_Narrow(wide);
         if (a[1023] || b[1023] || !std::equal(wide,wide+1023,a) || !std::equal(label,label+1023,b))
             return false;
     }
@@ -1529,7 +1528,7 @@ int exercise_engine_menu()
     // Test the same picker as Select_Game, stopping at the selected entry.
     // Neither operation needs a movie file or starts playback.
     for (int i = 0; i < 2; ++i) {
-        int result = FUN_0060D380(297,DLGPROC(Movie_List_Dialog_Proc),true);
+        int result = Dialog_Box(297,DLGPROC(Movie_List_Dialog_Proc),true);
         if (reinterpret_cast<MovieUnlockableInfo*>(result) != MovieUnlockableInfo::Common ||
             next != std::size_t(2 * (i + 1))) fail("wrong movie selection");
     }

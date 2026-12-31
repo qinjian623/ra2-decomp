@@ -29,11 +29,11 @@
 void Audio_Stop_Events();
 void Sound_Clear_Static();
 void Sound_Service();
-void __fastcall FUN_007518C0(bool enabled);
+void __fastcall Set_Sounds_Enabled(bool enabled);
 int Add_Speech_Hold();
 void Remove_Speech_Hold();
 void Set_EVA_Index(int index);
-extern int DAT_00B1D4C8;
+extern int EVAIndex;
 extern int Audio_Static_Sound_Count;
 extern AudioAttribs *AudioSoundAttribs, *AudioVoiceAttribs;
 
@@ -81,8 +81,8 @@ struct Feedback::Impl {
     CCINIClass rules;
     std::set<std::string> sounds;
     Rect previous=TacticalRect;
-    int eva=DAT_00B1D4C8;
-    bool muted=false, enabled=DAT_008464AC;
+    int eva=EVAIndex;
+    bool muted=false, enabled=SoundsEnabled;
     std::string vehicle, infantry, miner;
     Voice troop, driver, harvester;
     AudioController reply{};
@@ -230,7 +230,7 @@ struct Feedback::Impl {
     {
         if (!muted) return;
         stop();
-        FUN_007518C0(enabled);
+        Set_Sounds_Enabled(enabled);
         Remove_Speech_Hold();
         muted=false;
     }
@@ -258,8 +258,8 @@ void Feedback::silence()
 {
     if (!impl || impl->muted) return;
     impl->stop();
-    impl->enabled=DAT_008464AC;
-    FUN_007518C0(false);
+    impl->enabled=SoundsEnabled;
+    Set_Sounds_Enabled(false);
     Add_Speech_Hold();
     impl->muted=true;
 }

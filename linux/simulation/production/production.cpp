@@ -30,7 +30,7 @@
 #include "unittype.h"
 
 void __fastcall Group_Assign(int group);
-int __fastcall FUN_00730A10(int group);
+int __fastcall Group_Count(int group);
 
 namespace ra2::simulation::production {
 namespace {
@@ -602,7 +602,7 @@ bool assign_group(State& state, int group, const std::vector<int>& members)
     for (auto* unit : units) unit->ObjectClass::Unselect();
     if (!ready) return false;
     base->snapshot(state);
-    return FUN_00730A10(group)==int(members.size());
+    return Group_Count(group)==int(members.size());
 }
 
 bool harvest(State& state)

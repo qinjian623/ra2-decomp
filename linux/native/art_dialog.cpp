@@ -15,12 +15,12 @@
 #include <cstdio>
 #include <strings.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -93,7 +93,7 @@ struct Picker {
     SetupResult result = SetupResult::pending;
     bool inspect = false;
 
-    ~Picker() { if (handle) UI::EndDialog(handle); }
+    ~Picker() { if (handle) OwnerDraw::End_Dialog(handle); }
     HWND item(int id) const { return GetDlgItem(handle,id); }
 
     void update()
@@ -136,7 +136,7 @@ struct Picker {
     static INT_PTR CALLBACK process(HWND h, UINT msg, WPARAM w, LPARAM l)
     {
         auto* d = reinterpret_cast<Picker*>(GetWindowLongPtrA(h,GWLP_USERDATA));
-        if (!d || msg != WM_COMMAND) return UI::StandardWndProc(h,msg,w,l);
+        if (!d || msg != WM_COMMAND) return OwnerDraw::Default_Dialog_Proc(h,msg,w,l);
         auto& draft = d->draft;
         const int id = LOWORD(w), code = HIWORD(w);
         if (id == back || id == IDCANCEL) d->result = SetupResult::back;
@@ -165,7 +165,7 @@ struct Picker {
                 d->update();
                 SetDlgItemTextA(h,hint,i18n::translate("Use Apply to save or Back to discard."));
             }
-        } else return UI::StandardWndProc(h,msg,w,l);
+        } else return OwnerDraw::Default_Dialog_Proc(h,msg,w,l);
         return TRUE;
     }
 
@@ -180,7 +180,7 @@ struct Picker {
             c.label(34,54,"Unit graphics",paper,4);
             c.box(34,530,552,1,border);
         })) return false;
-        handle = UI::BeginDialog(297,process,0);
+        handle = OwnerDraw::Begin_Dialog(297,process,0);
         if (!handle) return false;
         SetWindowLongPtrA(handle,GWLP_USERDATA,LONG_PTR(this));
         // Opening this picker releases the menu font and the mounted MIX

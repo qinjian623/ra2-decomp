@@ -42,7 +42,7 @@ void __fastcall Play_Movie_Simple(char const*);
 extern int MessageLoopCount;
 extern KeyboardClass* Keyboard;
 extern unsigned char CurrentPalette[768];
-extern int __fastcall FUN_00406B10(int);
+extern int __fastcall Audio_Init(int);
 extern int AudioSetUp();
 extern int Audio_Open_Device();
 extern void Audio_Shutdown();
@@ -275,7 +275,7 @@ void lifecycle()
 
 void audio()
 {
-    FUN_00406B10(0);
+    Audio_Init(0);
     AudioSetUp();
     CHECK(Audio_Open_Device());
     Options.VoiceVolume = 0.8f;
@@ -477,7 +477,7 @@ void captions(bool test_bink)
     {
         DSurface hidden(320,200,true);
         HiddenSurface = &hidden;
-        FUN_00406B10(0);
+        Audio_Init(0);
         const auto before = ra2::window::presentations();
         Play_Movie_Simple("test");
         // One initial clear and six distinct frames.

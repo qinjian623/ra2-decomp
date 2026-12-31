@@ -56,9 +56,23 @@
 #include "wsproto.h"
 #include "bench.hh"
 #include "special.hh"
+#include "pagecmd.hh"
 
 #include <math.h>
 #include "geometry.h"
+
+// Bits of ScrollKeys: the arrow keys held down.
+#define SCROLL_UP		0x0001
+#define SCROLL_DOWN		0x0010
+#define SCROLL_LEFT		0x0100
+#define SCROLL_RIGHT	0x1000
+
+enum ChatTargetType {
+	CHAT_TO_NOBODY,
+	CHAT_TO_ENABLED,
+	CHAT_TO_ALLIES,
+	CHAT_TO_ALL
+};
 
 void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
 
@@ -89,7 +103,11 @@ void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
 // SYNTHETIC: GAMEMD 0x0055CBB0 SYMBOL
 // _$E42
 
-bool DAT_00ABCD58;
+int TeamEvent = 0;
+int TeamNumber = 0;
+int LastNetFrameTimer = 0;
+bool ScenarioClass::WasGameSaved = false;
+bool InMainLoop = false;
 
 // SYNTHETIC: GAMEMD 0x0055CBD0 SYMBOL
 // _$E45
@@ -97,19 +115,19 @@ bool DAT_00ABCD58;
 // FUNCTION: GAMEMD 0x0055CBF0
 bool Main_Loop_Flag(void)
 {
-	return DAT_00ABCD58;
+	return InMainLoop;
 }
 
 // FUNCTION: GAMEMD 0x0055CC00
 void Enter_Main_Loop(void)
 {
-	DAT_00ABCD58 = true;
+	InMainLoop = true;
 }
 
 // FUNCTION: GAMEMD 0x0055CC10
-void FUN_0055CC10(void)
+void Leave_Main_Loop(void)
 {
-	DAT_00ABCD58 = false;
+	InMainLoop = false;
 }
 
 // FUNCTION: GAMEMD 0x0055CC20
@@ -204,7 +222,7 @@ void Disconnect_Gracefully(void)
 	if (Session.Type == GAME_INTERNET && PacketTransport && Session.ViaPacketRouter) {
 		if (Ipx.LobbyChannel) {
 			OwnerTalk.Send_Shutdown();
-			CDTimerClass<SystemTimerClass> timer(480);
+			CDTimerClass<SystemTimerClass> timer(8 * TIMER_SECOND);
 			while (timer()) {
 				Call_Back();
 				if (OwnerTalk.Wait_For_Router_Shutdown(10, false)) {
@@ -212,20 +230,19 @@ void Disconnect_Gracefully(void)
 				}
 			}
 		}
-		if (Session.MPGameMode == NULL || !Session.MPGameMode->vt_entry_08()) {
+		if (Session.MPGameMode == NULL || !Session.MPGameMode->IsCampaignMode()) {
 			Send_Port_Unreachable();
 		}
 	}
 }
 
-extern unsigned char DAT_00A8F900;
 void __fastcall Reload_Art_Set(void);
 void __fastcall Send_Statistics_Packet(bool);
 namespace CopyProtection { bool CheckProtectedData(void); }
 
 static inline void Report_End_Game_Statistics(void)
 {
-	if (Session.Type == GAME_INTERNET && !DAT_00A8F900) {
+	if (Session.Type == GAME_INTERNET && !GameStatisticsPacketSent) {
 		if (WestwoodOnline_Tournament) {
 			Session.SawGameCompletion = true;
 		}
@@ -244,6 +261,7 @@ bool __fastcall Main_Loop_End(void)
 	if (PlayerWins || PlayerLoses || PlayerRestarts || PlayerAborts) {
 		++Session.Suspended;
 		Lock_Scenario_Input();
+		bool done = false;
 		if (PlayerWins || PlayerLoses) {
 			if (ToolTips != NULL) {
 				ToolTips->Activate(false);
@@ -251,7 +269,7 @@ bool __fastcall Main_Loop_End(void)
 
 			if (PlayerWins || PlayerLoses) {
 				if (Session.MPGameMode != NULL && (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET)) {
-					Session.MPGameMode->vt_entry_A0(PlayerWins);
+					Session.MPGameMode->OnGameEnd(PlayerWins);
 				}
 
 				if (PlayerWins) {
@@ -264,11 +282,11 @@ bool __fastcall Main_Loop_End(void)
 					Session.Pause();
 					Do_Win();
 					Session.Resume();
-					DAT_00ABCD58 = false;
+					InMainLoop = false;
 					if (ToolTips != NULL) {
 						ToolTips->Activate(Options.ToolTips);
 					}
-					goto done;
+					done = true;
 				} else if (PlayerLoses) {
 					Report_End_Game_Statistics();
 					PlayerWins = false;
@@ -279,45 +297,46 @@ bool __fastcall Main_Loop_End(void)
 					Session.Pause();
 					Do_Lose();
 					Session.Resume();
-					DAT_00ABCD58 = false;
+					InMainLoop = false;
 					if (ToolTips != NULL) {
 						ToolTips->Activate(Options.ToolTips);
 					}
-					goto done;
+					done = true;
 				}
 			}
 		}
 
-		if (PlayerRestarts) {
-			PlayerWins = false;
-			PlayerLoses = false;
-			PlayerRestarts = false;
-			PlayerAborts = false;
-			Session.Pause();
-			Do_Restart();
-			Session.Resume();
-			DAT_00ABCD58 = false;
-		} else if (PlayerAborts) {
-			PlayerWins = false;
-			PlayerLoses = false;
-			PlayerRestarts = false;
-			PlayerAborts = false;
-			Reload_Art_Set();
-			Session.Pause();
-			Do_Abort();
-			Session.Resume();
-			DAT_00ABCD58 = false;
-			Disconnect_Gracefully();
+		if (!done) {
+			if (PlayerRestarts) {
+				PlayerWins = false;
+				PlayerLoses = false;
+				PlayerRestarts = false;
+				PlayerAborts = false;
+				Session.Pause();
+				Do_Restart();
+				Session.Resume();
+				InMainLoop = false;
+			} else if (PlayerAborts) {
+				PlayerWins = false;
+				PlayerLoses = false;
+				PlayerRestarts = false;
+				PlayerAborts = false;
+				Reload_Art_Set();
+				Session.Pause();
+				Do_Abort();
+				Session.Resume();
+				InMainLoop = false;
+				Disconnect_Gracefully();
+			}
 		}
-	done:
 		--Session.Suspended;
 	}
 	return(!GameActive);
 }
 
-extern bool UserInputLocked;
+extern bool IgnoreInput;
 extern bool GameInFocus;
-unsigned DAT_00ABCE14;
+unsigned ScrollKeys = 0;
 extern unsigned FramesThisSecond;
 namespace FPSCounter {
 extern unsigned CurrentFrameRate;
@@ -325,24 +344,19 @@ extern unsigned TotalFramesElapsed;
 extern unsigned TotalTimeElapsed;
 }
 
-bool ScenarioClass::WasGameSaved;
-
 #include "saveload.h"
 #include "cell.h"
 #include "object.h"
 #include "target.h"
 #include "_keyboar.h"
-int DAT_00ABCE04;
-extern bool DAT_00A8EDDC;
-int DAT_0082A030 = 21;
-float DAT_0082A034 = 2.5f;
+extern bool SpeedControlEnabled;
+int ScrollSpeed = 21;
+float ScrollBoost = 2.5f;
 extern int ScenarioInputUnlockFrame;
-int TeamEvent;
-int TeamNumber;
 extern bool Debug_Trap_Check_Heap;
 void Release_Scenario(void);
-int FUN_00407000(void);
-void FUN_0053B560(void);
+int AudioDeviceAvailable(void);
+#include "chronoscreen.h"
 void Planning_Free_Nodes(void);
 void Planning_Update(void);
 
@@ -435,7 +449,7 @@ bool Main_Loop(void)
 		return !GameActive;
 	}
 
-	DAT_00ABCD58 = true;
+	InMainLoop = true;
 
 	while (!GameInFocus) {
 		if (Session.Type == GAME_NORMAL || Session.Type == GAME_SKIRMISH) {
@@ -458,7 +472,7 @@ bool Main_Loop(void)
 		Debug_Trap_Check_Heap = true;
 	}
 
-	if (TacticalActive == true && FUN_00407000()) {
+	if (TacticalActive == true && AudioDeviceAvailable()) {
 		ThemeType theme = Theme.What_Is_Playing();
 		if (Options.InGameMusic) {
 			if (theme == THEME_NONE) {
@@ -470,7 +484,7 @@ bool Main_Loop(void)
 		}
 	}
 
-	if (Session.Type != GAME_NORMAL && Session.Type != GAME_SKIRMISH && Session.CommProtocol == 2) {
+	if (Session.Type != GAME_NORMAL && Session.Type != GAME_SKIRMISH && Session.CommProtocol == COMM_PROTOCOL_MULTI_E_COMP) {
 		if (Session.Play) {
 			FrameTimer = 0;
 		} else {
@@ -478,10 +492,10 @@ bool Main_Loop(void)
 				FrameTimer = 2;
 				NetFrameTimer = 33;
 			} else {
-				FrameTimer = 60 / Session.DesiredFrameRate;
+				FrameTimer = TIMER_SECOND / Session.DesiredFrameRate;
 				NetFrameTimer = 1000 / Session.DesiredFrameRate;
 			}
-			DAT_00ABCE04 = NetFrameTimer;
+			LastNetFrameTimer = NetFrameTimer;
 
 			int maxahead = Session.MaxAhead;
 			int worst_latency = 0;
@@ -506,7 +520,7 @@ bool Main_Loop(void)
 				}
 			}
 		}
-	} else if (Session.Type == GAME_NORMAL && !DAT_00A8EDDC) {
+	} else if (Session.Type == GAME_NORMAL && !SpeedControlEnabled) {
 		Options.GameSpeed = 2;
 		FrameTimer = 2;
 	} else {
@@ -521,17 +535,17 @@ bool Main_Loop(void)
 		if (Scen->HoldCount) {
 			Windows_Message_Handler();
 			Call_Back();
-			FUN_0053B560();
+			ChronoScreenEffect::Update();
 			TacticalMap->AI();
 			Map.Render();
 			Sync_Delay();
-			DAT_00ABCD58 = false;
+			InMainLoop = false;
 			return !GameActive;
 		}
 	}
 
 	if (!Session.Play) {
-		if (SpecialDialog == 0 && GameInFocus) {
+		if (SpecialDialog == SDLG_NONE && GameInFocus) {
 			Map.Input(input, x, y);
 			Keyboard_Process(input);
 			if (Session.EnableMultiplayerDebug) {
@@ -551,42 +565,42 @@ bool Main_Loop(void)
 		Do_Record_Playback();
 	}
 
-	DisplayClass::Layer[2].Sort();
+	DisplayClass::Layer[LAYER_GROUND].Sort();
 
 	if (Session.Type == GAME_NORMAL && !ScenarioClass::WasGameSaved) {
 		wchar_t description[56];
-		char name[261];
+		char name[_MAX_PATH + 1];
 		ScenarioClass::WasGameSaved = true;
 		strcpy(name, Scen->ScenarioName);
-		name[260] = '\0';
+		name[sizeof(name) - 1] = '\0';
 		char *dot = strrchr(name, '.');
-		if (dot != 0) {
+		if (dot != NULL) {
 			*dot = '\0';
 		}
 		strcat(name, ".sav");
 		swprintf(description, L"[%s]", Scen->UINameLoaded);
-		Save_Game(name, description, 0);
+		Save_Game(name, description, false);
 	}
 
 	Logic.AI();
 
-	int scroll = DAT_0082A030;
+	int scroll = ScrollSpeed;
 	if (Keyboard->Down(Options.KeySelect1) || Keyboard->Down(Options.KeySelect2)) {
-		scroll = scroll * DAT_0082A034;
+		scroll = scroll * ScrollBoost;
 	} else if (Keyboard->Down(Options.KeyForceAttack1) || Keyboard->Down(Options.KeyForceAttack2)) {
 		scroll = Map.PlayRect.Width > Map.PlayRect.Height ? Map.PlayRect.Width : Map.PlayRect.Height;
 		scroll <<= 8;
 	}
-	if (DAT_00ABCE14 & 0x100) {
+	if (ScrollKeys & SCROLL_LEFT) {
 		Map.Scroll_Map(FACING_W, scroll, true);
 	}
-	if (DAT_00ABCE14 & 0x1000) {
+	if (ScrollKeys & SCROLL_RIGHT) {
 		Map.Scroll_Map(FACING_E, scroll, true);
 	}
-	if (DAT_00ABCE14 & 0x01) {
+	if (ScrollKeys & SCROLL_UP) {
 		Map.Scroll_Map(FACING_N, scroll, true);
 	}
-	if (DAT_00ABCE14 & 0x10) {
+	if (ScrollKeys & SCROLL_DOWN) {
 		Map.Scroll_Map(FACING_S, scroll, true);
 	}
 
@@ -594,7 +608,7 @@ bool Main_Loop(void)
 	Session.Messages.Manage();
 
 	if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET)
-		&& Session.MPGameMode != NULL && !Session.MPGameMode->vt_entry_04()) {
+		&& Session.MPGameMode != NULL && !Session.MPGameMode->IsCooperative()) {
 		CellClass *const &cell = Map.Array[(Map.PlayRect.Width + 5) * MAP_CELL_W + 7];
 		if (cell && (cell->ShroudCounter != 1 || cell->IsMapped || cell->IsVisible)) {
 			Scen->RandomNumber(0, 2);
@@ -617,11 +631,11 @@ bool Main_Loop(void)
 		Sync_Delay();
 		Process_Deferred_Deletion();
 		Planning_Update();
-		DAT_00ABCD58 = false;
+		InMainLoop = false;
 		return !GameActive;
 	}
 
-	DAT_00ABCD58 = false;
+	InMainLoop = false;
 	return true;
 }
 
@@ -643,11 +657,11 @@ void Keyboard_Process(KeyNumType & input)
 		cmd = HotkeyCommands[key];
 	}
 
-	if (cmd != NULL && (!UserInputLocked || wcsicmp(cmd->Get_Category(), L"Debug") == 0)) {
+	if (cmd != NULL && (!IgnoreInput || wcsicmp(cmd->Get_Category(), L"Debug") == 0)) {
 		if (cmd->ExtraTriggerCondition(input)) {
 			cmd->Execute(input);
 		}
-		if (cmd->Unknown1C(input)) {
+		if (cmd->DiscardRepeats(input)) {
 			int count = 0;
 			int next = Keyboard->Check() & 0xFFFF;
 			if (next == input) {
@@ -666,13 +680,13 @@ void Keyboard_Process(KeyNumType & input)
 	} else if (plain == KN_TAB) {
 		Map.Zoom_Mode_Control();
 	} else if (plain == KN_LEFT) {
-		DAT_00ABCE14 = (input & KN_RLSE_BIT) ? (DAT_00ABCE14 & ~0x100) : (DAT_00ABCE14 | 0x100);
+		ScrollKeys = (input & KN_RLSE_BIT) ? (ScrollKeys & ~SCROLL_LEFT) : (ScrollKeys | SCROLL_LEFT);
 	} else if (plain == KN_RIGHT) {
-		DAT_00ABCE14 = (input & KN_RLSE_BIT) ? (DAT_00ABCE14 & ~0x1000) : (DAT_00ABCE14 | 0x1000);
+		ScrollKeys = (input & KN_RLSE_BIT) ? (ScrollKeys & ~SCROLL_RIGHT) : (ScrollKeys | SCROLL_RIGHT);
 	} else if (plain == KN_UP) {
-		DAT_00ABCE14 = (input & KN_RLSE_BIT) ? (DAT_00ABCE14 & ~1) : (DAT_00ABCE14 | 1);
+		ScrollKeys = (input & KN_RLSE_BIT) ? (ScrollKeys & ~SCROLL_UP) : (ScrollKeys | SCROLL_UP);
 	} else if (plain == KN_DOWN) {
-		DAT_00ABCE14 = (input & KN_RLSE_BIT) ? (DAT_00ABCE14 & ~0x10) : (DAT_00ABCE14 | 0x10);
+		ScrollKeys = (input & KN_RLSE_BIT) ? (ScrollKeys & ~SCROLL_DOWN) : (ScrollKeys | SCROLL_DOWN);
 	}
 }
 
@@ -726,7 +740,7 @@ void Sync_Delay(void)
 
 // SYNTHETIC: GAMEMD 0x0055E410 SYMBOL
 // _$E146
-extern unsigned DAT_008373A0;
+extern unsigned LastEventDelay;
 
 #include "_keyboar.h"
 #include "houstype.h"
@@ -737,9 +751,9 @@ extern unsigned DAT_008373A0;
 #include "stringtable.h"
 extern BeaconManagerClass BeaconManager;
 extern wchar_t IMEResultString[];
-int DAT_00ABCE18;
-extern char DAT_00B77E30[];
-char * __fastcall FUN_007350C0(wchar_t const * text);
+int ChatTarget = CHAT_TO_NOBODY;
+extern char g_LastPagerName[];
+char * __fastcall Wide_To_Narrow(wchar_t const * text);
 wchar_t * __fastcall Narrow_To_Wide(char const * text);
 int __fastcall Parse_Page_Command(wchar_t * text);
 int __fastcall Parse_Online_Command(wchar_t * text);
@@ -775,28 +789,28 @@ void Message_Input(KeyNumType &input)
 		IMEResultString[0] = 0;
 	}
 
-	if (input == 0) {
+	if (input == KN_NONE) {
 		return;
 	}
 
 	if (Session.Type != GAME_NORMAL && Session.Type != GAME_SKIRMISH && !Session.Messages.Is_Edit()) {
-		if (input & 0x8000) {
+		if (input & KN_BUTTON) {
 			return;
 		}
 		int ascii = (unsigned char)Keyboard->To_ASCII(input);
 		if (ascii == '\r' || ascii == '\\' || ascii == '\b') {
 			txt[0] = 0;
-			bool beacon = BeaconManager.FindSelected(PlayerPtr->HeapID) != 0;
+			bool beacon = BeaconManager.FindSelected(PlayerPtr->HeapID) != NULL;
 			if (beacon) {
-				swprintf(txt, StringTable::LoadString("TXT_BEACON_MESSAGE", 0, "D:\\ra2mdpost\\MainLoop.CPP", 1863));
+				swprintf(txt, StringTable::LoadString("TXT_BEACON_MESSAGE", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 1863));
 			} else {
-				swprintf(txt, StringTable::LoadString("TXT_FROM", 0, "D:\\ra2mdpost\\MainLoop.CPP", 1865), PlayerPtr->UIName);
+				swprintf(txt, StringTable::LoadString("TXT_FROM", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 1865), PlayerPtr->UIName);
 				if (ascii == '\r') {
-					DAT_00ABCE18 = 1;
+					ChatTarget = CHAT_TO_ENABLED;
 				} else if (ascii == '\\') {
-					DAT_00ABCE18 = 3;
+					ChatTarget = CHAT_TO_ALL;
 				} else if (ascii == '\b') {
-					DAT_00ABCE18 = 2;
+					ChatTarget = CHAT_TO_ALLIES;
 				}
 			}
 			input = KN_NONE;
@@ -808,7 +822,7 @@ void Message_Input(KeyNumType &input)
 				}
 				Session.Messages.EnableOverflow = false;
 				wcscpy(name, Narrow_To_Wide("_"));
-				BeaconManager.EditBeaconMessage(name, -1, -1, false);
+				BeaconManager.EditBeaconMessage(name, HOUSE_NONE, -1, false);
 			} else {
 				Session.Messages.EnableOverflow = true;
 			}
@@ -825,7 +839,7 @@ void Message_Input(KeyNumType &input)
 	} else if (rc == 2 && Session.Type != GAME_NORMAL) {
 		if (copy_input == KN_ESC) {
 			Map.Flag_To_Redraw(GS_REDRAW_ALL);
-			DAT_00ABCE18 = 0;
+			ChatTarget = CHAT_TO_NOBODY;
 		} else {
 			Map.Flag_To_Redraw();
 		}
@@ -833,15 +847,15 @@ void Message_Input(KeyNumType &input)
 
 	if ((BeaconManager.FindSelected(PlayerPtr->HeapID) && copy_input && rc == 1) || rc == 2 || rc == 4 || OwnerDraw::IMEComposing) {
 		if (copy_input == KN_ESC) {
-			BeaconManager.EditBeaconMessage(0, -1, -1, true);
+			BeaconManager.EditBeaconMessage(NULL, HOUSE_NONE, -1, true);
 		} else {
-			wcsncpy(edit, Session.Messages.Get_Edit_Buf(), 162);
-			edit[161] = 0;
-			wcsncat(edit, OwnerDraw::IMECompositionString, 162);
-			edit[161] = 0;
-			wcsncat(edit, Narrow_To_Wide("_"), 162);
-			edit[161] = 0;
-			BeaconManager.EditBeaconMessage(edit, -1, -1, false);
+			wcsncpy(edit, Session.Messages.Get_Edit_Buf(), ARRAY_SIZE(edit));
+			edit[ARRAY_SIZE(edit) - 1] = 0;
+			wcsncat(edit, OwnerDraw::IMECompositionString, ARRAY_SIZE(edit));
+			edit[ARRAY_SIZE(edit) - 1] = 0;
+			wcsncat(edit, Narrow_To_Wide("_"), ARRAY_SIZE(edit));
+			edit[ARRAY_SIZE(edit) - 1] = 0;
+			BeaconManager.EditBeaconMessage(edit, HOUSE_NONE, -1, false);
 		}
 	}
 
@@ -865,7 +879,7 @@ void Message_Input(KeyNumType &input)
 			}
 		} else if (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) {
 			if (BeaconManager.FindSelected(PlayerPtr->HeapID)) {
-				BeaconManager.EditBeaconMessage(Session.Messages.Get_Edit_Buf(), -1, -1, true);
+				BeaconManager.EditBeaconMessage(Session.Messages.Get_Edit_Buf(), HOUSE_NONE, -1, true);
 			} else {
 				if (Session.Type == GAME_INTERNET) {
 					if (rc == 3) {
@@ -875,9 +889,9 @@ void Message_Input(KeyNumType &input)
 					}
 					int page = Parse_Page_Command(message);
 					if (page) {
-						if (page == 1) {
+						if (page == PAGE_COMMAND_DONE) {
 							int n = 0;
-							wcscpy(command, StringTable::LoadString("TXT_PAGE_COMMAND", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2051));
+							wcscpy(command, StringTable::LoadString("TXT_PAGE_COMMAND", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2051));
 							wchar_t *p = &message[wcslen(command)];
 							while (*p != 0 && wcsncmp(p, L" ", 1) == 0) {
 								p++;
@@ -890,12 +904,12 @@ void Message_Input(KeyNumType &input)
 								p++;
 							}
 							if (wcslen(name) == 0) {
-								Session.Messages.Add_Message(0, -1,
-									StringTable::LoadString("TXT_NO_NAME_SPECIFIED", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2067),
+								Session.Messages.Add_Message(NULL, -1,
+									StringTable::LoadString("TXT_NO_NAME_SPECIFIED", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2067),
 									Session.Color_Index_To_Scheme(Session.PrefColor), TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), (int)(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 							} else if (wcslen(p) == 0) {
-								Session.Messages.Add_Message(0, -1,
-									StringTable::LoadString("TXT_CANT_SEND_BLANK_PAGE", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2072),
+								Session.Messages.Add_Message(NULL, -1,
+									StringTable::LoadString("TXT_CANT_SEND_BLANK_PAGE", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2072),
 									Session.Color_Index_To_Scheme(Session.PrefColor), TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), (int)(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 							} else {
 								swprintf(command2, L"%s > %s", Session.Players[0]->Name, name);
@@ -905,7 +919,7 @@ void Message_Input(KeyNumType &input)
 							if (rc == 4) {
 								wchar_t *buf = Session.Messages.Get_Edit_Buf();
 								if (buf) {
-									swprintf(prefix, StringTable::LoadString("TXT_FROM", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2091), PlayerPtr->UIName);
+									swprintf(prefix, StringTable::LoadString("TXT_FROM", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2091), PlayerPtr->UIName);
 									swprintf(rest, L"%s%s %s", command, name, buf);
 									Session.Messages.Remove_Edit();
 									Session.Messages.Add_Edit(Session.PrefColor, TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), prefix, 0, -1);
@@ -925,10 +939,10 @@ void Message_Input(KeyNumType &input)
 					}
 					int reply = Reply_To_Last_Pager(message);
 					if (reply) {
-						if (reply == 1) {
+						if (reply == PAGE_COMMAND_DONE) {
 							bool shortform = false;
-							wcscpy(command, StringTable::LoadString("TXT_REPLY_COMMAND", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2121));
-							wcscpy(command2, StringTable::LoadString("TXT_REPLY_COMMAND_SHORT", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2122));
+							wcscpy(command, StringTable::LoadString("TXT_REPLY_COMMAND", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2121));
+							wcscpy(command2, StringTable::LoadString("TXT_REPLY_COMMAND_SHORT", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2122));
 							wchar_t *p;
 							if (wcsncmp(message, command, wcslen(command)) == 0) {
 								p = &message[wcslen(command)];
@@ -939,23 +953,23 @@ void Message_Input(KeyNumType &input)
 							while (*p != 0 && wcsncmp(p, L" ", 1) == 0) {
 								p++;
 							}
-							swprintf(prefix, L"%s > %s", Session.Players[0]->Name, Narrow_To_Wide(DAT_00B77E30));
-							if (wcslen(Narrow_To_Wide(DAT_00B77E30)) == 0) {
-								Session.Messages.Add_Message(0, Session.PrefColor,
-									StringTable::LoadString("TXT_NAME_NOT_SPECIFIED", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2136),
+							swprintf(prefix, L"%s > %s", Session.Players[0]->Name, Narrow_To_Wide(g_LastPagerName));
+							if (wcslen(Narrow_To_Wide(g_LastPagerName)) == 0) {
+								Session.Messages.Add_Message(NULL, Session.PrefColor,
+									StringTable::LoadString("TXT_NAME_NOT_SPECIFIED", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2136),
 									Session.Color_Index_To_Scheme(Session.PrefColor), TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), (int)(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 							} else if (wcslen(p) > 0) {
 								Session.Messages.Add_Message(prefix, Session.PrefColor, p,
 									Session.Color_Index_To_Scheme(Session.PrefColor), TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), (int)(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 							} else {
-								Session.Messages.Add_Message(0, Session.PrefColor,
-									StringTable::LoadString("TXT_CANT_SEND_BLANK_PAGE", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2149),
+								Session.Messages.Add_Message(NULL, Session.PrefColor,
+									StringTable::LoadString("TXT_CANT_SEND_BLANK_PAGE", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2149),
 									Session.Color_Index_To_Scheme(Session.PrefColor), TextPrintType(TPF_6PT_GRAD | TPF_USE_GRAD_PAL | TPF_FULLSHADOW), (int)(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 							}
 							if (rc == 4) {
 								wchar_t *buf = Session.Messages.Get_Edit_Buf();
 								if (buf) {
-									swprintf(edit, StringTable::LoadString("TXT_FROM", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2161), PlayerPtr->UIName);
+									swprintf(edit, StringTable::LoadString("TXT_FROM", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2161), PlayerPtr->UIName);
 									if (shortform) {
 										swprintf(rest, L"%s %s", command2, buf);
 									} else {
@@ -978,7 +992,7 @@ void Message_Input(KeyNumType &input)
 				if (rc == 3 || rc == 4) {
 					Session.GPacket.Command = NET_MESSAGE;
 				}
-				strcpy(Session.GPacket.Name, FUN_007350C0(Session.Players[0]->Name));
+				strcpy(Session.GPacket.Name, Wide_To_Narrow(Session.Players[0]->Name));
 				Session.GPacket.Message.Color = Session.PrefColor;
 				Session.GPacket.Message.NameCRC = Compute_Name_CRC_W(Session.GameName);
 				Session.GPacket.Message.Recipients = 0;
@@ -990,17 +1004,17 @@ void Message_Input(KeyNumType &input)
 				}
 
 				count = Houses.Count();
-				if (Session.MultiplayerObserver && (DAT_00ABCE18 == 1 || DAT_00ABCE18 == 2)) {
+				if (Session.MultiplayerObserver && (ChatTarget == CHAT_TO_ENABLED || ChatTarget == CHAT_TO_ALLIES)) {
 					for (i = 0; i < count; i++) {
 						HouseClass *house = Houses[i];
 						if (house && house->Class->IsMultiplay
-							&& ((!Session.PlayerChatEnabled[i] && DAT_00ABCE18 == 1)
-								|| (!Houses[Session.Players[0]->Player.ID]->Is_Ally(house) && DAT_00ABCE18 == 2))) {
+							&& ((!Session.PlayerChatEnabled[i] && ChatTarget == CHAT_TO_ENABLED)
+								|| (!Houses[Session.Players[0]->Player.ID]->Is_Ally(house) && ChatTarget == CHAT_TO_ALLIES))) {
 							int scheme = GadgetClass::Get_Color_Scheme();
-							Session.Messages.Add_Message(0, 0,
-								StringTable::LoadString("TXT_OBSERVER_CANT_SEND", 0, "D:\\ra2mdpost\\MainLoop.CPP", 2234),
+							Session.Messages.Add_Message(NULL, 0,
+								StringTable::LoadString("TXT_OBSERVER_CANT_SEND", NULL, "D:\\ra2mdpost\\MainLoop.CPP", 2234),
 								scheme, TPF_TEXT, (int)(Rule->MessageDelay * TICKS_PER_MINUTE), true);
-							DAT_00ABCE18 = 0;
+							ChatTarget = CHAT_TO_NOBODY;
 							break;
 						}
 					}
@@ -1009,9 +1023,9 @@ void Message_Input(KeyNumType &input)
 				for (i = 0; i < count; i++) {
 					HouseClass *house = Houses[i];
 					if (house && house->Class->IsMultiplay
-						&& ((Session.PlayerChatEnabled[i] && DAT_00ABCE18 == 1)
-							|| (Houses[Session.Players[0]->Player.ID]->Is_Ally(house) && DAT_00ABCE18 == 2)
-							|| DAT_00ABCE18 == 3)) {
+						&& ((Session.PlayerChatEnabled[i] && ChatTarget == CHAT_TO_ENABLED)
+							|| (Houses[Session.Players[0]->Player.ID]->Is_Ally(house) && ChatTarget == CHAT_TO_ALLIES)
+							|| ChatTarget == CHAT_TO_ALL)) {
 						int connections = Ipx.Num_Connections();
 						for (int j = 0; j < connections; j++) {
 							int id = Ipx.Connection_ID(j);
@@ -1045,7 +1059,7 @@ void Message_Input(KeyNumType &input)
 	}
 
 	if (rc == 3) {
-		DAT_00ABCE18 = 0;
+		ChatTarget = CHAT_TO_NOBODY;
 	}
 }
 
@@ -1054,9 +1068,9 @@ void Multiplayer_Debug_Print(bool)
 {
 	wchar_t buffer[256];
 
-	if (DAT_008373A0 != -1) {
-		double seconds = (double)DAT_008373A0 * 0.001;
-		Fancy_Text_Print_Wide(L"%.2f", CompositeSurface, &Rect(0, 0, 500, 15), &Point2D(100, 0), ColorSchemes[GadgetClass::Get_Color_Scheme()], 0x1F, TextPrintType(6), seconds, Scen->ScenarioName);
+	if (LastEventDelay != -1) {
+		double seconds = (double)LastEventDelay * 0.001;
+		Fancy_Text_Print_Wide(L"%.2f", CompositeSurface, &Rect(0, 0, 500, 15), &Point2D(100, 0), ColorSchemes[GadgetClass::Get_Color_Scheme()], 0x1F, TPF_6PT_GRAD, seconds, Scen->ScenarioName);
 	}
 
 	if (Session.DrawMPDebugStats && Session.Type != GAME_NORMAL && Session.Type != GAME_MODEM && Session.Type != GAME_NULL_MODEM) {
@@ -1065,31 +1079,31 @@ void Multiplayer_Debug_Print(bool)
 		surface->Fill_Rect(Rect(0, 300, 639, 230), 0);
 
 		swprintf(buffer, L"Frame : %d", Frame);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 302), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 302), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT | TPF_NOSHADOW));
 
 		swprintf(buffer, L"FPS : %d", FPSCounter::CurrentFrameRate);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 312), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 312), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT | TPF_NOSHADOW));
 
 		swprintf(buffer, L"MaxAhead : %d", Session.MaxAhead);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 322), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 322), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT | TPF_NOSHADOW));
 
 		swprintf(buffer, L"Resp Time : %d ms", (int)(Ipx.Response_Time() * 1000) / TIMER_SECOND);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 332), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 332), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT | TPF_NOSHADOW));
 
 		swprintf(buffer, L"Req fps : %d", Session.DesiredFrameRate);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 342), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 342), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT | TPF_NOSHADOW));
 
 		swprintf(buffer, L"Process : %d", Session.Players[0]->Player.ProcessTime);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 352), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 352), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT|TPF_NOSHADOW));
 
 		swprintf(buffer, L"Rout resp: %d", (unsigned)(Session.RouterResponseTime * 1000) / TIMER_SECOND);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 362), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 362), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT|TPF_NOSHADOW));
 
 		swprintf(buffer, L"NFT : %d", NetFrameTimer);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 372), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 372), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT|TPF_NOSHADOW));
 
-		swprintf(buffer, L"LNFT : %d", DAT_00ABCE04);
-		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 382), Fetch_Scheme_By_Name("Grey"), 0, TextPrintType(0x19));
+		swprintf(buffer, L"LNFT : %d", LastNetFrameTimer);
+		Fancy_Text_Print_Wide(buffer, surface, &surface->Get_Rect(), &Point2D(0, 382), Fetch_Scheme_By_Name("Grey"), TBLACK, TextPrintType(TPF_EFNT|TPF_NOSHADOW));
 
 		Ipx.Multiplayer_Debug_Print();
 		MouseCursor->Show_Mouse();

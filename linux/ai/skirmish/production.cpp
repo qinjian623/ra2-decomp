@@ -91,7 +91,7 @@ void write_name(std::ostream& out, const TechnoTypeClass* type)
 bool available(const TechnoTypeClass* type)
 {
     if (!identifier(type->Name()) || PlayerPtr->Can_Build(type, false, true) <= 0 ||
-        !type->Who_Can_Build_Me(false, true, true, PlayerPtr) || PlayerPtr->FUN_0050B370(type)) return false;
+        !type->Who_Can_Build_Me(false, true, true, PlayerPtr) || PlayerPtr->Is_Build_Limited(type)) return false;
     auto* f = factory(type);
     if (type->Fetch_RTTI() == RTTI_BUILDINGTYPE)
         return !f || !f->Has_Production_Target();

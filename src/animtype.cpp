@@ -59,14 +59,14 @@
 
 #include "filesystem.h"
 
-void FUN_005F9710(char * name);
-void FUN_005F96B0(char * name, TheaterType theater);
+void Generic_Theater_Name(char * name);
+void Theater_Name_Fixup(char * name, TheaterType theater);
 
 // FUNCTION: GAMEMD 0x00427530
 AnimTypeClass::AnimTypeClass(char const * ininame) :
 	BASECLASS(ininame),
 	HeapID(ANIM_NONE),
-	MiddleFrameIndex(0),
+	Biggest(0),
 	MiddleFrameWidth(0),
 	MiddleFrameHeight(0),
 	unknown_2A4(false),
@@ -117,7 +117,7 @@ AnimTypeClass::AnimTypeClass(char const * ininame) :
 	ShouldUseCellDrawer(true),
 	UseNormalLight(false),
 	DemandLoad(false),
-	FreeLoad(false),
+	IsFreeAfterPlaying(false),
 	IsAnimatedTiberium(false),
 	AltPalette(false),
 	Normalized(false),
@@ -169,7 +169,7 @@ AnimTypeClass::~AnimTypeClass(void)
 // FUNCTION: GAMEMD 0x00427940
 void AnimTypeClass::Init(TheaterType theater)
 {
-	for (int index = 0; index < AnimTypes.Count(); index++) {
+	for (int index = ANIM_FIRST; index < AnimTypes.Count(); index++) {
 		AnimTypeClass * anim = AnimTypes[index];
 
 		char fullname[_MAX_FNAME+_MAX_EXT];
@@ -236,10 +236,10 @@ void AnimTypeClass::Load_Image(TheaterType theater)
 			}
 			ImageData = NULL;
 			_makepath(fullname, NULL, NULL, *GraphicName != '\0' ? Graphic_Name() : IniName, ".SHP");
-			FUN_005F96B0(fullname, theater);
+			Theater_Name_Fixup(fullname, theater);
 			ImageData = FileSystem::LoadFile(fullname, true);
 			if (ImageData == NULL) {
-				FUN_005F9710(fullname);
+				Generic_Theater_Name(fullname);
 				ImageData = FileSystem::LoadFile(fullname, true);
 			}
 		}
@@ -257,7 +257,7 @@ void AnimTypeClass::Load_Image(TheaterType theater)
 		if (LoopEnd == 0) {
 			LoopEnd = End;
 		}
-		MiddleFrameIndex = shape->Get_Count() / 2;
+		Biggest = shape->Get_Count() / 2;
 		MiddleFrameWidth = -1;
 		MiddleFrameHeight = -1;
 	}
@@ -275,7 +275,7 @@ char const * AnimTypeClass::Name_From(AnimType anim)
 AnimType AnimTypeClass::From_Name(char const * name)
 {
 	if (name != NULL) {
-		for (int index = 0; index < AnimTypes.Count(); index++) {
+		for (int index = ANIM_FIRST; index < AnimTypes.Count(); index++) {
 			if (stricmp(AnimTypes[index]->IniName, name) == 0) {
 				return(AnimType)index;
 			}
@@ -481,7 +481,7 @@ void AnimTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(PingPong);
 	crc(Reverse);
 	crc(Shadow);
-	crc(MiddleFrameIndex);
+	crc(Biggest);
 	crc(Damage);
 	crc(TiberiumChainReaction);
 	crc(Rate);
@@ -527,7 +527,7 @@ void const * AnimTypeClass::Get_Image_Data(void) const
 		if (IsTheater) {
 			_makepath(fullname, NULL, NULL, IniName, Theaters[Scen->Theater].Suffix);
 		} else if (IsNewTheater) {
-			FUN_005F96B0(fullname, Scen->Theater);
+			Theater_Name_Fixup(fullname, Scen->Theater);
 		}
 
 		CCFileClass file(fullname);
@@ -535,7 +535,7 @@ void const * AnimTypeClass::Get_Image_Data(void) const
 		if (ImageData != NULL) {
 			((bool &)ImageAllocated) = true;
 		} else {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			CCFileClass file2(fullname);
 			((void const *&)ImageData) = Load_Alloc_Data(file2);
 			if (ImageData != NULL) {
@@ -552,7 +552,7 @@ void const * AnimTypeClass::Get_Image_Data(void) const
 // FUNCTION: GAMEMD 0x00428DE0
 void AnimTypeClass::Free_Image(void)
 {
-	if (DemandLoad && ImageData != NULL && FreeLoad) {
+	if (DemandLoad && ImageData != NULL && IsFreeAfterPlaying) {
 		DebugString("Freeing loaded image for %s\n", Full_Name());
 		delete (char *)ImageData;
 		ImageData = NULL;

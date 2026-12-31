@@ -20,12 +20,12 @@
 #include "../audio/library.h"
 #include <commctrl.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -173,7 +173,7 @@ struct Dialog {
     bool repaint = false;
     int selected_ai = 0;
 
-    ~Dialog() { if (handle) UI::EndDialog(handle); }
+    ~Dialog() { if (handle) OwnerDraw::End_Dialog(handle); }
 
     int choice(int id) const { return int(SendDlgItemMessageA(handle, id, CB_GETCURSEL, 0, 0)); }
 
@@ -499,14 +499,14 @@ struct Dialog {
                 return TRUE;
             }
         }
-        return UI::StandardWndProc(hwnd, msg, w, l);
+        return OwnerDraw::Default_Dialog_Proc(hwnd, msg, w, l);
     }
 
     bool open()
     {
         if (!role) settings.players = std::min(player_count(),limit());
         if (!screen.frame() || player_count() < 2 || start_count() < player_count() || start_count() > 8) return false;
-        handle = UI::BeginDialog(258,process,0);
+        handle = OwnerDraw::Begin_Dialog(258,process,0);
         if (!handle) return false;
         SetWindowLongPtrA(handle,GWLP_USERDATA,LONG_PTR(this));
         for (HWND child = GetWindow(handle,GW_CHILD); child; child = GetWindow(child,GW_HWNDNEXT))

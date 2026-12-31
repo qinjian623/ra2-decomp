@@ -4,9 +4,9 @@
 // Derived from Electronic Arts source code; EA's GPL Section 7 terms apply (COPYING.md).
 
 #include "always.h"
+#include "rect.h"
 
 int Channel_Version(void);
-#include "rect.h"
 #include "geometry.h"
 #include "modemhst.h"
 #include "_rules.h"
@@ -44,21 +44,23 @@ int Channel_Version(void);
 #include <stddef.h>
 #include <wchar.h>
 #include "stringtable.h"
+#include "resources/resource_ids.h"
+#include "audattr.h"
 
 void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
 
-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
+namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
 
 // SYNTHETIC: GAMEMD 0x005B75D0 SYMBOL
 // _$E2
 
-char * __fastcall FUN_007350C0(wchar_t const * text);
+char * __fastcall Wide_To_Narrow(wchar_t const * text);
 wchar_t * __fastcall Narrow_To_Wide(char const * narrow);
 bool Send_Remote_File(char const * file_name, int gametype, bool send_to_all, bool show_progress);
 wchar_t * __fastcall wcstrim(wchar_t * buffer);
 extern char ModemRXString[];
 extern Random2Class NonCriticalRandomNumber;
-void __fastcall FUN_00735060(wchar_t * dest, char const * source, int limit);
+void __fastcall Char_To_Wide(wchar_t * dest, char const * source, int limit);
 
 
 // Initialisers of geometry.h constants.
@@ -89,7 +91,7 @@ void __fastcall FUN_00735060(wchar_t * dest, char const * source, int limit);
 // SYNTHETIC: GAMEMD 0x005B77C0 SYMBOL
 // _$E41
 
-ModemHost * _ModemHost;
+ModemHost * _ModemHost = NULL;
 
 BOOL CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
@@ -101,7 +103,7 @@ bool ModemHost::Dialog(void)
 	DebugString("ModemHost.Dialog(enter)\n");
 
 	RC = -1;
-	_Dialog = UI::BeginDialog(IDD_MODEM_HOST, Modem_Host_Dialog_Proc, 0);
+	_Dialog = OwnerDraw::Begin_Dialog(IDD_MODEM_HOST, Modem_Host_Dialog_Proc, 0);
 
 	if (_Dialog != NULL) {
 		SetWindowLong(_Dialog, DWL_USER, (LONG)this);
@@ -130,7 +132,7 @@ bool ModemHost::Dialog(void)
 		while (true) {
 			RC = -1;
 			while (RC < 0) {
-				if (UI::Updated() == true) {
+				if (OwnerDraw::Dialog_Message_Handler() == true) {
 					break;
 				}
 				Send(false);
@@ -151,7 +153,7 @@ bool ModemHost::Dialog(void)
 			ShowWindow(_Dialog, SW_SHOW);
 		}
 
-		UI::EndDialog(_Dialog);
+		OwnerDraw::End_Dialog(_Dialog);
 		_ModemHost = NULL;
 		if (Changed == true) {
 			Session.Write_MultiPlayer_Settings();
@@ -169,7 +171,7 @@ bool ModemHost::Dialog(void)
 // FUNCTION: GAMEMD 0x005B7970
 BOOL CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 
 	if (rc != 0) {
 		return(rc);
@@ -206,16 +208,16 @@ BOOL CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, L
 					_this->SetHarvTruce();
 					break;
 
-				case 0x69a:
+				case IDC_SUPER_WEAPONS:
 					_this->SetSWAllowed();
 					break;
 
-				case 0x69d:
+				case IDC_BUILD_OFF_ALLY:
 					_this->SetBuildOffAlly();
 					break;
 
 				case IDC_MULTIMAP:
-					if (!HIWORD(wparam))
+					if (HIWORD(wparam) == BN_CLICKED)
 						_this->SelectMultiMap();
 					break;
 
@@ -246,14 +248,14 @@ BOOL CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, L
 					break;
 
 				case IDOK:
-					if (!HIWORD(wparam) && _this->ReadDialog() == true) {
+					if (HIWORD(wparam) == BN_CLICKED && _this->ReadDialog() == true) {
 						_this->SendGameOptions();
 						_this->RC = IDOK;
 					}
 					break;
 
 				case IDCANCEL:
-					if (!HIWORD(wparam)) {
+					if (HIWORD(wparam) == BN_CLICKED) {
 						_this->ReadDialog();
 						_this->RC = IDCANCEL;
 					}
@@ -291,7 +293,7 @@ BOOL CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, L
 			break;
 	}
 
-	return(0);
+	return(FALSE);
 }
 
 static inline LRESULT _Send_Dlg_Item_Message(HWND dialog, int id, UINT msg, WPARAM wparam, LPARAM lparam)
@@ -327,7 +329,7 @@ void ModemHost::InitDialog(void)
 	HWND handle = GetDlgItem(_Dialog, IDC_NAME);
 	if (handle) {
 		Edit_LimitText(handle, MPLAYER_NAME_MAX-1);
-		SendMessage(handle, 0x4b2, 0, (LPARAM)Narrow_To_Wide(Session.Handle));
+		SendMessage(handle, OD_SETTEXTW, 0, (LPARAM)Narrow_To_Wide(Session.Handle));
 	}
 	DebugString("Name: %ls\n", Session.Handle);
 
@@ -358,7 +360,7 @@ void ModemHost::InitDialog(void)
 		for (int i = 0; i < HouseTypes.Count(); i++) {
 			if (HouseTypes[i]->IsMultiplay) {
 				LPARAM name = (LPARAM)HouseTypes[i]->UIName;
-				int index = SendMessage(handle, 0x4c2, 0, name);
+				int index = SendMessage(handle, OD_COMBOADDSTRINGW, 0, name);
 				ComboBox_SetItemData(handle, index, i);
 			}
 		}
@@ -446,13 +448,13 @@ void ModemHost::InitDialog(void)
 	}
 	DebugString("Short Game: %s\n", Session.Options.ShortGame == true ? "ON" : "OFF");
 
-	handle = GetDlgItem(_Dialog, 0x69a);
+	handle = GetDlgItem(_Dialog, IDC_SUPER_WEAPONS);
 	if (handle) {
 		Button_SetCheck(handle, Session.Options.SWAllowed == true);
 	}
 	DebugString("SuperWeapons: %s\n", Session.Options.SWAllowed == true ? "ON" : "OFF");
 
-	handle = GetDlgItem(_Dialog, 0x69d);
+	handle = GetDlgItem(_Dialog, IDC_BUILD_OFF_ALLY);
 	if (handle) {
 		Button_SetCheck(handle, Session.Options.BuildOffAlly == true);
 	}
@@ -480,7 +482,7 @@ void ModemHost::InitDialog(void)
 
 	Set_Scenario_Info_From_Index(0);
 	Session.Options.ScenarioIndex = 0;
-	_Send_Dlg_Item_Message(_Dialog, IDC_SCENARIONAME, 0x4b2, 0, (LPARAM)Session.Options.ScenarioDescription);
+	_Send_Dlg_Item_Message(_Dialog, IDC_SCENARIONAME, OD_SETTEXTW, 0, (LPARAM)Session.Options.ScenarioDescription);
 
 	Session.NetOpen = 1;
 
@@ -495,7 +497,7 @@ void ModemHost::InitDialog(void)
 	}
 
 	if (strlen(ModemRXString) > 0) {
-		FUN_00735060(rxstring, ModemRXString, -1);
+		Char_To_Wide(rxstring, ModemRXString, -1);
 		DrawMessage(rxstring, -1, L"");
 	}
 
@@ -531,10 +533,10 @@ bool ModemHost::ReadDialog(void)
 		return(false);
 	}
 
-	wchar_t name[20];
+	wchar_t name[MPLAYER_NAME_MAX];
 	handle = GetDlgItem(_Dialog, IDC_NAME);
 	if (handle) {
-		SendMessage(handle, 0x4b3, 0x14, (LPARAM)name);
+		SendMessage(handle, OD_GETTEXTW, ARRAY_SIZE(name), (LPARAM)name);
 		::WideToCharString(Session.Handle, name, -1);
 	}
 	DebugString("Name: %ls\n", Session.Handle);
@@ -629,13 +631,13 @@ bool ModemHost::ReadDialog(void)
 	}
 	DebugString("Short Game: %s\n", Session.Options.ShortGame == true ? "ON" : "OFF");
 
-	handle = GetDlgItem(_Dialog, 0x69a);
+	handle = GetDlgItem(_Dialog, IDC_SUPER_WEAPONS);
 	if (handle) {
 		Session.Options.SWAllowed = Button_GetCheck(handle) == BST_CHECKED;
 	}
 	DebugString("Short Game: %s\n", Session.Options.ShortGame == true ? "ON" : "OFF");
 
-	handle = GetDlgItem(_Dialog, 0x69d);
+	handle = GetDlgItem(_Dialog, IDC_BUILD_OFF_ALLY);
 	if (handle) {
 		Session.Options.BuildOffAlly = Button_GetCheck(handle) == BST_CHECKED;
 	}
@@ -660,8 +662,8 @@ void ModemHost::SendCurrentMessage(void)
 
 	HWND handle = GetDlgItem(_Dialog, IDC_INPUT);
 	if (handle) {
-		SendMessage(handle, 0x4b3, 0x100, (LPARAM)buf);
-		SendMessage(handle, 0x4b2, 0, (LPARAM)L"");
+		SendMessage(handle, OD_GETTEXTW, ARRAY_SIZE(buf), (LPARAM)buf);
+		SendMessage(handle, OD_SETTEXTW, 0, (LPARAM)L"");
 		if (wcslen(buf) && buf[0] != '\r') {
 			wcstrim(buf);
 			SendAMessage(buf);
@@ -704,15 +706,15 @@ void ModemHost::SetColor(void)
 // FUNCTION: GAMEMD 0x005B94C0
 void ModemHost::SetName(bool update)
 {
-	wchar_t namebuf[20];
+	wchar_t namebuf[MPLAYER_NAME_MAX];
 	HWND handle = GetDlgItem(_Dialog, IDC_NAME);
 	if (handle) {
-		SendMessage(handle, 0x4b3, 0x14, (LPARAM)namebuf);
+		SendMessage(handle, OD_GETTEXTW, ARRAY_SIZE(namebuf), (LPARAM)namebuf);
 		wcstrim(namebuf);
 		if (!update) {
-			SendMessage(handle, 0x4b2, 0, (LPARAM)namebuf);
+			SendMessage(handle, OD_SETTEXTW, 0, (LPARAM)namebuf);
 		}
-		strcpy(Session.Handle, FUN_007350C0(namebuf));
+		strcpy(Session.Handle, Wide_To_Narrow(namebuf));
 		Transmit = true;
 		Changed = true;
 	}
@@ -731,11 +733,11 @@ void ModemHost::SetOther(const wchar_t * name, int color, int house)
 		HWND handle = GetDlgItem(_Dialog, IDC_MODEM_OPPONENT);
 		if (handle) {
 			swprintf(buf, L"%s [%s]", name, HouseTypes[house]->UIName);
-			SendMessage(handle, 0x4b2, 0, (LPARAM)buf);
+			SendMessage(handle, OD_SETTEXTW, 0, (LPARAM)buf);
 			SendMessage(handle, OD_SETCOLOR, 0, (color >= 0 && color < MAX_PLAYERS ? PlayerColorTable[color] : ColorMe));
 		}
 
-		VocClass::PlayGlobal(Rule->OptionsChanged, 1.0f, 0x2000);
+		VocClass::PlayGlobal(Rule->OptionsChanged, 1.0f, AUDIO_PAN_CENTER);
 	}
 
 	Transmit = true;
@@ -888,7 +890,7 @@ void ModemHost::SetShortGame(void)
 // FUNCTION: GAMEMD 0x005B99A0
 void ModemHost::SetSWAllowed(void)
 {
-	HWND handle = GetDlgItem(_Dialog, 0x69a);
+	HWND handle = GetDlgItem(_Dialog, IDC_SUPER_WEAPONS);
 	if (handle) {
 		Session.Options.SWAllowed = Button_GetCheck(handle) == TRUE;
 		Transmit = true;
@@ -898,7 +900,7 @@ void ModemHost::SetSWAllowed(void)
 // FUNCTION: GAMEMD 0x005B99E0
 void ModemHost::SetBuildOffAlly(void)
 {
-	HWND handle = GetDlgItem(_Dialog, 0x69d);
+	HWND handle = GetDlgItem(_Dialog, IDC_BUILD_OFF_ALLY);
 	if (handle) {
 		Session.Options.ShortGame = Button_GetCheck(handle) == TRUE;
 		Transmit = true;
@@ -951,7 +953,7 @@ void ModemHost::SelectMultiMap(void)
 	} else {
 		ShowWindow(_Dialog, SW_SHOW);
 		if (Set_Scenario_Info_From_Index(Session.Options.ScenarioIndex) == true) {
-			_Send_Dlg_Item_Message(_Dialog, 0x5a8, 0x4b2, 0, (LPARAM)Session.Options.ScenarioDescription);
+			_Send_Dlg_Item_Message(_Dialog, IDC_SCENARIONAME, OD_SETTEXTW, 0, (LPARAM)Session.Options.ScenarioDescription);
 
 			if (stricmp(Session.Scenarios[Session.Options.ScenarioIndex]->Get_Filename(), "RandMap.Sed") == 0) {
 				if (MultiplayerMapPreview != NULL) {
@@ -983,19 +985,19 @@ void ModemHost::SelectRandomMap(void)
 
 	if (Do_Random_Map_Dialog(ModemHostCallback) == IDOK) {
 		IsRandomMap = true;
-		RandomMapGen.SeedData.Save("RandMap.Sed");
+		RandomMapGen.SeedData.Save(RANDOM_MAP_FILE_NAME);
 
 		if (MultiplayerMapPreview != NULL) {
 			delete MultiplayerMapPreview;
 			MultiplayerMapPreview = NULL;
 		}
 
-		_Send_Dlg_Item_Message(_Dialog, 0x5a8, 0x4b2, 0, (LPARAM)RandomMapGen.SeedData.MapDescription);
+		_Send_Dlg_Item_Message(_Dialog, IDC_SCENARIONAME, OD_SETTEXTW, 0, (LPARAM)RandomMapGen.SeedData.MapDescription);
 		bool found = false;
 
 		int index = 0;
 		for (; index < Session.Scenarios.Count(); index++) {
-			if (stricmp(Session.Scenarios[index]->Get_Filename(), "RandMap.Sed") == 0) {
+			if (stricmp(Session.Scenarios[index]->Get_Filename(), RANDOM_MAP_FILE_NAME) == 0) {
 				found = true;
 				break;
 			}
@@ -1004,7 +1006,7 @@ void ModemHost::SelectRandomMap(void)
 		char * digest = CalcRandomMapDigest();
 
 		if (!found) {
-			Session.Scenarios.Add(new MultiMission("RandMap.Sed", RandomMapGen.SeedData.MapDescription, digest, true, NULL, 2, 4));
+			Session.Scenarios.Add(new MultiMission(RANDOM_MAP_FILE_NAME, RandomMapGen.SeedData.MapDescription, digest, true, NULL, 2, 4));
 		} else {
 			Session.Scenarios[index]->Set_Digest(digest);
 			Session.Scenarios[index]->Set_Description(RandomMapGen.SeedData.MapDescription);
@@ -1014,7 +1016,7 @@ void ModemHost::SelectRandomMap(void)
 
 		if (Set_Scenario_Info_From_Index(index) == true) {
 			Session.Options.ScenarioIndex = index;
-			strcpy(Session.ScenarioFileName, "RandMap.Sed");
+			strcpy(Session.ScenarioFileName, RANDOM_MAP_FILE_NAME);
 			strcpy(Scen->ScenarioName, Session.ScenarioFileName);
 			if (CCFileClass(Session.ScenarioFileName).Is_Available()) {
 				MultiplayerMapPreview = new MapPreviewClass;
@@ -1043,12 +1045,12 @@ void ModemHost::Send(bool force)
 
 	if ((TickCount - TimingTime) > PACKET_TIMING_TIMEOUT) {
 		SerialPacketType packet;
-		memset(&packet, 0, 250);
+		memset(&packet, 0, sizeof(packet));
 		packet.Command = SERIAL_TIMING;
 		packet.ScenarioInfo.ResponseTime = NullModem.Response_Time();
 		packet.ID = Session.ModemType;
 
-		NullModem.Send_Message(&packet, 250, 0);
+		NullModem.Send_Message(&packet, sizeof(packet), 0);
 		TimingTime = TickCount;
 	}
 }
@@ -1164,7 +1166,7 @@ bool ModemHost::Receive(bool silent)
 				DrawMessage(name, receivepacket.ID, receivepacket.Message.Message);
 
 				if (!silent) {
-					VocClass::PlayGlobal(Rule->IncomingMessage, 1.0f, 0x2000);
+					VocClass::PlayGlobal(Rule->IncomingMessage, 1.0f, AUDIO_PAN_CENTER);
 				}
 				break;
 
@@ -1260,13 +1262,13 @@ void ModemHost::SendAMessage(const wchar_t * message)
 {
 	if (message != NULL) {
 		SerialPacketType packet;
-		memset(&packet, 0, 250);
+		memset(&packet, 0, sizeof(packet));
 		packet.Command = SERIAL_MESSAGE;
 		strcpy(packet.Name, Session.Handle);
 		packet.ID = Session.PrefColor;
 		wcscpy(packet.Message.Message, message);
 
-		NullModem.Send_Message(&packet, 250, 1);
+		NullModem.Send_Message(&packet, sizeof(packet), 1);
 		NullModem.Service();
 
 		wchar_t * name = Narrow_To_Wide(Session.Handle);
@@ -1280,7 +1282,7 @@ void ModemHost::DrawMessage(const wchar_t * name, int color, const wchar_t * mes
 	wchar_t buf[256];
 
 	if (message != NULL) {
-		HWND handle = GetDlgItem(_Dialog, 0x53f);
+		HWND handle = GetDlgItem(_Dialog, IDC_PMESSAGES);
 		if (handle) {
 			COLORREF c = (color >= 0 && color < MAX_PLAYERS ? PlayerColorTable[color] : ColorMe);
 			swprintf(buf, L"[%s] %s", name, message);
@@ -1323,7 +1325,7 @@ void ModemHost::SignOff(void)
 	}
 	Shutdown_Modem();
 	if (dialog) {
-		UI::EndDialog(dialog);
+		OwnerDraw::End_Dialog(dialog);
 	}
 }
 
@@ -1445,7 +1447,7 @@ bool ModemHost::StartGame(bool load_game)
 	} while (TickCount - starttime < 20 * TIMER_SECOND);
 
 	if (msgbox) {
-		UI::EndDialog(msgbox);
+		OwnerDraw::End_Dialog(msgbox);
 	}
 
 	NullModem.Init_Send_Queue();
@@ -1456,7 +1458,7 @@ bool ModemHost::StartGame(bool load_game)
 	Special.IsHarvesterImmune = Session.Options.HarvTruce;
 	Special.IsDestroyBridges = Session.Options.BridgeDestruction;
 	Frame = 0;
-	Session.CommProtocol = (CommProtocolType)2;
+	Session.CommProtocol = COMM_PROTOCOL_MULTI_E_COMP;
 	Special.IsTGrowth = true;
 	Special.IsTSpread = true;
 	Scen->Special.IsAllianceFixed = false;

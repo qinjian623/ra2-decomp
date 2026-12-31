@@ -53,7 +53,7 @@
 // _$E52
 #include "filesystem.h"
 
-void const * AircraftTypeClass::LRotorData = NULL;
+void const * AircraftTypeClass::LRotorData;
 void const * AircraftTypeClass::RRotorData = NULL;
 
 // FUNCTION: GAMEMD 0x0041C8B0

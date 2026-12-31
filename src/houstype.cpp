@@ -6,24 +6,25 @@
 #define INCLUDE_COM
 #include "always.h"
 #include "globals.h"
+#include "house.hh"
 #include "rect.h"
 #include "vector.h"
-#include "house.hh"
 #include "findmake.h"
 #include "geometry.h"
 #include "comtypes.h"
 #include "coord.h"
+#include "swizzle.h"
 #include "houstype.h"
 #include "ccini.h"
 #include "crc.h"
 #include "side.h"
 #include "sun.h"
-#include "swizzle.h"
 #include "tracker.h"
-#include <cmath>
 
+#include <cmath>
 #include "airctype.h"
 #include "infatype.h"
+#include "wolopt.h"
 #include "unittype.h"
 
 // SYNTHETIC: GAMEMD 0x005111E0 SYMBOL
@@ -122,7 +123,7 @@ HouseTypeClass::~HouseTypeClass(void)
 HousesType HouseTypeClass::From_Name(char const * name)
 {
 	if (stricmp(name, "<random>") == 0) {
-		return((HousesType)-2);
+		return((HousesType)LOBBY_RANDOM);
 	}
 	if (name != NULL) {
 		for (int house = HOUSE_FIRST; house < HouseTypes.Count(); house++) {

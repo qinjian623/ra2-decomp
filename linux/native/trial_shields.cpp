@@ -29,7 +29,7 @@ Shield cover_for(HouseClass* owner)
     for (int i = 0; i < owner->SuperWeapon.Count(); ++i) {
         auto* weapon = owner->SuperWeapon[i];
         if (weapon && weapon->Class && weapon->Class->Type == SUPER_FORCE_SHIELD)
-            return {i, weapon->Is_Present(), weapon->Is_Present() && weapon->CanFire(),
+            return {i, weapon->Is_Present(), weapon->Is_Present() && weapon->Can_Place(),
                     owner == PlayerPtr && Map.IsTargettingMode == i, weapon->Control.Value(),
                     owner->PowerBlackoutTimer.Value()};
     }
@@ -69,7 +69,7 @@ void choose_shield_targets()
                 target = cell;
             }
         }
-        if (best) cpu->FUN_0050DA20(target);
+        if (best) cpu->Set_Preferred_Defensive_Cell(target);
     }
 }
 

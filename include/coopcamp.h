@@ -13,9 +13,9 @@ struct MPlayerScoreType;
 class CoopCampaignClass
 {
 	public:
-		CoopCampaignClass * FUN_0049B610(void);
-		CoopCampaignClass * FUN_0049B660(wchar_t const * name, wchar_t const * map);
-		void FUN_0049B720(void);
+		CoopCampaignClass * Init_Empty(void);
+		CoopCampaignClass * Init_For_Players(wchar_t const * name, wchar_t const * map);
+		void Free_Maps(void);
 		void Set_Players(wchar_t const * name, wchar_t const * map);
 		bool Next_Map(void);
 		bool Get_Campaign_Type(int * out);
@@ -23,15 +23,15 @@ class CoopCampaignClass
 		bool Get_Current_Map(int * out);
 		bool Get_Scores(DynamicVectorClass<MPlayerScoreType *> * list, int * out);
 		bool Clear_Saved_Campaign(void);
-		bool FUN_0049C0D0(void);
-		bool FUN_0049C5A0(void);
+		bool Load_Saved_Campaign(void);
+		bool Save_Campaign(void);
 		bool Add_Score(int index, int time, MPlayerScoreType first, MPlayerScoreType second);
 		bool Set_Campaign_Info(int index, DynamicVectorClass<int> picks, char const * map, char const * name);
 		bool Get_Map(void ** out, int index);
 		bool Get_Player1(int * house, int * color);
 		bool Get_Player2(int * house, int * color);
-		bool FUN_0049CAF0(int index);
-		bool FUN_0049D120(void);
+		bool Load_Campaign(int index);
+		bool Has_Saved_Campaign(void);
 		bool Saved_Map_Is_Undefined(char * out);
 		bool Send_Campaign_Options(void);
 
@@ -45,16 +45,12 @@ class CoopCampaignClass
 		void ** Items;
 		int ItemCount;
 		int CampaignType;
-		int Kills1;
-		int Kills2;
-		int Built1;
-		int Built2;
-		int Lost1;
-		int Lost2;
-		int Score1;
-		int Score2;
+		int Kills[2];
+		int Built[2];
+		int Lost[2];
+		int Score[2];
 		int Time;
-		bool Field6C;
+		bool IsActive;
 };
 
 typedef DynamicVectorClass<char *> CoopCampNameList;
@@ -65,29 +61,29 @@ struct CoopCampEntry
 	wchar_t * Title;
 	char MapCount;
 	char Pad9[3];
-	char * Names;
-	DynamicVectorClass<CoopCampNameList *> ListA;
-	DynamicVectorClass<CoopCampNameList *> ListB;
-	char * Extra;
-	Wstring Text44;
-	Wstring Text48;
+	char * Maps;
+	DynamicVectorClass<CoopCampNameList *> Players;
+	DynamicVectorClass<CoopCampNameList *> Enemies;
+	char * AIName;
+	Wstring LoadScreenName;
+	Wstring LoadScreenPalette;
 };
 
-class CoopCampSource_0049E4F0
+class CoopCampListClass
 {
 	public:
 		CCINIClass Ini;
-		CoopCampSource_0049E4F0(void);
-		~CoopCampSource_0049E4F0(void);
-		bool FUN_0049E3B0(int index, CoopCampEntry ** out);
-		bool FUN_0049E400(char const * name, CoopCampEntry ** out);
-		bool FUN_0049E4F0(int * count);
+		CoopCampListClass(void);
+		~CoopCampListClass(void);
+		bool Get_Campaign(int index, CoopCampEntry ** out);
+		bool Find_Campaign_By_Map(char const * name, CoopCampEntry ** out);
+		bool Get_Count(int * count);
 		bool Copy_Description_Names(DynamicVectorClass<wchar_t *> * list);
-		void FUN_0049DB00(void);
+		void Load_Campaign_List(void);
 
 		CoopCampEntry * Entries;
 		int EntryCount;
 		bool Loaded;
 };
 
-extern CoopCampSource_0049E4F0 DAT_0089F518;
+extern CoopCampListClass CoopCampaignList;

@@ -131,6 +131,8 @@ enum SerialCommandType {
 	SERIAL_REQ_PREVIEW,
 };
 
+#define SERIAL_TAUNT		120
+
 enum NetCommandType {
 	NET_QUERY_GAME,
 	NET_ANSWER_GAME,
@@ -154,7 +156,7 @@ enum NetCommandType {
 	NET_READY_TO_GO,
 	NET_NO_SCENARIO,
 	NET_FILE_INFO_ACK,
-	NET_COMMAND_16,
+	NET_SLOT_NAMES,
 	NET_PUB_GAMEOPT,
 	NET_PRIV_GAMEOPT,
 	NET_PREVIEW_MODE,
@@ -167,6 +169,7 @@ enum NetCommandType {
 	NET_MANGLER_REQUEST = 43,
 	NET_MANGLER_RESPONSE = 44,
 	NET_PORT_UNREACHABLE = 47,
+	// ra2enums.h has the other values.
 };
 
 struct SerialSettingsType {
@@ -185,7 +188,7 @@ struct SerialSettingsType {
 #pragma pack(1)
 
 struct NodeNameType {
-	wchar_t Name[20];
+	wchar_t Name[MPLAYER_NAME_MAX];
 		IPXAddressClass Address;
 	union {
 		struct {
@@ -223,12 +226,12 @@ struct NodeNameType {
 			int InitialStart;
 			int Team;
 			int InitialTeam;
-			int SpectatorFlag;
+			int ModeTeamIndex;
 			int HouseIndex;
 			int Time;
-			int Unknown77;
+			int Status;
 			int Clan;
-			int Unknown7F;
+			int MapState;
 			unsigned short Port;
 		} Slot;
 	};
@@ -420,14 +423,14 @@ struct GlobalPacketType {
 
 		struct {
 			char Difficulty;
-			int Start[8];
-			int Country[8];
-			int Color[8];
-			int AICountry[8];
-			int AIColor[8];
-			int AIDifficulty[8];
-			int AIStart[8];
-			int AIAlly[8];
+			int Start[MAX_PLAYERS];
+			int Country[MAX_PLAYERS];
+			int Color[MAX_PLAYERS];
+			int AICountry[MAX_PLAYERS];
+			int AIColor[MAX_PLAYERS];
+			int AIDifficulty[MAX_PLAYERS];
+			int AIStart[MAX_PLAYERS];
+			int AIAlly[MAX_PLAYERS];
 		} CampaignOptions;
 
 		struct {
@@ -488,11 +491,11 @@ class MultiMission
 
 // One computer player's setup in a skirmish or multiplayer game, by player slot.
 struct AISlotsType {
-	int Difficulties[8];
-	int Countries[8];
-	int Colors[8];
-	int Starts[8];
-	int Allies[8];
+	int Difficulties[MAX_PLAYERS];
+	int Countries[MAX_PLAYERS];
+	int Colors[MAX_PLAYERS];
+	int Starts[MAX_PLAYERS];
+	int Allies[MAX_PLAYERS];
 };
 
 struct GameOptionsType {
@@ -517,9 +520,9 @@ struct GameOptionsType {
 	bool		CTF;
 	bool		FogOfWar;
 	bool		MCVRedeploy;
-	wchar_t		ScenarioDescription [45];
+	wchar_t		ScenarioDescription [DESCRIP_MAX + 1];
 
-	void FUN_0069B540(void);
+	void Reset_AI(void);
 	bool Save(IStream * stream) const;
 	bool Load(IStream * stream);
 
@@ -540,7 +543,7 @@ struct SessionOptionsClass {
 	bool BuildOffAlly;
 	bool MCVRepacks;
 	bool CratesAppear;
-	int SlotData[8][3];
+	int SlotData[MAX_PLAYERS][3];
 };
 
 struct MPStatsType {
@@ -587,7 +590,7 @@ class SessionClass
 		int Random_Color(void);
 		int Chosen_House(void) const;
 		int Chosen_Color(void) const;
-		int FUN_0069B740(void) const;
+		int Chosen_Start(void) const;
 		void Set_Side(int side, bool random);
 		void Set_Color(int color, bool random);
 		void Assign_Random_Choices(void);
@@ -597,7 +600,7 @@ class SessionClass
 		int Player_To_Slot(int index);
 		int Name_To_Slot(char const * name);
 		int Slot_To_Player(int slot);
-		void FUN_0069BD60(void);
+		void Allocate_Player_Ports(void);
 		bool Is_In_Game(void) const;
 
 		bool Log_To_File(FILE *out);
@@ -606,7 +609,7 @@ class SessionClass
 		MultiplayerGameMode * MPGameMode;
 		int WDTTerritory;
 		int WOLWelcomeChoice;
-		int unknown_10;
+		int WOLReturnChoice;
 
 		CommProtocolType CommProtocol;
 
@@ -688,7 +691,7 @@ class SessionClass
 		MessageListClass Messages;
 		IPXAddressClass MessageAddress;
 
-		bool PlayerChatEnabled[8];
+		bool PlayerChatEnabled[MAX_PLAYERS];
 		bool LANTaunts;
 		bool WOLTaunts;
 
@@ -732,8 +735,8 @@ class SessionClass
 		DynamicVectorClass <NodeNameType *> Players;
 
 		int LocalSlot;
-		NodeNameType * Slots[8];
-		bool unknown_2878;
+		NodeNameType * Slots[MAX_PLAYERS];
+		bool IsStartReminded;
 
 		int Suspended;
 
@@ -762,37 +765,37 @@ class SessionClass
 		int ConnectionPairs[64][2];
 		int ConnectionResults[128];
 		int NumConnectionPairs;
-		unsigned short unknown_2E18[MAX_PLAYERS];
-		char unknown_2E28[MAX_PLAYERS][36];
+		unsigned short OtherPlayersMangledPorts[MAX_PLAYERS];
+		char NatPeerNames[MAX_PLAYERS][36];
 		bool SendDelay;
-		int unknown_2F4C[MAX_PLAYERS];
+		int MyMangledPorts[MAX_PLAYERS];
 		int KeepAliveSlots[MAX_PLAYERS];
 		CDTimerClass<SystemTimerClass> KeepAliveTimers[MAX_PLAYERS];
 		int KeepAliveCount;
 		int PortBase;
 		int ForcePortBase;
 		int PlayerPortBase[MAX_PLAYERS];
-		bool unknown_3018;
+		bool RotatePortBase;
 		int PortNumberOverride;
 		wchar_t MasterPlayerName[MPLAYER_NAME_MAX + 1];
-		int LastPortProbeTime[8];
-		bool unknown_306C;
+		int LastPortProbeTime[MAX_PLAYERS];
+		bool PortProbeDue;
 		unsigned char : 8;
-		unsigned short unknown_306E;
-		unsigned short unknown_3070;
+		unsigned short RouterProbePort;
+		unsigned short RouterProbePort2;
 		unsigned short : 16;
 		int MasterPlayerID;
-		bool unknown_3078;
+		bool IsExitQueued;
 		unsigned short PlayerPorts[MAX_PLAYERS];
 		unsigned char unknown_308A[2];
-		int unknown_308C;
+		int SlowestResponse;
 		bool UsePacketRouter;
 		int FallbackHost;
-		bool unknown_3098;
+		bool IsChangingMaster;
 		unsigned int RouterResponseTime;
-		int unknown_30A0;
-		int unknown_30A4;
-		int unknown_30A8;
+		int MasterChangeFrame;
+		int ExitEventFrame;
+		int ExitEventPlayer;
 
 		int TrapFrame;
 		RTTIType TrapObjType;

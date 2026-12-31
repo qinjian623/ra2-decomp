@@ -16,7 +16,7 @@ FolderResult change_menu_directory(const std::string& path); // Empty resets to 
 Bindings load_settings(bool menu, bool use_profile = true);
 bool save_settings(const Bindings& keys, const Bindings& previous = {});
 void refresh_settings(Bindings& keys);
-// Copy only the generated skirmish dialog's starting rules to/from RA2MDINI.
+// Copy only the generated skirmish dialog's starting rules to/from ConfigINI.
 void load_skirmish_settings();
 bool save_skirmish_settings();
 // A read-only menu profile can still supply confirmed edits to its children.

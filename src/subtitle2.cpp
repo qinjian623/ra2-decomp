@@ -114,14 +114,14 @@ DynamicVectorClass<SubTitle *> * SubTitleParserClass::Get_Sub_Titles(char const 
 bool SubTitleParserClass::Find_Movie_Entry(char const * moviename)
 {
 	wchar_t movie[32];
-	mbstowcs(movie, moviename, 32);
+	mbstowcs(movie, moviename, ARRAY_SIZE(movie));
 	wchar_t * line;
 	while ((line = Get_Next_Line()) != NULL) {
-		if (_wcsnicmp(line, L"BeginMovie", wcslen(L"BeginMovie")) == 0) {
+		if (wcsnicmp(line, L"BeginMovie", wcslen(L"BeginMovie")) == 0) {
 			wchar_t * name = wcschr(line, L' ');
 			if (name) {
 				wcstrim(name);
-				if (_wcsicmp(name, movie) == 0) {
+				if (wcsicmp(name, movie) == 0) {
 					DebugString("Found movie entry %s\n", moviename);
 					return true;
 				}
@@ -212,7 +212,7 @@ void __stdcall Dispatch_Variable(wchar_t const * name, wchar_t * value, SubTitle
 }
 
 // FUNCTION: GAMEMD 0x006CA940
-inline bool __fastcall FUN_006CA940(Straw * straw, wchar_t * buffer, int length)
+inline bool __fastcall Read_Wide_Line(Straw * straw, wchar_t * buffer, int length)
 {
 	buffer[0] = 0;
 	bool eof = false;
@@ -220,14 +220,14 @@ inline bool __fastcall FUN_006CA940(Straw * straw, wchar_t * buffer, int length)
 
 	while (count < length) {
 		wchar_t c;
-		if (straw->Get(&c, 2) != 2) {
+		if (straw->Get(&c, sizeof(c)) != sizeof(c)) {
 			eof = true;
 			break;
 		}
-		if (c == 0xA) {
+		if (c == '\n') {
 			break;
 		}
-		if (c != 0xD) {
+		if (c != '\r') {
 			buffer[count++] = c;
 		}
 	}
@@ -240,7 +240,7 @@ wchar_t * SubTitleParserClass::Get_Next_Line(void)
 {
 	bool eof = false;
 	while (!eof) {
-		eof = FUN_006CA940(&mInput, mBuffer, 1024);
+		eof = Read_Wide_Line(&mInput, mBuffer, ARRAY_SIZE(mBuffer));
 		++mLineNumber;
 		wchar_t * line = wcstrim(mBuffer);
 		if (wcslen(line) > 0 && *line != L';') return line;
@@ -254,8 +254,8 @@ unsigned long __fastcall Decode_Time_String(wchar_t * text)
 	wchar_t buf[0xc];
 	wchar_t * colon;
 
-	wcsncpy(buf, text, 0xc);
-	buf[0xb] = 0;
+	wcsncpy(buf, text, ARRAY_SIZE(buf));
+	buf[ARRAY_SIZE(buf) - 1] = 0;
 
 	colon = wcschr(buf, L':');
 	*colon = 0;

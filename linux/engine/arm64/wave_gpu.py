@@ -57,7 +57,7 @@ def stage_wave(text):
 
 """ + key)
     text = beam(text, "Draw_Sonic", "sonic", "SineTable")
-    text = beam(text, "FUN_007602E0", "magnetic", "SineTable2")
+    text = beam(text, "Draw_Magnetic_Wave", "magnetic", "MagneticBeamSineTable")
     return beam(text, "Draw_Laser", "laser")
 
 

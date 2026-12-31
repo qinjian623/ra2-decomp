@@ -18,10 +18,10 @@ class LoadProgressMgr : public INoticeSink
 	public:
 		LoadProgressMgr(void);
 
-		void FUN_00554350(Surface * target);
-		void FUN_00554370(void);
+		void Copy_Surface(Surface * target);
+		void Release(void);
 
-		virtual bool INoticeSink_Unknown(DWORD message, DWORD extra);
+		virtual bool Handle_Notification(DWORD message, DWORD extra);
 
 
 		static LoadProgressMgr * Create(void);
@@ -33,21 +33,21 @@ class LoadProgressMgr : public INoticeSink
 		void Load_Mixes(void);
 		void Draw(void);
 
-		static LoadProgressMgr * Instance;
+		static LoadProgressMgr * CurrentManager;
 
 		MixFileClass * LoadMix;
 		MixFileClass * LoadMDMix;
 		Rect TitleBarRect;
-		Rect LoadBarSHPRect;
-		Rect LoadScreenSHPRect;
+		Rect PictureRect;
+		Rect TextBarRect;
 		wchar_t const * LoadMessage;
 		wchar_t const * LoadBriefing;
-		SHPStruct * TitleBarSHP;
-		SHPStruct * LoadScreenSHP;
-		SHPStruct * LoadBarSHP;
-		bool TitleBarSHP_loaded;
-		bool LoadScreenSHP_loaded;
-		bool LoadBarSHP_loaded;
+		SHPStruct * TitleBarShape;
+		SHPStruct * PictureShape;
+		SHPStruct * TextBarShape;
+		bool TitleBarShapeLoaded;
+		bool PictureShapeLoaded;
+		bool TextBarShapeLoaded;
 		int Field54;
 		int Field58;
 		int Field5C;

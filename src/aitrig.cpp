@@ -41,9 +41,10 @@ char const * TRIG_DIFFICULTIES[DIFF_COUNT] = {
 	"Hard"
 };
 
-char const * DAT_00818114 = "<none>";
-char const * DAT_00818118 = "<all>";
+char const * NONE_STRING = "<none>";
+char const * ALL_STRING = "<all>";
 #include "side.h"
+#include "ra2enums.h"
 
 // SYNTHETIC: GAMEMD 0x0041E160 SYMBOL
 // _$E32
@@ -157,17 +158,11 @@ void AITriggerTypeClass::Compute_CRC(CRCEngine & crc) const
 		case AIT_ENEMY_OWNS_X_COND_N:
 		case AIT_HOUSE_OWNS_X_COND_N:
 		case AIT_ENEMY_MONEY_COND_N:
-		case 7:
+		case AIT_CIVILIAN_OWNS_X_COND_N:
 			crc(Params.Number);
 			crc(Params.Condition);
 			break;
-		case 2:
-		case 3:
-		case 5:
-		case 6:
-			goto common;
 	}
-common:
 
 	crc(CurWeight);
 	crc(MinWeight);
@@ -181,7 +176,7 @@ common:
 }
 
 // FUNCTION: GAMEMD 0x0041E720
-bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool skip_base_defense) const
+bool AITriggerTypeClass::Process(HouseClass *house, HouseClass *enemy, bool skip_base_defense) const
 {
 	bool basedefense;
 	if ((TeamTypeOne != NULL && TeamTypeOne->IsBaseDefense) || (TeamTypeTwo != NULL && TeamTypeTwo->IsBaseDefense)) {
@@ -268,7 +263,7 @@ bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool
 			return(false);
 		}
 	} else if (MultiSide == 3) {
-		if (house->ActLike != (HousesType)2) {
+		if (house->ActLike != HOUSE_NEUTRAL) {
 			return(false);
 		}
 	}
@@ -284,10 +279,10 @@ bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool
 				res = true;
 				break;
 			case AIT_ENEMY_OWNS_X_COND_N:
-				res = EnemyHouseOwns(house, enemy);
+				res = Check_Enemy_Owns(house, enemy);
 				break;
 			case AIT_HOUSE_OWNS_X_COND_N:
-				res = OwnerHouseOwns(house, enemy);
+				res = Check_House_Owns(house, enemy);
 				break;
 			case AIT_POWER_YELLOW:
 				res = Check_Enemy_Yellow_Power(house, enemy);
@@ -296,21 +291,21 @@ bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool
 				res = Check_Enemy_Red_Power(house, enemy);
 				break;
 			case AIT_ENEMY_MONEY_COND_N:
-				res = HouseCredits(house, enemy);
+				res = Check_Enemy_Money(house, enemy);
 				break;
-			case 5:
+			case AIT_IRON_CURTAIN_CHARGED:
 				res = IronCurtainCharged(house, enemy);
 				break;
-			case 6:
+			case AIT_CHRONOSPHERE_CHARGED:
 				res = ChronoSphereCharged(house, enemy);
 				break;
-			case 7:
+			case AIT_CIVILIAN_OWNS_X_COND_N:
 				res = CivilianHouseOwns(house, enemy);
 				break;
 		}
 	} else {
 		if (Type == AIT_HOUSE_OWNS_X_COND_N) {
-			res = OwnerHouseOwns(house, enemy);
+			res = Check_House_Owns(house, enemy);
 		} else {
 			res = Type == AIT_NONE;
 		}
@@ -320,10 +315,10 @@ bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool
 		return(false);
 	}
 
-	if (!FUN_0041FEE0(TeamTypeOne, house, enemy)) {
+	if (!Can_Reach_Enemy(TeamTypeOne, house, enemy)) {
 		return(false);
 	}
-	if (TeamTypeTwo != NULL && !FUN_0041FEE0(TeamTypeTwo, house, enemy)) {
+	if (TeamTypeTwo != NULL && !Can_Reach_Enemy(TeamTypeTwo, house, enemy)) {
 		return(false);
 	}
 
@@ -345,7 +340,7 @@ bool AITriggerTypeClass::ConditionMet(HouseClass *house, HouseClass *enemy, bool
 }
 
 // FUNCTION: GAMEMD 0x0041EAF0
-bool AITriggerTypeClass::EnemyHouseOwns(HouseClass *house, HouseClass *enemy) const
+bool AITriggerTypeClass::Check_Enemy_Owns(HouseClass *house, HouseClass *enemy) const
 {
 	bool res = false;
 
@@ -481,7 +476,7 @@ bool AITriggerTypeClass::CivilianHouseOwns(HouseClass *house, HouseClass *enemy)
 }
 
 // FUNCTION: GAMEMD 0x0041EE90
-bool AITriggerTypeClass::OwnerHouseOwns(HouseClass *house, HouseClass *enemy) const
+bool AITriggerTypeClass::Check_House_Owns(HouseClass *house, HouseClass *enemy) const
 {
 	bool res = false;
 
@@ -610,7 +605,7 @@ bool AITriggerTypeClass::ChronoSphereCharged(HouseClass *house, HouseClass *enem
 }
 
 // FUNCTION: GAMEMD 0x0041F230
-bool AITriggerTypeClass::HouseCredits(HouseClass *house, HouseClass *enemy) const
+bool AITriggerTypeClass::Check_Enemy_Money(HouseClass *house, HouseClass *enemy) const
 {
 	bool res = false;
 
@@ -748,7 +743,7 @@ bool AITriggerTypeClass::Read_INI(CCINIClass & ini)
 		objname[sizeof(objname)-1] = 0;
 		strtrim(objname);
 		TeamTypeOne = NULL;
-		if (strcmpi(objname, DAT_00818114) != 0) {
+		if (strcmpi(objname, NONE_STRING) != 0) {
 			TeamTypeOne = TeamTypeClass::From_Name(objname);
 		}
 
@@ -762,9 +757,9 @@ bool AITriggerTypeClass::Read_INI(CCINIClass & ini)
 		TrigHouse = AITRIG_HOUSE_NONE;
 		House = HOUSE_NONE;
 
-		if (strcmpi(objname, DAT_00818118) == 0) {
+		if (strcmpi(objname, ALL_STRING) == 0) {
 			TrigHouse = AITRIG_HOUSE_ALL;
-		} else if (strcmpi(objname, DAT_00818114) != 0) {
+		} else if (strcmpi(objname, NONE_STRING) != 0) {
 			House = HouseTypeClass::From_Name(objname);
 			if (House != HOUSE_NONE) {
 				TrigHouse = AITRIG_HOUSE_INDEX;
@@ -896,7 +891,7 @@ bool AITriggerTypeClass::Read_INI(CCINIClass & ini)
 			teamname[sizeof(teamname)-1] = 0;
 			strtrim(teamname);
 			TeamTypeTwo = NULL;
-			if (strcmpi(teamname, DAT_00818114) != 0) {
+			if (strcmpi(teamname, NONE_STRING) != 0) {
 				TeamTypeTwo = TeamTypeClass::From_Name(teamname);
 			}
 		}
@@ -935,10 +930,10 @@ bool AITriggerTypeClass::Write_INI(CCINIClass & ini) const
 	char paramstr[INIClass::MAX_LINE_LENGTH];
 	char buf[INIClass::MAX_LINE_LENGTH];
 
-	const char *ininame1 = DAT_00818114;
-	const char *ininame2 = DAT_00818114;
-	const char *housname = DAT_00818114;
-	const char *condname = DAT_00818114;
+	const char *ininame1 = NONE_STRING;
+	const char *ininame2 = NONE_STRING;
+	const char *housname = NONE_STRING;
+	const char *condname = NONE_STRING;
 
 	if (TeamTypeOne != NULL) {
 		ininame1 = (const char *)TeamTypeOne->IniName;
@@ -956,7 +951,7 @@ bool AITriggerTypeClass::Write_INI(CCINIClass & ini) const
 			break;
 
 		case AITRIG_HOUSE_ALL: {
-			housname = DAT_00818118;
+			housname = ALL_STRING;
 			break;
 		}
 	}
@@ -1071,15 +1066,15 @@ void AITriggerTypeClass::Record_Failure(void)
 }
 
 // FUNCTION: GAMEMD 0x0041FEE0
-bool AITriggerTypeClass::FUN_0041FEE0(TeamTypeClass *team, HouseClass *house, HouseClass *enemy) const
+bool AITriggerTypeClass::Can_Reach_Enemy(TeamTypeClass *team, HouseClass *house, HouseClass *enemy) const
 {
-	if (!team->field_F0 || enemy == NULL) {
+	if (!team->IsReachCheckNeeded || enemy == NULL) {
 		return(true);
 	}
 	Cell a = house->Get_Base_Center();
 	Cell b = enemy->Get_Base_Center();
-	MZoneType mz = (MZoneType)team->field_EC;
-	if (team->field_F1) {
+	MZoneType mz = (MZoneType)team->TaskForceMZone;
+	if (team->HasNavalTransport) {
 		int zb = Map.Get_Cell_Zone(&b, mz, false);
 		int za = Map.Get_Cell_Zone(&a, mz, false);
 		if (za != zb) {

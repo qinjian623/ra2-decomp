@@ -29,8 +29,8 @@
 extern KeyboardClass* Keyboard;
 extern unsigned char CurrentPalette[768];
 extern int audioInitialized;
-extern int FUN_00407000();
-extern int __fastcall FUN_00406B10(int);
+extern int AudioDeviceAvailable();
+extern int __fastcall Audio_Init(int);
 extern int AudioSetUp();
 extern int Audio_Open_Device();
 extern void Audio_Shutdown();
@@ -97,11 +97,11 @@ struct Display {
 // The standalone viewer only needs the engine's DirectSound device.
 // It can play movie audio without loading the game's sound libraries.
 struct VqaAudio {
-    const bool own = !audioInitialized && !FUN_00407000();
+    const bool own = !audioInitialized && !AudioDeviceAvailable();
     VqaAudio()
     {
         if (own) {
-            FUN_00406B10(0);
+            Audio_Init(0);
             AudioSetUp();
             Audio_Open_Device();
         }
@@ -229,7 +229,7 @@ try {
         std::printf("ra2: picture %dx%d at %d,%d\n", area.Width, area.Height, area.X, area.Y);
     const unsigned before = ra2::window::presentations();
     bool paused = false;
-    while (MainWindow && !movie.FUN_00432C50()) {
+    while (MainWindow && !movie.Is_Finished()) {
         if (Keyboard->Check()) {
             const auto key = Keyboard->Get();
             if ((key & 255) == VK_ESCAPE) return 0;

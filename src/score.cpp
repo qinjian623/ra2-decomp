@@ -19,6 +19,7 @@
 #include "draw.h"
 #include "dsaudio.h"
 #include "dsurface.h"
+#include "filesystem.h"
 #include "goptions.h"
 #include "houstype.h"
 #include "keyboard.h"
@@ -47,7 +48,7 @@
 
 // SYNTHETIC: GAMEMD 0x0068CB10 SYMBOL
 // _$E2
-bool StillUpdating;
+bool StillUpdating = false;
 
 // SYNTHETIC: GAMEMD 0x0068CB30 SYMBOL
 // _$E5
@@ -76,17 +77,10 @@ bool StillUpdating;
 // SYNTHETIC: GAMEMD 0x0068CD00 SYMBOL
 // _$E41
 
-int score_font_count;
-
-int FUN_00407000(void);
+int AudioDeviceAvailable(void);
 
 
 void __cdecl DebugString(char const * format, ...);
-
-struct ScoreTextSoundStruct {
-	void * mSound;
-	bool mAllocated;
-} text_sounds[3];
 
 void Play_Movie(char const *name, ThemeType theme, bool clrscrn_after,
 	bool stretch, bool clrscrn_before, bool fullscreen);
@@ -305,19 +299,19 @@ void ScoreClass::Presentation()
 
 	memset(hallfame, 0, sizeof(hallfame));
 	file.Close();
-	file.Set_Name("HALLFAME.DAT");
+	file.Set_Name(FAME_FILE_NAME);
 	if (file.Is_Available() == true) {
 		file.Read(hallfame, sizeof(hallfame));
 		file.Close();
 	}
-	if (hallfame[8].score >= total) {
-		hallfame[8].score = 0;
+	if (hallfame[NUMFAMENAMES-1].score >= total) {
+		hallfame[NUMFAMENAMES-1].score = 0;
 	}
-	for (index = 0; index < 9; index++) {
+	for (index = 0; index < NUMFAMENAMES; index++) {
 		// Compares with the wipe index (10), not the hall-of-fame index.
 		if (total > hallfame[i].score) {
-			if (index < 8) {
-				for (i = 8; i > index; i--) {
+			if (index < (NUMFAMENAMES-1)) {
+				for (i = (NUMFAMENAMES-1); i > index; i--) {
 					hallfame[i] = hallfame[i - 1];
 				}
 			}
@@ -328,16 +322,16 @@ void ScoreClass::Presentation()
 			break;
 		}
 	}
-	char maststr[9 * 32];
-	for (i = 0; i < 9; i++) {
-		PRINT(hallfame[i].name, XPos + 7, YPos + 242 + i * 16, FullFont);
+	char maststr[NUMFAMENAMES * 32];
+	for (i = 0; i < NUMFAMENAMES; i++) {
+		PRINT(hallfame[i].name, XPos + HALLFAME_X - 4, YPos + HALLFAME_Y + i * 16, FullFont);
 		if (hallfame[i].score) {
 			char *scorestr = maststr + i * 32;
 			sprintf(scorestr, "%d%%", hallfame[i].score);
-			PRINT(scorestr, XPos + 109, YPos + 242 + i * 16, FullFont);
+			PRINT(scorestr, XPos + HALLFAME_X + 98, YPos + HALLFAME_Y + i * 16, FullFont);
 			char *levelstr = scorestr + 16;
 			sprintf(levelstr, "%02d", hallfame[i].level);
-			PRINT(levelstr, XPos + 151, YPos + 242 + i * 16, FullFont);
+			PRINT(levelstr, XPos + HALLFAME_X + 140, YPos + HALLFAME_Y + i * 16, FullFont);
 			while (!Score_Object_Not_Present(obj)) {
 				Call_Back_Delay(1);
 			}
@@ -349,9 +343,9 @@ void ScoreClass::Presentation()
 	}
 	Keyboard->Clear();
 	MouseCursor->Show_Mouse();
-	if (index < 9) {
+	if (index < NUMFAMENAMES) {
 		Input_Name(hallfame[index].name,
-			XPos + 7, YPos + 242 + index * 16);
+			XPos + HALLFAME_X - 4, YPos + HALLFAME_Y + index * 16);
 	} else {
 		wchar_t const *click_str = FETCH("TXT_CLICK_CONTINUE", 749);
 		x = XPos + (640 - FullFont->String_Width(click_str)) / 2;
@@ -360,7 +354,7 @@ void ScoreClass::Presentation()
 		Cycle_Wait_Click(true);
 	}
 	Keyboard->Clear();
-	if (file.Open("HALLFAME.DAT", FileClass::WRITE)) {
+	if (file.Open(FAME_FILE_NAME, FileClass::WRITE)) {
 		file.Write(hallfame, sizeof(hallfame));
 		file.Close();
 	}
@@ -378,21 +372,21 @@ void ScoreClass::Presentation()
 		}
 	}
 	ScoreObjs.Clear();
-	if (Drawer != 0) {
+	if (Drawer != NULL) {
 		delete Drawer;
-		Drawer = 0;
+		Drawer = NULL;
 	}
-	if (FullFont != 0) {
+	if (FullFont != NULL) {
 		delete FullFont;
-		FullFont = 0;
+		FullFont = NULL;
 	}
-	if (BigFont != 0) {
+	if (BigFont != NULL) {
 		delete BigFont;
-		BigFont = 0;
+		BigFont = NULL;
 	}
-	if (SurfacePtr != 0) {
+	if (SurfacePtr != NULL) {
 		delete SurfacePtr;
-		SurfacePtr = 0;
+		SurfacePtr = NULL;
 	}
 	delete drawer;
 	HiddenSurface->Fill(0);
@@ -702,7 +696,7 @@ void ScoreClass::Input_Name(char str[], int xpos, int ypos)
 		Timing();
 
 		if (Keyboard->Check()) {
-			key = Keyboard->WWKeyboardClass::FUN_0054F530(Keyboard->WWKeyboardClass::Get()) & 0xFF;
+			key = Keyboard->WWKeyboardClass::To_Edit_ASCII(Keyboard->WWKeyboardClass::Get()) & 0xFF;
 			Call_Back();
 
 			if (x >= xpos + 90) {
@@ -788,7 +782,7 @@ void ScoreClass::Animate_Cursor(int pos, int ypos)
 }
 
 // SYNTHETIC: GAMEMD 0x00690150 SYMBOL
-// _$E98
+// _$E101
 // FUNCTION: GAMEMD 0x00690160
 void ScoreClass::Call_Back_Delay(int time)
 {
@@ -886,7 +880,7 @@ void ScoreClass::Timing(void)
 // FUNCTION: GAMEMD 0x00690530
 void ScoreClass::DoSound(const char * name, int volume)
 {
-	if (name != NULL && FUN_00407000()) {
+	if (name != NULL && AudioDeviceAvailable()) {
 
 		for (int i = 0; i < ScoreSnds.Count(); i++) {
 			SfxEntry * snd = ScoreSnds[i];
@@ -897,6 +891,13 @@ void ScoreClass::DoSound(const char * name, int volume)
 		}
 	}
 }
+
+int score_font_count = 0;
+
+struct ScoreTextSoundStruct {
+	void * mSound;
+	bool mAllocated;
+} text_sounds[3] = {0};
 
 // FUNCTION: GAMEMD 0x00690580
 ScoreFontClass::ScoreFontClass(void) :
@@ -938,12 +939,10 @@ ScoreFontClass::~ScoreFontClass(void)
 	}
 }
 
-#include "filesystem.h"
-
 // FUNCTION: GAMEMD 0x00690640
 void ScoreFontClass::Load_Sounds(void)
 {
-	if (FUN_00407000()) {
+	if (AudioDeviceAvailable()) {
 		CCFileClass file;
 		text_sounds[0].mSound = (void *)FileSystem::LoadFile("TEXT1.AUD", false);
 		if (text_sounds[0].mSound == NULL) {
@@ -1004,7 +1003,7 @@ int ScoreFontClass::Char_Width(wchar_t ch)
 
 	int frame = 3 * Score_Glyph_Index(out[0]);
 
-	return(((SHPStruct const *)ShapePtr)->GetFrameBounds(frame + 2).Width);
+	return(((SHPStruct const *)ShapePtr)->Get_Rect(frame + 2).Width);
 }
 
 // FUNCTION: GAMEMD 0x00690850
@@ -1016,7 +1015,7 @@ void ScoreFontClass::Print_Char(Surface *surf, wchar_t ch, int x, int y, int v, 
 	if (c != 32) {
 		int frame = 3 * Score_Glyph_Index(c);
 
-		Draw_Shape(*surf, *Drawer, ShapePtr, frame + v, Point2D(x - ((SHPStruct const *)ShapePtr)->GetFrameBounds(frame + 2).X, y), surf->Get_Rect(), SHAPE_WIN_REL);
+		Draw_Shape(*surf, *Drawer, ShapePtr, frame + v, Point2D(x - ((SHPStruct const *)ShapePtr)->Get_Rect(frame + 2).X, y), surf->Get_Rect(), SHAPE_WIN_REL);
 	}
 }
 
@@ -1043,7 +1042,7 @@ void ScoreFontClass::Print_String(
 				index * 3 + brightness_frame,
 				Point2D(
 					x - ((SHPStruct const *)ShapePtr)
-							->GetFrameBounds(index * 3 + 2).X,
+							->Get_Rect(index * 3 + 2).X,
 					y),
 				surf->Get_Rect(),
 				SHAPE_WIN_REL);
@@ -1177,7 +1176,7 @@ SfxEntry::SfxEntry(char const * name, char const *filename) :
 	Sample(NULL),
 	IsAllocated(false)
 {
-	if (FUN_00407000()) {
+	if (AudioDeviceAvailable()) {
 		Name = strdup(name);
 	}
 }

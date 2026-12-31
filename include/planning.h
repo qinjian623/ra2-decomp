@@ -125,32 +125,32 @@ class PlanningNodeClass
 		int LoopBranchIndex;
 		int Color;
 
-		static DynamicVectorClass<PlanningNodeClass *> Unknown1;
-		static DynamicVectorClass<PlanningNodeClass *> Unknown2;
-		static DynamicVectorClass<PlanningNodeClass *> Unknown3;
+		static DynamicVectorClass<PlanningNodeClass *> PlanNodeArray;
+		static DynamicVectorClass<PlanningNodeClass *> DrawnNodeArray;
+		static DynamicVectorClass<PlanningNodeClass *> NodeRebuildQueue;
 };
 
 class PlanningTokenClass
 {
 	public:
-		static DynamicVectorClass<EventClass *> Events;
+		static DynamicVectorClass<EventClass *> OwnedEventVector;
 		static DynamicVectorClass<TechnoClass *> Technos;
-		static DynamicVectorClass<PlanningTokenClass *> Array;
+		static DynamicVectorClass<PlanningTokenClass *> Tokens;
 
 		PlanningTokenClass(TechnoClass * owner);
 		~PlanningTokenClass();
 		TechnoClass * Get_Owner(void);
 		void Cancel_Owner(void);
 		void Destroy(void);
-		void Set_F1C(void);
-		void Clear_F1C(void);
-		bool Get_F1C(void);
+		void Set_Event_Pending(void);
+		void Clear_Event_Pending(void);
+		bool Is_Event_Pending(void);
 		bool Owner_Is_Mission(void);
 		bool Has_Started(void);
 		EventClass Pop_Front(void);
 		void Share_Range(TechnoClass * techno, int start, int count);
 		void Share_From(TechnoClass * techno, int start);
-		int Get_F8C(void);
+		int Get_First_New_Index(void);
 		bool Reached(int index);
 		int Node_Count(void);
 		int Current_Or_Count(void);
@@ -169,19 +169,19 @@ class PlanningTokenClass
 		bool Loop_Start_Valid(void);
 		bool Loop_Start_Positive(void);
 		bool Loop_Start_Zero(void);
-		bool Get_F98(void);
-		bool Get_F99(void);
+		bool Is_Loop_New(void);
+		bool Has_Looped(void);
 		void Dec_Loop_Start(void);
 		void Reset_Node_Colors(void);
 		void Remove_Node_At(int index);
 
 		TechnoClass * OwnerUnit;
 		DynamicVectorClass<PlanningNodeClass *> PlanningNodes;
-		bool F1C;
+		bool EventPending;
 		EventClass Popped;
-		int F8C;
+		int FirstNewIndex;
 		int ClosedLoopNodeCount;
 		int StepsToClosedLoop;
-		bool F98;
-		bool F99;
+		bool LoopIsNew;
+		bool HasLooped;
 };

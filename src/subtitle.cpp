@@ -12,8 +12,8 @@
 #include "bitfont.h"
 #include "dsurface.h"
 #include "ccfile.h"
-#include "xstraw.h"
 #undef DrawText
+#include "xstraw.h"
 #include <cstddef>
 #include <stdlib.h>
 #include <string.h>
@@ -174,14 +174,14 @@ void MovieSubtitles::Draw_Sub_Title(SubTitle * subtitle)
 		wchar_t const * text = subtitle->Get_Caption();
 		font->GetTextDimension(text, &text_width, &text_height, width);
 
-		int y = (subtitle->Get_Line_Position() - 1) * font->field_1C;
+		int y = (subtitle->Get_Line_Position() - 1) * font->LineHeight;
 		int x = 0;
 		if (subtitle->Get_Alignment() == SubTitle::Center) {
 			x = (width - text_width) / 2;
 		} else if (subtitle->Get_Alignment() == SubTitle::Right) {
 			x = width - text_width;
 		}
-		BitText::Instance->DrawText(font, SubSurface, text, x, y, width, height, 0, 0, 0);
+		BitText::Instance->DrawText(font, SubSurface, text, x, y, width, height, DT_LEFT, 0, 0);
 
 		PreviousRect = caption;
 		caption.X = x;

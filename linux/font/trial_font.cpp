@@ -56,8 +56,8 @@ bool install_font(BitFont& font)
     fresh->Bitmaps = data.release();
     if (font.InternalPTR) font.InternalPTR->Destroy();
     font.InternalPTR = fresh;
-    font.field_18 = fresh->Stride;
-    font.field_1C = fresh->Lines;
+    font.Stride = fresh->Stride;
+    font.LineHeight = fresh->Lines;
     font.Make_Missing_Char();
     return true;
 }

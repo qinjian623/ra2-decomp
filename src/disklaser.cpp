@@ -48,12 +48,13 @@ extern const CLSID CLSID_DiskLaserClass;
 extern DynamicVectorClass<AbstractClass *> ObjectsToDelete;
 #include "weapon.h"
 #include "geometry.h"
+#include "absflags.hh"
 
 // SYNTHETIC: GAMEMD 0x004A6C70 SYMBOL
 // _$E71
 // SYNTHETIC: GAMEMD 0x004A6CB0 SYMBOL
 // _$E69
-DynamicVectorClass<DiskLaserClass *> DiskLasers;
+DynamicVectorClass<DiskLaserClass *> InGameDiskLasers;
 
 // SYNTHETIC: GAMEMD 0x004A6CF0 SYMBOL
 // _$E74
@@ -96,7 +97,7 @@ void DiskLaserClass::Fire(TechnoClass * owner, TechnoClass * target, WeaponTypeC
 	Target = target;
 	Weapon = weapon;
 	DirType dir = ::Direction(owner->Center_Coord(), target->Center_Coord());
-	Facing = ((int)(((((unsigned int)dir.Raw >> 11) + 1) >> 1) & 0xf) + 8) % 16;
+	Facing = ((int)(((((unsigned int)dir.Raw >> 11) + 1) >> 1) & 0xf) + 8) % ARRAY_SIZE(DrawCoords);
 	Delay = 0;
 	Progress = 0;
 }
@@ -146,16 +147,16 @@ void DiskLaserClass::AI(void)
 		Mark_For_Removal();
 		return;
 	}
-	if (Owner->IsCrashing) {
+	if (Owner->IsRocking) {
 		Mark_For_Removal();
 		return;
 	}
 
 	Coord fire = Owner->Fire_Coord(0, Coord(0, 0, 0));
-	int ia = (Facing + Progress) % 16;
-	int ib = (Facing - Progress + 16) % 16;
-	int ic = (Facing + Progress + 1) % 16;
-	int id = (Facing - Progress + 15) % 16;
+	int ia = (Facing + Progress) % ARRAY_SIZE(DrawCoords);
+	int ib = (Facing - Progress + ARRAY_SIZE(DrawCoords)) % ARRAY_SIZE(DrawCoords);
+	int ic = (Facing + Progress + 1) % ARRAY_SIZE(DrawCoords);
+	int id = (Facing - Progress + ARRAY_SIZE(DrawCoords) - 1) % ARRAY_SIZE(DrawCoords);
 
 	RGBClass color;
 	RGBClass const * inner;
@@ -175,7 +176,7 @@ void DiskLaserClass::AI(void)
 	if (ia == ib && Progress != 0) {
 		Coord start = fire + DrawCoords[ia];
 		Coord end;
-		if (Target != NULL && (Target->AbstractFlags & 2)) {
+		if (Target != NULL && (Target->AbstractFlags & ABSTRACT_OBJECT)) {
 			end = Target->Target_Coord();
 		} else {
 			end = Target->As_Coord();
@@ -241,7 +242,7 @@ DiskLaserClass::DiskLaserClass(void) :
 	Facing = 0;
 	Progress = 0;
 	Damage = 0;
-	DiskLasers.Add(this);
+	InGameDiskLasers.Add(this);
 }
 
 // FUNCTION: GAMEMD 0x004A7AD0
@@ -253,7 +254,7 @@ DiskLaserClass::DiskLaserClass(NoInitClass const & x) :
 // FUNCTION: GAMEMD 0x004A7B00
 DiskLaserClass::~DiskLaserClass(void)
 {
-	DiskLasers.Delete(this);
+	InGameDiskLasers.Delete(this);
 }
 
 // FUNCTION: GAMEMD 0x004A7B80

@@ -42,12 +42,12 @@ class BitFont
 		bool GetTextDimension(wchar_t const * text, int * width, int * height, int maxwidth);
 		int String_Pixel_Width(wchar_t const * text, int maxwidth);
 		int Bold_String_Pixel_Width(wchar_t const * text, int maxwidth);
-		int Chars_In_Width(wchar_t const * text, int maxwidth, int unknown1, int unknown2);
+		int Chars_In_Width(wchar_t const * text, int maxwidth, int maxchars, int wrap);
 		int Char_Pixel_Width(wchar_t ch);
 		unsigned short SetColor(unsigned short color);
 		unsigned short SetShadowColor(unsigned short color);
 		bool SetClipMode(bool clipped);
-		bool SetFlag40(bool flag);
+		bool Set_Bold(bool flag);
 		void Lock(Surface * surface);
 		void UnLock(Surface * surface);
 		bool Bold_Text_Dimensions(wchar_t const * text, int * width, int * height, int maxwidth);
@@ -58,9 +58,9 @@ class BitFont
 		void Widen_Space(void);
 		void Set_Wide_Space(void);
 		void Init(void);
-		int Draw_String(wchar_t const * text, int x, int y, int w, int h);
+		int Draw_String(wchar_t const * text, int x, int y, int length, int reveal);
 		bool Clip_Rect(LTRBStruct * out, LTRBStruct * rect, LTRBStruct * bounds);
-		int Blit(unsigned short ch, int x, int y, int unknown);
+		int Blit(unsigned short ch, int x, int y, int override_color);
 		void SetBounds(LTRBStruct * bounds);
 
 		static InternalData * LoadInternalData(char const * filename);
@@ -68,20 +68,20 @@ class BitFont
 		static BitFont * Instance;
 
 		InternalData * InternalPTR;
-		void * Pointer_8;
+		void * MissingChar;
 		short * pGraphBuffer;
 		int PitchDiv2;
 		int Unknown_14;
-		int field_18;
-		int field_1C;
-		int field_20;
+		int Stride;
+		int LineHeight;
+		int TabOrigin;
 		unsigned short Color;
-		short DefaultColor2;
-		int Unknown_28;
-		int State_2C;
+		short ShadowColor;
+		int TabWidth;
+		int Spacing;
 		LTRBStruct Bounds;
-		bool Bool_40;
-		bool field_41;
+		bool IsBold;
+		bool IsClipped;
 		bool field_42;
 		bool field_43;
 };
@@ -92,12 +92,12 @@ class BitText
 		BitText(void);
 		virtual ~BitText(void);
 
-		int Print(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h);
-		bool DrawText(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int a8, int a9, int a10);
+		int Print(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int length, int reveal);
+		bool DrawText(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int alignment, int reveal, int fade);
 		int PrintChar(BitFont * font, Surface * surface, unsigned short ch, int x, int y);
 		int PrintBold(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w);
-		bool DrawShadow(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int a8, int a9, int a10);
-		bool DrawBold(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int a8, int a9, int a10);
+		bool DrawShadow(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int alignment, int reveal, int fade);
+		bool DrawBold(BitFont * font, Surface * surface, wchar_t const * text, int x, int y, int w, int h, int alignment, int reveal, int fade);
 
 		static BitText * Instance;
 };

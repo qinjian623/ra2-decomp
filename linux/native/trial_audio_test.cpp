@@ -46,7 +46,7 @@ bool __fastcall Is_Speech_Finished(int index);
 void Flush_Speech();
 void __fastcall Speech_Stop(bool clear);
 void Set_EVA_Index(int);
-extern int DAT_00B1D4C8;
+extern int EVAIndex;
 void Audio_Update();
 IDirectSound* GetDirectSoundObject();
 SDL_AudioDeviceID ra2_test_audio_id(IDirectSound*);
@@ -371,7 +371,7 @@ int announcement(Output& out, int side, const char* event, int level, bool pause
 
 int voices_test(Output& out, const char* variant)
 {
-    const int original = DAT_00B1D4C8;
+    const int original = EVAIndex;
     Options.InGameMusic = false;
     Options.Set_Score_Volume(0, false);
     Options.Set_Sound_Volume(0, false);
@@ -399,7 +399,7 @@ int voices_test(Output& out, const char* variant)
 
 int effect(Output& out, const char* name, int level, int min_cycles = 0, int max_cycles = 0)
 {
-    const int id = VocClass::FindIndex(name);
+    const int id = VocClass::From_Name(name);
     CHECK(id >= 0);
     out.cycles = 0;
     out.matched = 0;

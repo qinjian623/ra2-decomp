@@ -23,7 +23,6 @@
 #include "engine_skirmish.h"
 #include "settings.h"
 
-extern CCINIClass RA2MDINI;
 extern bool TrialSkirmishDialog;
 void Init_Game_Modes();
 bool Skirmish_Mode_Dialog();
@@ -33,13 +32,13 @@ bool exercise_setup_dialog();
 
 // Only the generated setup reads these choices, from its private working
 // directory. Session.Write_MultiPlayer_Settings already recorded the name,
-// colours, factions, AI difficulties and options in RA2MDINI. Include starts
+// colours, factions, AI difficulties and options in ConfigINI. Include starts
 // and teams for the original rows, so even empty slots stay in place.
 extern void (*TrialRestoreSlots)(HWND);
-int __fastcall FUN_004E4E60(int seat);
-int __fastcall FUN_004E5940(int seat);
+int __fastcall Player_Start_Combo_ID(int seat);
+int __fastcall Player_Team_Combo_ID(int seat);
 void __fastcall Select_Start_Combo(HWND, int id, int value);
-void __fastcall FUN_004E5ED0(HWND, int id, int value);
+void __fastcall Select_Team_Combo(HWND, int id, int value);
 
 namespace {
 bool save_draft(CCFileClass& file)
@@ -51,9 +50,9 @@ bool save_draft(CCFileClass& file)
         const bool active = !i || Session.Skirmish.SlotData[i][0] >= 4;
         const int start = !i ? Session.Start : active ? slots.Starts[i] : -2;
         const int team = !i ? Session.Team : active ? slots.Allies[i] : -2;
-        RA2MDINI.Put_Int3("TrialDraft", key, start, team, active);
+        ConfigINI.Put_Int3("TrialDraft", key, start, team, active);
     }
-    return RA2MDINI.Save(file, false) > 0;
+    return ConfigINI.Save(file, false) > 0;
 }
 
 void restore_slots(HWND window)
@@ -63,10 +62,10 @@ void restore_slots(HWND window)
         char key[12];
         std::snprintf(key, sizeof(key), "Seat%d", i);
         int start = -2, team = -2, active = 0;
-        RA2MDINI.Get_Int3("TrialDraft", key, &start, &team, &active);
+        ConfigINI.Get_Int3("TrialDraft", key, &start, &team, &active);
         if (!active) continue;
-        Select_Start_Combo(window, FUN_004E4E60(i), start >= 0 && start < limit ? start : -2);
-        FUN_004E5ED0(window, FUN_004E5940(i), team);
+        Select_Start_Combo(window, Player_Start_Combo_ID(i), start >= 0 && start < limit ? start : -2);
+        Select_Team_Combo(window, Player_Team_Combo_ID(i), team);
     }
     if (const auto* reason = std::getenv("RA2_TRIAL_MAP_FAILED")) {
         const bool zh = ra2::i18n::chinese();
@@ -92,18 +91,18 @@ int configure_engine_skirmish(bool test)
     Session.NumPlayers = 1;
     Session.MaxPlayers = 2;
     Session.Options.Bases = true;
-    RA2MDINI.Put_Int("Skirmish", "GameMode", 1);
-    RA2MDINI.Put_Int("Skirmish", "ScenIndex", 0);
-    RA2MDINI.Put_Int("Skirmish", "GameSpeed", 4);
-    if (test) RA2MDINI.Put_Int("Skirmish", "Credits", 7300);
+    ConfigINI.Put_Int("Skirmish", "GameMode", 1);
+    ConfigINI.Put_Int("Skirmish", "ScenIndex", 0);
+    ConfigINI.Put_Int("Skirmish", "GameSpeed", 4);
+    if (test) ConfigINI.Put_Int("Skirmish", "Credits", 7300);
     else ra2::game::load_skirmish_settings();
     CCFileClass draft("SkirmishDraft.ini");
     const bool resume = draft.Is_Available();
     if (resume) {
-        if (!RA2MDINI.Load(draft, false) || !RA2MDINI.Is_Present("TrialDraft", "Seat0")) return 1;
-        if (!std::getenv("RA2_TRIAL_MAP_FAILED")) RA2MDINI.Put_Int("Skirmish", "ScenIndex", 0);
+        if (!ConfigINI.Load(draft, false) || !ConfigINI.Is_Present("TrialDraft", "Seat0")) return 1;
+        if (!std::getenv("RA2_TRIAL_MAP_FAILED")) ConfigINI.Put_Int("Skirmish", "ScenIndex", 0);
     } else if (std::getenv("RA2_TRIAL_SETUP_SHIELDS")) {
-        RA2MDINI.Put_Bool("Skirmish", "SuperWeaponsAllowed", true);
+        ConfigINI.Put_Bool("Skirmish", "SuperWeaponsAllowed", true);
     }
     Session.Read_MultiPlayer_Settings();
     if (resume) {

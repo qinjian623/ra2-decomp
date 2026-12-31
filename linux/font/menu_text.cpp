@@ -15,7 +15,7 @@
 #include "scoped_text.h"
 #include "stringtable.h"
 
-int FUN_00734FD0(); // StringTable::IsLoaded
+int Is_String_Table_Loaded(); // StringTable::IsLoaded
 
 namespace ra2::game {
 struct MenuText::Impl final : window::ControlFont {
@@ -38,7 +38,7 @@ struct MenuText::Impl final : window::ControlFont {
         if (!text.loaded() && !i18n::chinese()) return;
         const char* language = std::getenv("RA2_LANGUAGE");
         prefer_chinese = source == Source::game && i18n::chinese() && language && std::string_view(language) == "zh";
-        localized = FUN_00734FD0() != 0;
+        localized = Is_String_Table_Loaded() != 0;
         if (!localized) localized = own_strings = StringTable::LoadFile("RA2MD.str") != 0;
         previous = window::set_control_font(this);
         installed = true;
@@ -112,14 +112,14 @@ struct MenuText::Impl final : window::ControlFont {
             const auto ch = line[i];
             if (ch > 127) wide = true;
             auto* glyph = font->GetCharacterBitmap(ch);
-            if (glyph) size += *glyph + font->State_2C;
+            if (glyph) size += *glyph + font->Spacing;
             else if (ch < 128) {
                 missing_ascii = true;
                 size += SDL_DEBUG_TEXT_FONT_CHARACTER_SIZE;
             } else {
                 missing_wide = true;
-                if (font->Pointer_8)
-                    size += *static_cast<unsigned char*>(font->Pointer_8) + font->State_2C;
+                if (font->MissingChar)
+                    size += *static_cast<unsigned char*>(font->MissingChar) + font->Spacing;
             }
         }
         // The generated BitFont is a monochrome copy of the control font.
@@ -153,7 +153,7 @@ struct MenuText::Impl final : window::ControlFont {
         mask.assign(w * h, 0);
         BSurface buffer(w, h, 2, mask.data());
         const auto bounds = font->Bounds;
-        const auto origin = font->field_20;
+        const auto origin = font->TabOrigin;
         const auto color = font->SetColor(0xffff);
         const bool clip = font->SetClipMode(true);
         font->SetBounds(nullptr);

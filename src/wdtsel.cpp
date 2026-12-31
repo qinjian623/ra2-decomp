@@ -69,6 +69,7 @@ using namespace WorldDominationTour;
 #include "dsurface.h"
 #undef LoadString
 #include "stringtable.h"
+#include "wdtowner.hh"
 
 namespace OwnerDraw { extern int PrimaryTextColor; }
 
@@ -88,7 +89,7 @@ Selection::Selection(rc_ptr<Campaign> const & campaign, int theater) :
 	LastPoint(-1, -1),
 	StartTick(campaign->Properties->Get_Current_Tick()),
 	LastHoverZone(-1),
-	WorldMap(FUN_00767FB0(campaign->Properties->Get_Map_ID(), theater, campaign->Get_Faction())),
+	WorldMap(WDT_New_Map(campaign->Properties->Get_Map_ID(), theater, campaign->Get_Faction())),
 	HoveredTerritoryID(-1),
 	MousedTerritory(),
 	TargetDrawer(NULL),
@@ -98,7 +99,7 @@ Selection::Selection(rc_ptr<Campaign> const & campaign, int theater) :
 	TextAnim(NULL),
 	TooltipAnim(NULL),
 	Font(new MSFont(false)),
-	CurrentState(FUN_0076F500()),
+	CurrentState(WDT_New_Empty_Map_State()),
 	ThemeName((char const *)NULL)
 {
 	int pixel = DSurface::Build_Hicolor_Pixel(GetRValue(OwnerDraw::PrimaryTextColor), GetGValue(OwnerDraw::PrimaryTextColor), GetBValue(OwnerDraw::PrimaryTextColor));
@@ -231,6 +232,10 @@ void Selection::Init_Target(INIClass const & ini, Wstring const & section)
 
 bool WOL_Wait_Callback(void);
 
+// What the pointer is over in the territory selector; 0 is nothing yet.
+#define ZONE_MAP		1
+#define ZONE_CANCEL		2
+
 // FUNCTION: GAMEMD 0x0076CDA0
 // WorldDominationTour::Selection::Pick_Territory
 rc_ptr<Territory> Selection::Pick_Territory(void)
@@ -256,20 +261,20 @@ rc_ptr<Territory> Selection::Pick_Territory(void)
 			}
 		} else if (point != LastPoint) {
 			LastPoint = point;
-			int zone = WorldMap->Is_Over_Back(point) ? 2 : 1;
+			int zone = WorldMap->Is_Over_Back(point) ? ZONE_CANCEL : ZONE_MAP;
 			if (LastHoverZone != zone) {
 				switch (LastHoverZone) {
-				case 1: On_Map_Leave(); break;
-				case 2: On_Cancel_Leave(); break;
+				case ZONE_MAP: On_Map_Leave(); break;
+				case ZONE_CANCEL: On_Cancel_Leave(); break;
 				}
 			}
 			switch (zone) {
-			case 1:
-				if (LastHoverZone != 1) On_Map_Enter();
+			case ZONE_MAP:
+				if (LastHoverZone != ZONE_MAP) On_Map_Enter();
 				Update_Hovered_Territory(point);
 				break;
-			case 2:
-				if (LastHoverZone != 2) On_Cancel_Enter();
+			case ZONE_CANCEL:
+				if (LastHoverZone != ZONE_CANCEL) On_Cancel_Enter();
 				break;
 			}
 			LastHoverZone = zone;
@@ -283,9 +288,9 @@ rc_ptr<Territory> Selection::Pick_Territory(void)
 // WorldDominationTour::Selection::Handle_Click
 void Selection::Handle_Click(Point2D const & point, bool & selected)
 {
-	int zone = WorldMap->Is_Over_Back(point) ? 2 : 1;
+	int zone = WorldMap->Is_Over_Back(point) ? ZONE_CANCEL : ZONE_MAP;
 	switch (zone) {
-		case 1:
+		case ZONE_MAP:
 			WorldMap->Set_Back_Hot(this, false);
 			selected = Select_Territory_At(point);
 			if (selected) {
@@ -293,7 +298,7 @@ void Selection::Handle_Click(Point2D const & point, bool & selected)
 			}
 			break;
 
-		case 2:
+		case ZONE_CANCEL:
 			WorldMap->Set_Back_Hot(this, true);
 			On_Cancel_Enter();
 			break;
@@ -305,7 +310,7 @@ void Selection::Handle_Click(Point2D const & point, bool & selected)
 bool Selection::Select_Territory_At(Point2D const & point)
 {
 	Update_Hovered_Territory(point);
-	rc_ptr<Territory> territory = HoveredTerritoryID >= 0 ? WorldMap->FUN_0076F000(HoveredTerritoryID) : rc_ptr<Territory>();
+	rc_ptr<Territory> territory = HoveredTerritoryID >= 0 ? WorldMap->Find_Territory(HoveredTerritoryID) : rc_ptr<Territory>();
 	return(Select_Territory(territory));
 }
 
@@ -316,11 +321,11 @@ void Selection::Update_Hovered_Territory(Point2D const & point)
 	int id = WorldMap->Territory_At(point);
 	if (id != HoveredTerritoryID) {
 		HoveredTerritoryID = id;
-		Select_Territory(WorldMap->FUN_0076F000(id));
+		Select_Territory(WorldMap->Find_Territory(id));
 	}
 }
 
-WideWstring __fastcall FUN_007B8090(wchar_t const * prefix, WideWstring const & text);
+WideWstring __fastcall Wide_Prepend(wchar_t const * prefix, WideWstring const & text);
 
 // FUNCTION: GAMEMD 0x0076D4D0
 // WorldDominationTour::Selection::Do_Target_Anim
@@ -344,7 +349,7 @@ void Selection::Do_Target_Anim(rc_ptr<State> const & state, bool show_targets, b
 			it->Set_Owner_State(new_state, this, !Brokeout || silent);
 		}
 
-		if (!show_targets || new_state != 1) {
+		if (!show_targets || new_state != WDT_FACTION_DISPUTED) {
 			continue;
 		}
 		Point2D target(WorldMap->Origin + it->Target);
@@ -415,7 +420,7 @@ bool Selection::Select_Territory(rc_ptr<Territory> const & territory)
 	MousedTerritory = territory;
 	if (MousedTerritory.Get() == NULL) {
 		Set_Long_Description();
-		VoicePlayer.Queue(1, false, 30);
+		VoicePlayer.Queue(Voices::VOICE_TERRITORY_SELECT, false, 30);
 		return(was_set);
 	}
 
@@ -425,18 +430,18 @@ bool Selection::Select_Territory(rc_ptr<Territory> const & territory)
 	int id = MousedTerritory->ID;
 	int territory_state = CurrentState->Get_Territory_State(id);
 	int outcome = 2;
-	if (territory_state != 1 && territory_state != 0) {
+	if (territory_state != WDT_FACTION_DISPUTED && territory_state != WDT_FACTION_NONE) {
 		outcome = TourCampaign->PlayerFaction != territory_state;
 	}
-	VoicePlayer.Queue(3, outcome, false, false, 30);
+	VoicePlayer.Queue(Voices::VOICECAT_TERRITORY, outcome, false, false, 30);
 	switch (territory_state) {
-	case 2:
+	case WDT_FACTION_ALLIED:
 		Set_Tooltip(Load_Selection_Text("WDT:AlliedHeldTooltip", 0x2ad));
 		break;
-	case 3:
+	case WDT_FACTION_SOVIET:
 		Set_Tooltip(Load_Selection_Text("WDT:SovietHeldTooltip", 0x2b1));
 		break;
-	case 1:
+	case WDT_FACTION_DISPUTED:
 		Set_Tooltip(Load_Selection_Text("WDT:TerritorySelDispToolTip", 0x2b5));
 		break;
 	default:
@@ -467,7 +472,7 @@ bool Selection::Select_Territory(rc_ptr<Territory> const & territory)
 			}
 		}
 	}
-	WideWstring dest = FUN_007B8090(StringTable::LoadString("WDT:TerritoryPrefix", NULL, "D:\\ra2mdpost\\WDTSel.cpp", 0x2d7), MousedTerritory->Name)
+	WideWstring dest = Wide_Prepend(StringTable::LoadString("WDT:TerritoryPrefix", NULL, "D:\\ra2mdpost\\WDTSel.cpp", 0x2d7), MousedTerritory->Name)
 		+ StringTable::LoadString("WDT:TerritorySuffix", NULL, "D:\\ra2mdpost\\WDTSel.cpp", 0x2d7);
 	if (description.length() > 0) {
 		dest += buffer;
@@ -500,7 +505,7 @@ void Selection::Remove_Target_Anims2(void)
 	}
 }
 
-extern bool UserInputLocked;
+extern bool IgnoreInput;
 
 // FUNCTION: GAMEMD 0x0076DFD0
 // WorldDominationTour::Selection::On_Map_Enter
@@ -566,7 +571,7 @@ void Selection::Do_Target_Selection(int index)
 	} else {
 		bool mega = false;
 		int outcome = Get_Outcome(current_tick, mega);
-		VoicePlayer.Queue(2, outcome, mega, true, 0);
+		VoicePlayer.Queue(Voices::VOICECAT_STATUS, outcome, mega, true, 0);
 	}
 
 	{
@@ -657,11 +662,11 @@ void Selection::Presentation(int index)
 	if (previous_state.Get() != NULL) {
 		int owned = previous_state->Count_Owned_Territories(TourCampaign->Get_Faction());
 		if (owned >= MegaWinningThreshold) {
-			VoicePlayer.Queue(0, OUTCOME_WIN, owned >= 30, true, 0);
+			VoicePlayer.Queue(Voices::VOICECAT_OLD_CYCLE, OUTCOME_WIN, owned >= 30, true, 0);
 		} else if (owned <= MegaLosingThreshold) {
-			VoicePlayer.Queue(0, OUTCOME_LOSE, owned <= 0, true, 0);
+			VoicePlayer.Queue(Voices::VOICECAT_OLD_CYCLE, OUTCOME_LOSE, owned <= 0, true, 0);
 		} else {
-			VoicePlayer.Queue(0, OUTCOME_DRAW, true, true, 0);
+			VoicePlayer.Queue(Voices::VOICECAT_OLD_CYCLE, OUTCOME_DRAW, true, true, 0);
 		}
 
 		Present_Ticks(previous_tick, current_tick);
@@ -696,7 +701,7 @@ bool Selection::Present_History(int tick_from, int tick_to)
 		emphasis = Get_Outcome(tick_to, mega) == OUTCOME_LOSE && mega;
 	}
 
-	VoicePlayer.Queue(1, outcome, emphasis, true, 0);
+	VoicePlayer.Queue(Voices::VOICECAT_HISTORY, outcome, emphasis, true, 0);
 	return(!Present_Ticks(tick_from, tick_to));
 }
 
@@ -777,7 +782,7 @@ void Selection::Set_Long_Description(void)
 }
 
 // FUNCTION: GAMEMD 0x0076ECD0
-void __fastcall FUN_0076ECD0(rc_ptr<Campaign> * campaign, int theater)
+void __fastcall WDT_Review_Campaign(rc_ptr<Campaign> * campaign, int theater)
 {
 	Keyboard->Clear();
 	Selection sel(*campaign, theater);
@@ -785,7 +790,7 @@ void __fastcall FUN_0076ECD0(rc_ptr<Campaign> * campaign, int theater)
 }
 
 // FUNCTION: GAMEMD 0x0076ED10
-bool __fastcall FUN_0076ED10(rc_ptr<Campaign> * campaign, int theater)
+bool __fastcall WDT_Select_Campaign(rc_ptr<Campaign> * campaign, int theater)
 {
 	if (campaign->Get() == NULL) {
 		return(false);
@@ -827,7 +832,7 @@ bool __fastcall FUN_0076ED10(rc_ptr<Campaign> * campaign, int theater)
 // WorldDominationTour::Selection::Start
 void Selection::Start(void)
 {
-	UserInputLocked = false;
+	IgnoreInput = false;
 	if (ThemeName != (char const *)NULL) {
 		Theme.Play_Song(Theme.From_Name(ThemeName.get()));
 		Theme.Set_Repeat(true);
@@ -848,7 +853,7 @@ void Selection::Start(void)
 void Selection::End(void)
 {
 	MouseCursor->Hide_Mouse();
-	Theme.Queue_Song((ThemeType)-3);
+	Theme.Queue_Song(THEME_QUIET);
 	AlternateSurface->Fill(0);
 	HiddenSurface->Fill(0);
 	while (MouseCursor->Get_Mouse_State() < 0) {
@@ -860,7 +865,7 @@ void Selection::End(void)
 // ??_GSelection@WorldDominationTour@@UAEPAXI@Z
 
 // TEMPLATE: GAMEMD 0x0076F000
-// ?FUN_0076F000@Map@WorldDominationTour@@QAE?AV?$rc_ptr@VTerritory@WorldDominationTour@@@@H@Z
+// ?Find_Territory@Map@WorldDominationTour@@QAE?AV?$rc_ptr@VTerritory@WorldDominationTour@@@@H@Z
 
 // TEMPLATE: GAMEMD 0x0076F020
 // ??C?$rc_ptr@VCampaignProperties@WorldDominationTour@@@@QBEPAVCampaignProperties@WorldDominationTour@@XZ

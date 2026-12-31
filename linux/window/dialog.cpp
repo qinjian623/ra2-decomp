@@ -332,7 +332,7 @@ HWND WINAPI CreateDialogIndirectParamA(HINSTANCE module, LPCDLGTEMPLATEA data, H
         control->resource = t->id;
         control->template_id = c.id;
         control->template_title = c.title;
-        // The skinned ListBoxHandler returns focus to its old owner without WS_TABSTOP.
+        // The skinned ListBoxCtrlProc returns focus to its old owner without WS_TABSTOP.
         if ((dlg->confirmation() && control->kind == Kind::button) ||
             (files && c.id == file.list) ||
             (t->id == IDD_MAPGEN_FS && (c.id == game_modes || c.id == IDC_SELECTMAP_LIST)))
@@ -387,7 +387,7 @@ HWND WINAPI CreateDialogIndirectParamA(HINSTANCE module, LPCDLGTEMPLATEA data, H
                 dlg->default_id = IDC_MSGBOX_OK;
             }
         }
-        // Without the owner-draw art UI::RegisterWindow leaves the original
+        // Without the owner-draw art OwnerDraw::Show_Dialog leaves the original
         // RC controls in place. Supply the tab order and save field limit
         // that would otherwise be installed by the game's subclass.
         if (dlg->native() && (files || t->id == IDD_OPT_KEYBOARD)) {

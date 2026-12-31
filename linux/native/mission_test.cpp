@@ -55,8 +55,8 @@ void Init_Commands();
 #ifdef RA2_TEST_ENGINE_MENU
 int exercise_engine_menu();
 #endif
-int FUN_00407000();
-extern bool DAT_00A8EDDC; // -SPEEDCONTROL
+int AudioDeviceAvailable();
+extern bool SpeedControlEnabled; // -SPEEDCONTROL
 
 namespace {
 constexpr int save_frame = 35;
@@ -131,12 +131,12 @@ void probe_loading_screen()
         return false;
     };
     const auto& title = screen.TitleBarRect;
-    const auto& area = screen.LoadBarSHPRect;
+    const auto& area = screen.PictureRect;
     std::printf("ra2: loading %s title=%d text=%d picture=%d\n", Scen->ScenarioName,
                 painted(title.X + 10, title.Y + 8, 260, 30),
                 painted(area.X + 32, area.Y + 24, 400, 48),
                 painted(area.X, area.Y, 16, 10));
-    screen.FUN_00554370();
+    screen.Release();
 }
 
 bool briefing_ok;
@@ -282,7 +282,7 @@ struct MenuDriver {
             std::abort();
         }
         if (next == steps) return;
-        if (path[next].button == 1325 && !FUN_00407000()) next += 2;
+        if (path[next].button == 1325 && !AudioDeviceAvailable()) next += 2;
         const auto step = path[next];
         HWND dialog = WS_Find_Dialog(step.dialog);
         if (!dialog || !IsWindowVisible(dialog) || WS_Top_Window_ID() != step.dialog) return;
@@ -741,7 +741,7 @@ int message_input()
 // The owner may disappear between the shot and the bolt's last draw.
 int electric_bolt_lifetime()
 {
-    CHECK(Units.Count() == 2 && !EBoltArray.Count());
+    CHECK(Units.Count() == 2 && !ActiveBoltList.Count());
     auto* unit = Units[1];
     CHECK(ParticleSystemTypes.Count());
     // The small test map has only one particle system.
@@ -756,12 +756,12 @@ int electric_bolt_lifetime()
     Rule->DefaultSparkSystem = previous;
     CHECK(second && unit->ElectricBolt == second && second->Owner == unit);
     second->Lifetime = 2;
-    EBolt::FUN_004C2830();
-    CHECK(EBoltArray.Count() == 2 && unit->ElectricBolt == second);
+    EBolt::Update_All_Bolts();
+    CHECK(ActiveBoltList.Count() == 2 && unit->ElectricBolt == second);
     delete unit;
     CHECK(!second->Owner);
-    EBolt::FUN_004C2830();
-    CHECK(!EBoltArray.Count());
+    EBolt::Update_All_Bolts();
+    CHECK(!ActiveBoltList.Count());
     std::puts("ra2: detached electric bolts survive a save and unit destruction");
     return 0;
 }
@@ -943,7 +943,7 @@ int run_mission_test(MissionMode mode, bool campaign)
     Session.Type = GAME_NORMAL;
     if (mode == MissionMode::reject) return reject_incomplete();
     Commands commands;
-    DAT_00A8EDDC = true;
+    SpeedControlEnabled = true;
 #ifdef RA2_TEST_ENGINE_MENU
     if (mode == MissionMode::exercise && std::getenv("RA2_TEST_DISPLAY")) return display_changes();
     if (mode == MissionMode::engine_menu) {

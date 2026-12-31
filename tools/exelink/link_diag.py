@@ -14,23 +14,24 @@ globals, vtables and RTTI, CRT/toolchain-library names, and DLL imports. It
 needs the toolchain and the object build, never the retail binary.
 
 A strict link also compares every manifest function's linked address with the original's
-(report key "layout"). --retail-order gives LINK the objects in the original's module order and
+(report key "layout"). --retail-order orders code inputs by their function runs and
 the import libraries before the runtime. It also interleaves reconstructed assembly
 with its original neighbours when those functions share a grouped C++ section.
---opt replaces the /OPT switches. --keep-manifest adds
-/INCLUDE for every manifest function an object defines externally, so /OPT:REF discards only
-the COMDATs the original does not contain. With --retail-order it also compares the data
-(report key "data_layout", data_layout.py) with the original's addresses that a source-data
-link recorded in --placement (default build/exelink/hybrid/placement.json). With that file,
+--opt replaces the /OPT switches. --keep-manifest retains externally defined manifest
+functions. Complete retail links with the original SDK need no project /INCLUDE
+under NOREF. Under REF/NOICF they omit project functions and program import jumps
+already reached from ordinary code and data. With --retail-order it also compares the data
+(report key "data_layout", data_layout.py) with the original's addresses that a native or
+source-data map records in --placement (default build/exelink/hybrid/placement.json). With that file,
 --retail-order also places data-only objects between their original neighbours when their
 contributions can be verified. It binds verified project vtable slots to the original game's
 pure virtual handler.
 
 --retail-debug links /DEBUG /PDB:NONE, which stores the original's debug directory. --retail-imports
-stages the descriptor and lookup tables in retail order. With --retail-order it
-places the program thunks in their recorded order and keeps the CRT thunks in archives.
-With a prepared CRT tail layout, --retail-link interleaves those thunks with the runtime
-sections using ordered COFF subsections. --crt-layout can supply a prepared layout explicitly.
+requires retail import slots. With the optional VC6 LINK runtime and original SDK,
+complete NOREF links use the stock import libraries. Otherwise the tool stages the tables.
+A prepared CRT layout checks the runtime and supplies ordering for other profiles.
+--crt-layout selects it explicitly.
 --retail-link combines --retail-order, --retail-debug, --retail-imports and artwork from the original.
 
 Usage:
@@ -41,7 +42,11 @@ Usage:
 """
 
 import argparse
-from collections import Counter, defaultdict
+from collections import defaultdict
+from dataclasses import dataclass
+from graphlib import CycleError, TopologicalSorter
+from itertools import groupby
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -194,23 +199,6 @@ def project_rows():
             for r in prepare.manifest_rows()]
 
 
-# Data-only translation units sit between consecutive code inputs in the link list.
-# Paths are relative to src/, with the subdirectory where basenames repeat.
-DATA_RUNS = (
-    ("_isotile", "_keyboar", "_logic"),
-    ("_milsectmr", "_mission", "_mixfile"),
-    ("_script", "_source", "_surface", "_theater", "_timer"),
-    ("_winfix", "_wsproto", "_xmouse"),
-    ("_xmouse", "_zbuffer", "abstract"),
-    ("gdlgsupp", "gdlglabels", "ra2_i", "getcd"),
-    ("int", "internet", "interpal"),
-    ("statbtn", "netports", "stats"),
-    ("txtlabel2", "screenconst", "uicmnds"),
-    ("vqalib/task", "vqalib/vertag", "vqalib/timer"),
-    ("isoasm", "fastmathdata", "asmdata/fastmathtab", "olsosdec"),
-)
-
-
 def verified_data_object(path, slots, read_retail):
     """Check each storage block against its full inventory of mapped definitions."""
     from coff import CoffObject, STORAGE_EXTERNAL
@@ -252,47 +240,170 @@ def verified_data_object(path, slots, read_retail):
     return bool(seen) and seen == slots.keys()
 
 
-def insert_data_objects(objdir, ordered, code, placement, read_retail=None):
-    """Insert complete runs only. Never change the order of code-bearing inputs."""
-    owners = Counter(p.name for p in ordered)
+@dataclass(frozen=True)
+class StorageRun:
+    section: str
+    start: int
+    names: tuple
+    left: str
+    right: str
+
+
+def storage_runs(ranges, data, invalid):
+    """Group neighbouring data inputs in each section, including pooled strings."""
+    for section, spans in ranges.items():
+        spans.sort()
+        end, previous = 0, None
+        for lo, hi, name in spans:
+            if lo < end:
+                invalid.update((previous, name))
+            if hi > end:
+                end, previous = hi, name
+
+        i = 0
+        for is_data, group in groupby(spans, key=lambda span: span[2] in data):
+            first = i
+            if not is_data:
+                i += sum(1 for _ in group)
+                continue
+            names = []
+            for _, _, name in group:
+                if not names or names[-1] != name:
+                    names.append(name)
+                i += 1
+            if not first or i == len(spans) or len(set(names)) != len(names):
+                invalid.update(names)
+                continue
+            yield StorageRun(section, spans[first][0], tuple(names), spans[first - 1][2], spans[i][2])
+
+
+def joined_runs(runs):
+    """Runs sharing an object must move together, even across different sections."""
+    groups = []
+    for run in runs:
+        names = set(run.names)
+        constraints = [run]
+        separate = []
+        for group, spans in groups:
+            if group.isdisjoint(names):
+                separate.append((group, spans))
+            else:
+                names.update(group)
+                constraints.extend(spans)
+        groups = [*separate, (names, constraints)]
+    return groups
+
+
+def storage_gap(ordered, code, by_name, runs, invalid):
+    """Intersect the permitted gaps. Never cross an unaccounted contribution."""
+    from coff import CoffObject
+    from coffgen import section_alignment
+
+    def contributions(path, section):
+        raw = path.read_bytes()
+        return [(len(s.data), section_alignment(raw, s.number))
+                for s in CoffObject(raw).sections if s.name == section]
+
+    def anchor(owner, section):
+        # DetProc's archive and replacement share a basename. Only one
+        # contributes data. Missing objects cannot resolve such a tie.
+        paths = by_name[owner]
+        if owner in invalid or not paths:
+            return None
+        if len(paths) > 1:
+            if not all(p.is_file() for p in paths):
+                return None
+            paths = [p for p in paths if contributions(p, section)]
+        if len(paths) == 1 and paths[0] in code:
+            return ordered.index(paths[0])
+        return None
+
+    lo, hi = 0, len(ordered)
+    for run in runs:
+        left, right = anchor(run.left, run.section), anchor(run.right, run.section)
+        if left is None or right is None:
+            return None
+        lo, hi = max(lo, left + 1), min(hi, right)
+    if lo > hi:
+        return None
+    # Prefer the last equivalent gap. Even an empty MASM section can
+    # advance LINK's cursor past the start of the run (VQA version tag).
+    gap = hi
+    for i in range(lo, hi):
+        path = ordered[i]
+        if path not in code or not path.is_file():
+            return None
+        for run in runs:
+            for size, alignment in contributions(path, run.section):
+                if size:
+                    return None
+                if run.start % alignment:
+                    gap = min(gap, i)
+    return ordered[gap]
+
+
+def insert_data_objects(ordered, code, placement, read_retail=None):
+    """Place complete runs whose verified storage and code neighbours agree."""
+    by_name = defaultdict(list)
+    for path in ordered:
+        by_name[path.name].append(path)
     slots = defaultdict(lambda: defaultdict(list))
-    for section, va, size, name, kind, owner in placement["symbols"]:
-        if size > 0 and kind not in ("string", "initialiser"):
-            slots[owner][".bss" if kind == "bss" else section].append((va, va + size, name))
+    ranges = defaultdict(list)
+    # A compiler BSS symbol before the end of known initialized data
+    # (the zero array after sqrt_tab) belongs to the file-backed run.
+    symbols = placement["symbols"]
+    initialized_end = max((va + size for section, va, size, _, kind, _ in symbols
+                           if section == ".data" and size > 0 and kind not in ("initialiser", "bss")), default=0)
+    for section, va, size, name, kind, owner in symbols:
+        if size <= 0 or kind == "initialiser":
+            continue
+        storage = ".bss" if kind == "bss" else section
+        file_backed = section == ".data" and va + size <= initialized_end
+        ranges[section if file_backed else storage].append((va, va + size, owner))
+        # LINK selects the pooled copy separately from the ordinary block.
+        if kind != "string":
+            slots[owner][storage].append((va, va + size, name))
+
+    data = {p.name: p for p in ordered if p not in code and len(by_name[p.name]) == 1}
+    invalid = set()
+    candidates = defaultdict(list)
+    for names, runs in joined_runs(storage_runs(ranges, data, invalid)):
+        if names & invalid:
+            continue
+        # Respect every observed order. Independent inputs (e.g. read-only
+        # and writable neighbours) break ties in filename order.
+        dependencies = {name: set() for name in sorted(names)}
+        for run in runs:
+            for before, after in zip(run.names, run.names[1:]):
+                dependencies[after].add(before)
+        try:
+            middle = list(TopologicalSorter(dependencies).static_order())
+        except CycleError:
+            continue
+        after = storage_gap(ordered, code, by_name, runs, invalid)
+        if after is not None:
+            candidates[after].append([data[n] for n in middle])
+
     inserts = {}
     moved = set()
-    ranges = sorted((lo, hi, owner) for owner, sections in slots.items()
-                    for rows in sections.values() for lo, hi, _ in rows)
-    overlap = set()
-    end, previous = 0, None
-    for lo, hi, owner in ranges:
-        if lo < end:
-            overlap.update((previous, owner))
-        if hi > end:
-            end, previous = hi, owner
-    for run in DATA_RUNS:
-        before, *middle, after = [objdir / "src" / (name + ".obj") for name in run]
-        if (before not in code or after not in code or before not in ordered or after not in ordered
-                or ordered.index(before) + 1 != ordered.index(after)
-                or any(p in code or p not in ordered or owners[p.name] != 1 or p.name in overlap
-                       for p in middle)):
-            continue
-        if all(verified_data_object(p, slots[p.name], read_retail) for p in middle):
-            inserts[after] = middle
-            moved.update(middle)
+    for after, choices in candidates.items():
+        if len(choices) == 1:
+            middle, = choices
+            if all(p.is_file() and verified_data_object(p, slots[p.name], read_retail) for p in middle):
+                inserts[after] = middle
+                moved.update(middle)
     return [p for path in ordered if path not in moved for p in (*inserts.get(path, ()), path)]
 
 
 def retail_object_order(objdir, objects, rows, placement=None, read_retail=None):
     sources = [o.relative_to(objdir).with_suffix("").as_posix() for o in objects]
     stems = {Path(r["source"]).with_suffix("").as_posix(): r["source"] for r in rows}
-    ordered = order_probe.retail_order([stems.get(s, s) for s in sources], rows,
-                                       order_probe.read_modules(paths.ROOT / "data/modules.csv"))
+    ordered = order_probe.retail_order([stems.get(s, s) for s in sources], rows)
     paths_in_order = [objdir / Path(s).with_suffix(".obj") for s in ordered]
     if placement is None:
         return paths_in_order
     code_objects = {objdir / Path(s).with_suffix(".obj") for s in stems}
-    return insert_data_objects(objdir, paths_in_order, code_objects, placement, read_retail)
+    return insert_data_objects(paths_in_order, code_objects, placement, read_retail)
 
 
 def warn_vc6_dxguid(found):
@@ -321,14 +432,17 @@ def layout_report(map_path, rows, *, retail_order=False):
 
 
 def data_layout_report(out, objects, linked, placement):
-    """Data layout against a source-data link's placement, or None when it or the original is absent."""
+    """Data layout against a placement map, or None when it or the original is absent."""
     if not placement.is_file() or not paths.RETAIL.is_file():
         return None
     import data_layout
 
     report_file = placement.with_name("link_report.json")
-    thunks = json.loads(report_file.read_text()).get("thunk_names", []) if report_file.is_file() else []
-    return data_layout.report(json.loads(placement.read_text()), paths.RETAIL.read_bytes(),
+    inventory = json.loads(placement.read_text())
+    thunks = inventory.get("thunk_names")
+    if thunks is None:
+        thunks = json.loads(report_file.read_text()).get("thunk_names", []) if report_file.is_file() else []
+    return data_layout.report(inventory, paths.RETAIL.read_bytes(),
                               (out / "strict.exe").read_bytes(), (out / "strict.map").read_text(encoding="latin-1"),
                               objects, linked, thunks,
                               archives=[paths.LIBDIR / name for name in TOOL_LIBS])
@@ -365,7 +479,7 @@ def print_data_layout(data):
           f"{imp['dlls_with_equal_function_order']}/{imp['dlls']} DLLs keep their function order")
     print(f"import thunks: {thunks['exact']}/{thunks['known']} at their original address, {thunks['in_order']} in order")
     print("unmeasured: " + ", ".join(f"{k} {v}" for k, v in data["project_data_without_original_address"].items())
-          + " project data symbols with no original address; original bytes no source places: "
+          + " project data symbols with no original address; bytes outside the placement map: "
           + ", ".join(f"{k} {v}" for k, v in data["original_bytes_without_source"].items()))
     for name, gaps in data["file_backed_gaps"].items():
         print(f"  {name} uncovered file-backed bytes: {gaps['bytes']} ({gaps['nonzero']} nonzero)")
@@ -377,14 +491,17 @@ def print_data_layout(data):
         print("header fields that differ: " + (", ".join(differ) or "none"))
 
 
-def manifest_includes(objects, rows):
+def manifest_includes(objects, rows, *, references=None):
     from coff import CoffObject, STORAGE_EXTERNAL
 
     wanted = {r["symbol"] for r in rows}
-    found = set()
-    for path in objects:
-        found.update(s.name for s in CoffObject(path.read_bytes()).symbols
-                     if s.section > 0 and s.storage == STORAGE_EXTERNAL and s.name in wanted)
+    if references is not None:
+        found = references.manifest_roots(wanted)
+    else:
+        found = set()
+        for path in objects:
+            found.update(s.name for s in CoffObject(path.read_bytes()).symbols
+                         if s.section > 0 and s.storage == STORAGE_EXTERNAL and s.name in wanted)
     return [f'"/INCLUDE:{name}"' for name in sorted(found)]
 
 
@@ -393,27 +510,65 @@ def stage_retail_inputs(objects, objdir, out, placement):
     import native_bss
     import native_comdats
     import native_fastmath
+    import native_rtti
     from hybrid import Retail
+    from object_batch import materialize
 
     rows = project_rows()
     read_retail = Retail(paths.RETAIL).fill if paths.RETAIL.is_file() else None
     objects = retail_object_order(objdir, objects, rows, placement, read_retail)
-    # Stages that find their objects by source path also accept the copies earlier stages wrote.
-    objects = place_reconstructed.place(objects, objdir, out, rows, read_retail=read_retail, placement=placement)
-    objects = native_comdats.stage(objects, objdir, out, rows)
-    objects = native_bss.stage(objects, objdir, out, placement)
-    objects = native_fastmath.stage(objects, out)
-    return objects
+    # Only the last version of a multiply transformed object goes to LINK.
+    pending = {}
+    objects = place_reconstructed.place(objects, objdir, out, rows, read_retail=read_retail,
+                                        placement=placement, pending=pending)
+    objects = native_comdats.stage(objects, objdir, out, rows, pending=pending)
+    objects = native_bss.stage(objects, objdir, out, placement, pending=pending)
+    objects = native_rtti.stage(objects, out, placement, pending=pending)
+    materialize(objects, pending)
+    return native_fastmath.stage(objects, out, placement, read_retail)
 
 
 def stage_retail_data(objects, objdir, out, placement):
-    """Staged copies that restore retail data contributions after the code order is fixed."""
-    import native_rtti
+    """Place the remaining assembly after the compiler objects are final."""
     import winasm_order
 
-    objects = native_rtti.stage(objects, out, placement)
     rows = project_rows()
     return winasm_order.stage(objects, objdir, out, rows)
+
+
+def sdk_libraries(out, retail_crt, keep):
+    """Return the explicit SDK inputs and whether the GUIDs stay in plain .rdata."""
+    override = paths.dxguid_override()
+    dxguid = override or paths.LIBDIR / "DXGUID.LIB"
+    uuid = paths.LIBDIR / "UUID.LIB"
+    if retail_crt and uuid.is_file() and dxguid.is_file():
+        from hybrid import Retail
+        import native_sdk_guids
+
+        archives = native_sdk_guids.stage(uuid, dxguid, out / "native-sdk", Retail(paths.RETAIL).fill,
+                                          keep_manifest=keep)
+        if len(archives) == 2:
+            return archives, archives == (uuid, dxguid)
+    # Keep implicit SDK search unless an override was explicitly requested.
+    return ((override,) if override else ()), False
+
+
+LINK_PREFIX = ROOT / "toolchain/wineprefix-link"
+LINK_CRT_SHA256 = "fb6260b07c05bdbcb6928156da514be5b6b69f095b335692ba46c561d85bd5f8"
+
+
+def link_runtime(env):
+    """Select the VS6 host runtime only for the LINK subprocess."""
+    windows = LINK_PREFIX / "drive_c/windows"
+    system = windows / "syswow64"
+    if not system.is_dir():
+        system = windows / "system32"
+    dll = system / "msvcrt.dll"
+    if hashlib.sha256(dll.read_bytes()).hexdigest() != LINK_CRT_SHA256:
+        raise ValueError(f"unexpected VC6 LINK runtime in {dll}")
+    overrides = env.get("WINEDLLOVERRIDES", "")
+    return dict(env, WINEPREFIX=str(LINK_PREFIX),
+                WINEDLLOVERRIDES=(overrides + ";" if overrides else "") + "msvcrt=n,b")
 
 
 def run_link(objdir, out, strict=False, artwork_from=None, retail_order=False, opt=None, keep=False,
@@ -423,7 +578,6 @@ def run_link(objdir, out, strict=False, artwork_from=None, retail_order=False, o
     objects = object_paths(objdir)
     if retail_order:
         objects = stage_retail_inputs(objects, objdir, out, placement)
-    includes = manifest_includes(objects, project_rows()) if keep else []
     rsp = out / "link.rsp"
     image = out / ("strict.exe" if strict else "diag.exe")
     image.unlink(missing_ok=True)
@@ -433,83 +587,131 @@ def run_link(objdir, out, strict=False, artwork_from=None, retail_order=False, o
         flags = [f for f in flags if not f.startswith("/OPT:")] + ["/OPT:" + o for o in opt]
     lines = LINK_FLAGS + flags + (RETAIL_DEBUG if debug else [])
     if retail_order and "/OPT:REF" in flags:
+        import native_bss
         import native_guids
 
         lines.extend(f'"/INCLUDE:{name}"' for name in native_guids.retained_atl_guids(objects))
+        lines.extend(f'"/INCLUDE:{name}"' for name in native_bss.retained_atl_bss(objects, placement))
     lines += [f'"/OUT:{wine_path(image)}"', f'"/MAP:{wine_path(image.with_suffix(".map"))}"']
-    lines += includes
+    manifest_position = len(lines)
+    references = None
     if artwork_from is not None:
         import native_resources
         resources = native_resources.build(artwork_from, out)
         lines.append(f'"{wine_path(resources)}"')
     if retail_order:
-        objects, order = stage_retail_data(objects, objdir, out, placement)
-        if order:
-            order_file = out / "winasm.order"
-            order_file.write_text("\n".join(order) + "\n", encoding="ascii")
-            lines.append(f'"/ORDER:@{wine_path(order_file)}"')
+        objects = stage_retail_data(objects, objdir, out, placement)
+    options = {flag for flag in flags if flag.startswith("/OPT:")}
+    have_tail = retail_order and retail_imports and any(p.name == "vqa_uncomp.obj" for p in objects)
+    commons = None
+    if retail_order and (crt_layout is not None or (have_tail and options == {"/OPT:NOREF"})):
+        from native_crt_common import common_definitions
+
+        commons = common_definitions(objects, paths.LIBDIR / "LIBCMT.LIB", placement)
+    natural = commons is not None and options == {"/OPT:NOREF"}
+    sdk, direct_sdk = sdk_libraries(out, retail_order and (crt_layout is not None or natural), keep)
     runtime = TOOL_LIBS
+    natural_tail = have_tail and natural
     staged = []
     if retail_imports:
         import imports_native
-        catalog = paths.ROOT / "data/library.csv" if retail_order else None
-        staged, archives = imports_native.stage(paths.RETAIL, paths.LIBDIR, out / "native-imports",
-                                                 IMPORT_LIBS + ["binkw32.lib"], catalog)
+        import native_crt
+        from native_crt_common import zero_fill
+
+        layout = json.loads(crt_layout.read_text()) if crt_layout is not None else None
+        root_order = "natural" if natural else None
         if crt_layout is not None:
-            import native_crt
-            layout = json.loads(crt_layout.read_text())
             writable = paths.ROOT / "data/native_crt_writable.csv" if retail_order else None
             readonly = paths.ROOT / "data/native_crt_readonly.csv" if retail_order else None
-            from native_crt_common import common_definitions
-
-            commons = common_definitions(objects, paths.LIBDIR / "LIBCMT.LIB", placement) if retail_order else None
-            staged_runtime, archives = native_crt.stage(layout, [paths.LIBDIR / name for name in TOOL_LIBS],
+            noref = "/OPT:NOREF" in options and "/OPT:REF" not in options
+            if keep and (commons is None or not noref):
+                # Ordering roots changes the representative chosen by identical
+                # COMDAT folding. Use CD order only with a complete, non-folding link.
+                root_order = "callbacks" if retail_order else "name"
+                if commons is not None and options == {"/OPT:REF", "/OPT:NOICF"}:
+                    root_order = "address"
+        group_tail = have_tail and crt_layout is not None
+        plain_tail = have_tail and root_order in ("address", "natural")
+        catalog = paths.ROOT / "data/library.csv" if retail_order and not plain_tail else None
+        archive_sections = None
+        if crt_layout is not None and not natural_tail:
+            _, thunks, _ = native_crt.subsection_order(layout, plain_tail=plain_tail)
+            archive_sections = {symbol: section for symbol, (_, section) in thunks.items()}
+        program_section = native_crt.PROGRAM_TAIL if group_tail and not plain_tail else ".text"
+        # The 1998 CRT used by LINK gives the retail slot order from stock
+        # import libraries. The same link under Wine's CRT permutes the slots.
+        stock_imports = natural_tail and direct_sdk and LINK_PREFIX.is_dir()
+        if stock_imports:
+            env = link_runtime(env)
+            archives = [paths.LIBDIR / name for name in IMPORT_LIBS]
+            archives.append(build_bink_lib(vc6, env, out))
+        else:
+            staged, archives = imports_native.stage(
+                paths.RETAIL, paths.LIBDIR, out / "native-imports", IMPORT_LIBS + ["binkw32.lib"], catalog,
+                program_section=program_section, archive_sections=archive_sections)
+        code_groups = {}
+        staged_runtime = [paths.LIBDIR / name for name in TOOL_LIBS]
+        if crt_layout is not None:
+            data_roots = {}
+            no_icf = options in ({"/OPT:REF", "/OPT:NOICF"}, {"/OPT:NOREF", "/OPT:NOICF"})
+            track_refs = plain_tail and root_order == "address" and direct_sdk
+            code_refs = native_crt.RuntimeReferences() if track_refs else None
+            staged_runtime, archives = native_crt.stage(layout, staged_runtime,
                                                        archives, out / "native-crt", reference=paths.RETAIL,
-                                                       order_bss=commons is not None,
-                                                       retained_bss=commons is not None and "/OPT:NOREF" in flags,
+                                                       code_groups=code_groups, order_bss=commons is not None,
+                                                       root_order=root_order, data_roots=data_roots,
+                                                       no_icf=no_icf,
+                                                       direct_sdk=direct_sdk, plain_tail=plain_tail,
+                                                       stock_imports=stock_imports, code_refs=code_refs,
                                                        writable_layout=writable, readonly_layout=readonly)
-            if retail_order:
-                objects, staged = native_crt.stage_program_tail(
-                    layout, objects, staged, out / "native-crt", project_rows(), paths.RETAIL)
-            if commons is not None:
+            if code_refs is not None and code_refs.defaults:
+                inputs = [*archives, *sdk, *staged_runtime, paths.LIBDIR / "OLDNAMES.LIB"]
+                code_refs.resolve_defaults([*objects, *staged], set().union(*(archive_symbols(p) for p in inputs)))
+            if group_tail:
+                objects = native_crt.stage_program_tail(
+                    layout, objects, staged, out / "native-crt", project_rows(), paths.RETAIL, plain=plain_tail)
+            if commons is not None and root_order not in ("address", "natural"):
                 common_obj = out / "native-crt" / "commons.obj"
-                common_obj.write_bytes(commons)
+                common_obj.write_bytes(zero_fill(commons))
                 staged = [*staged, common_obj]
-                # Under NOREF, setlocal.obj's staged COMMON counters do not pull in its code.
-                if "/OPT:NOREF" in flags:
+                # COMMON counters alone do not extract setlocal.obj.
+                if root_order is None and "/OPT:NOREF" in flags:
                     lines.insert(0, '"/INCLUDE:_setlocale"')
-            if keep:
-                roots = native_crt.retained_symbols(layout, staged, order_callbacks=retail_order and "/OPT:REF" in flags)
+            if root_order not in (None, "natural"):
+                roots = native_crt.retained_symbols(layout, staged, order=root_order, before=data_roots,
+                                                    code_refs=code_refs,
+                                                    plain_tail=plain_tail)
+                if plain_tail and root_order == "address" and direct_sdk and archives:
+                    from manifest_roots import oldname_targets, project_references
+
+                    libraries = [*archives, *sdk, *staged_runtime]
+                    exports = set().union(*(archive_symbols(path) for path in libraries))
+                    oldnames = paths.LIBDIR / "OLDNAMES.LIB"
+                    aliases = oldname_targets(oldnames, archive_symbols(oldnames))
+                    references = project_references(objects, exports, aliases)
+                    direct = references.direct_thunks(archive_sections)
+                    direct.update(references.direct_crt(layout["sections"], roots, code_groups))
+                    roots = [name for name in roots if name not in direct]
                 lines.extend(f'"/INCLUDE:{name}"' for name in roots)
             elif retail_order and "/OPT:NOREF" in flags and commons is None:
-                # The complete COMMON layout already roots setlocale, which
-                # brings in the locale mapping code. LINK retains the startup.
                 lines.extend(f'"/INCLUDE:{name}"' for name in native_crt.noref_order_roots(layout))
+        if plain_tail:
+            # Leaving OLDNAMES implicit moves the alignment gap past COMSUPP.
+            staged_runtime.insert(TOOL_LIBS.index("COMSUPP.LIB"), paths.LIBDIR / "OLDNAMES.LIB")
+        if natural_tail or crt_layout is not None:
             runtime = [f'"{wine_path(path)}"' for path in staged_runtime]
         imports = [f'"{wine_path(path)}"' for path in archives]
     else:
         bink = build_bink_lib(vc6, env, out)
         imports = IMPORT_LIBS + [f'"{wine_path(bink)}"']
+    # NOREF already keeps project definitions. The compact SDK fallback
+    # still uses the explicit list to control GUID archive extraction.
+    if keep and not (natural_tail and direct_sdk):
+        includes = manifest_includes(objects, project_rows(), references=references)
+        lines[manifest_position:manifest_position] = includes
     lines.extend(f'"{wine_path(path)}"' for path in [*objects, *staged])
     # The original's tail starts with the game's import thunks, then the runtime.
-    dxguid = paths.dxguid_override()
-    override = dxguid is not None
-    if not override and retail_order and crt_layout is not None:
-        dxguid = paths.LIBDIR / "DXGUID.LIB"
-    if dxguid is not None and (override or dxguid.is_file()):
-        archives = (dxguid,)
-        if retail_order and crt_layout is not None:
-            from hybrid import Retail
-            import native_sdk_guids
-
-            uuid = paths.LIBDIR / "UUID.LIB"
-            if uuid.is_file():
-                archives = native_sdk_guids.stage(uuid, dxguid, out / "native-sdk", Retail(paths.RETAIL).fill,
-                                                  keep_manifest=keep)
-        # Without an override, preserve the implicit library search unless
-        # both the SDK and system archive passed the layout checks.
-        if override or len(archives) == 2:
-            runtime = [*(f'"{wine_path(path)}"' for path in archives), *runtime]
+    runtime = [*(f'"{wine_path(path)}"' for path in sdk), *runtime]
     lines += imports + runtime if retail_order else runtime + imports
     rsp.write_text("\r\n".join(lines) + "\r\n", encoding="latin-1")
     proc = subprocess.run(["wine", str(paths.BIN / "LINK.EXE"), "@" + wine_path(rsp)],
@@ -571,11 +773,11 @@ def main(argv=None):
     ap.add_argument("--retail-order", action="store_true",
                     help="with --strict: link the objects in the original's module order")
     ap.add_argument("--keep-manifest", action="store_true",
-                    help="with --strict: /INCLUDE every manifest function an object defines externally")
+                    help="with --strict: retain every manifest function an object defines externally")
     ap.add_argument("--opt", action="append", metavar="ARG",
                     help="replace the /OPT switches with /OPT:ARG (repeatable: REF, NOREF, ICF, NOICF)")
     ap.add_argument("--placement", type=Path, default=paths.WORK / "hybrid/placement.json",
-                    help="with --retail-order: a source-data link's placement.json, the original's data addresses")
+                    help="with --retail-order: placement.json from native_placement.py or a source-data link")
     ap.add_argument("--artwork-from", type=Path, help="with --strict: link native Win32 resources using artwork from this game executable")
     ap.add_argument("--retail-debug", action="store_true",
                     help="with --strict: link /DEBUG /PDB:NONE, giving the original's debug directory")

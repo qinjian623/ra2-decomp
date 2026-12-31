@@ -11,6 +11,17 @@
 #include "scenario.h"
 #include <string.h>
 #include <windows.h>
+
+enum PlayerAtType {
+	PLAYER_AT_A = 4475,
+	PLAYER_AT_B,
+	PLAYER_AT_C,
+	PLAYER_AT_D,
+	PLAYER_AT_E,
+	PLAYER_AT_F,
+	PLAYER_AT_G,
+	PLAYER_AT_H
+};
 #undef LoadString
 
 // SYNTHETIC: GAMEMD 0x00510B00 SYMBOL
@@ -47,64 +58,64 @@
 
 
 // FUNCTION: GAMEMD 0x00510D10
-void __fastcall FUN_00510D10(HWND hwnd)
+void __fastcall Add_Player_At_Names(HWND hwnd)
 {
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ A>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4475);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_A);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ B>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4476);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_B);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ C>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4477);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_C);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ D>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4478);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_D);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ E>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4479);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_E);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ F>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4480);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_F);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ G>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4481);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_G);
 	}
 	{
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)"<Player @ H>");
-		SendMessage(hwnd, CB_SETITEMDATA, item, 4482);
+		SendMessage(hwnd, CB_SETITEMDATA, item, PLAYER_AT_H);
 	}
 }
 
 // FUNCTION: GAMEMD 0x00510E10
-void __fastcall FUN_00510E10(int index, char * buffer, int size)
+void __fastcall Name_From_Player_At(int index, char * buffer, int size)
 {
 	if (size < 16) {
 		if (size < 1) return;
 		buffer[0] = '\0';
 	}
-	if (index == 0x117b) {
+	if (index == PLAYER_AT_A) {
 		strcpy(buffer, "<Player @ A>");
-	} else if (index == 0x117c) {
+	} else if (index == PLAYER_AT_B) {
 		strcpy(buffer, "<Player @ B>");
-	} else if (index == 0x117d) {
+	} else if (index == PLAYER_AT_C) {
 		strcpy(buffer, "<Player @ C>");
-	} else if (index == 0x117e) {
+	} else if (index == PLAYER_AT_D) {
 		strcpy(buffer, "<Player @ D>");
-	} else if (index == 0x117f) {
+	} else if (index == PLAYER_AT_E) {
 		strcpy(buffer, "<Player @ E>");
-	} else if (index == 0x1180) {
+	} else if (index == PLAYER_AT_F) {
 		strcpy(buffer, "<Player @ F>");
-	} else if (index == 0x1181) {
+	} else if (index == PLAYER_AT_G) {
 		strcpy(buffer, "<Player @ G>");
-	} else if (index == 0x1182) {
+	} else if (index == PLAYER_AT_H) {
 		strcpy(buffer, "<Player @ H>");
 	} else {
 		strcpy(buffer, "");
@@ -112,26 +123,26 @@ void __fastcall FUN_00510E10(int index, char * buffer, int size)
 }
 
 // FUNCTION: GAMEMD 0x00510ED0
-// FUN_00510ED0
-HouseClass * __fastcall FUN_00510ED0(int index)
+// FindByPlayerAt
+HouseClass * __fastcall FindByPlayerAt(int index)
 {
 	int house;
-	if (index == 0x117b) {
-		house = Scen->FUN_0068C030(0);
-	} else if (index == 0x117c) {
-		house = Scen->FUN_0068C030(1);
-	} else if (index == 0x117d) {
-		house = Scen->FUN_0068C030(2);
-	} else if (index == 0x117e) {
-		house = Scen->FUN_0068C030(3);
-	} else if (index == 0x117f) {
-		house = Scen->FUN_0068C030(4);
-	} else if (index == 0x1180) {
-		house = Scen->FUN_0068C030(5);
-	} else if (index == 0x1181) {
-		house = Scen->FUN_0068C030(6);
-	} else if (index == 0x1182) {
-		house = Scen->FUN_0068C030(7);
+	if (index == PLAYER_AT_A) {
+		house = Scen->Get_House_Index(0);
+	} else if (index == PLAYER_AT_B) {
+		house = Scen->Get_House_Index(1);
+	} else if (index == PLAYER_AT_C) {
+		house = Scen->Get_House_Index(2);
+	} else if (index == PLAYER_AT_D) {
+		house = Scen->Get_House_Index(3);
+	} else if (index == PLAYER_AT_E) {
+		house = Scen->Get_House_Index(4);
+	} else if (index == PLAYER_AT_F) {
+		house = Scen->Get_House_Index(5);
+	} else if (index == PLAYER_AT_G) {
+		house = Scen->Get_House_Index(6);
+	} else if (index == PLAYER_AT_H) {
+		house = Scen->Get_House_Index(7);
 	} else {
 		return NULL;
 	}
@@ -142,24 +153,24 @@ HouseClass * __fastcall FUN_00510ED0(int index)
 }
 
 // FUNCTION: GAMEMD 0x00510F60
-bool __fastcall FUN_00510F60(int index)
+bool __fastcall Index_IsMP(int index)
 {
-	if (index == 0x117b || index == 0x117c || index == 0x117d || index == 0x117e
-		|| index == 0x117f || index == 0x1180 || index == 0x1181 || index == 0x1182) {
+	if (index == PLAYER_AT_A || index == PLAYER_AT_B || index == PLAYER_AT_C || index == PLAYER_AT_D
+		|| index == PLAYER_AT_E || index == PLAYER_AT_F || index == PLAYER_AT_G || index == PLAYER_AT_H) {
 		return true;
 	}
 	return false;
 }
 
 // FUNCTION: GAMEMD 0x00510FB0
-int __fastcall FUN_00510FB0(char const * name)
+int __fastcall GetPlayerAtFromString(char const * name)
 {
-	if (strcmp(name, "<Player @ A>") == 0) return 0x117b;
-	if (strcmp(name, "<Player @ B>") == 0) return 0x117c;
-	if (strcmp(name, "<Player @ C>") == 0) return 0x117d;
-	if (strcmp(name, "<Player @ D>") == 0) return 0x117e;
-	if (strcmp(name, "<Player @ E>") == 0) return 0x117f;
-	if (strcmp(name, "<Player @ F>") == 0) return 0x1180;
-	if (strcmp(name, "<Player @ G>") == 0) return 0x1181;
-	return strcmp(name, "<Player @ H>") == 0 ? 0x1182 : -1;
+	if (strcmp(name, "<Player @ A>") == 0) return PLAYER_AT_A;
+	if (strcmp(name, "<Player @ B>") == 0) return PLAYER_AT_B;
+	if (strcmp(name, "<Player @ C>") == 0) return PLAYER_AT_C;
+	if (strcmp(name, "<Player @ D>") == 0) return PLAYER_AT_D;
+	if (strcmp(name, "<Player @ E>") == 0) return PLAYER_AT_E;
+	if (strcmp(name, "<Player @ F>") == 0) return PLAYER_AT_F;
+	if (strcmp(name, "<Player @ G>") == 0) return PLAYER_AT_G;
+	return strcmp(name, "<Player @ H>") == 0 ? PLAYER_AT_H : -1;
 }

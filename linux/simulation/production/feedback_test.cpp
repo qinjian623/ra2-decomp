@@ -20,8 +20,8 @@
 #include "../../native/settings.h"
 
 extern int AudioEventsCount, Audio_Static_Sound_Count;
-extern volatile int DAT_00B1D3D8;
-extern bool DAT_008464AC;
+extern volatile int SpeechHolds;
+extern bool SoundsEnabled;
 extern IDirectSound* GetDirectSoundObject();
 SDL_AudioDeviceID ra2_test_audio_id(IDirectSound*);
 
@@ -101,12 +101,12 @@ void exercise(Library& library, Output& output)
     auto quiet=[&] {
         feedback.silence();
         CHECK(!AudioEventsCount && !Audio_Static_Sound_Count && !library.playing(Kind::voice));
-        CHECK(!DAT_008464AC && DAT_00B1D3D8>0);
+        CHECK(!SoundsEnabled && SpeechHolds>0);
         output.expect(feedback,0,0);
     };
     auto resume=[&] {
         feedback.attach(state.cells);
-        CHECK(DAT_008464AC && !DAT_00B1D3D8 && !library.playing(Kind::voice));
+        CHECK(SoundsEnabled && !SpeechHolds && !library.playing(Kind::voice));
     };
 
     // The engine maps half volume to -10 dB, so a 0.25 sample mixes at 0.079.
@@ -166,7 +166,7 @@ void exercise(Library& library, Output& output)
     // Center a map camera on the car, then pan beyond the sample's range.
     // The same engine event must become inaudible without changing volume.
     constexpr int cx=352-30*(18-17), cy=216-15*(18+17);
-    const int fire=VocClass::FindIndex("Fire");
+    const int fire=VocClass::From_Name("Fire");
     CHECK(fire>=0);
     feedback.viewport(cx,cy,704,432);
     CHECK(VocClass::PlayAt(fire,Coord(Cell(18,17))));

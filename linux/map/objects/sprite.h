@@ -12,8 +12,8 @@
 #include "convert.h"
 #include "msanim.h"
 
-void FUN_005F96B0(char* name, TheaterType theater);
-void FUN_005F9710(char* name);
+void Theater_Name_Fixup(char* name, TheaterType theater);
+void Generic_Theater_Name(char* name);
 
 namespace ra2::objects {
 inline bool read_palette(PaletteClass& palette, const std::string& name)
@@ -38,7 +38,7 @@ inline std::unique_ptr<ConvertClass> drawer(Surface& target, const std::string& 
     return std::make_unique<ConvertClass>(palette,palette,target);
 }
 
-// SHPStruct::GetPixels trusts the file offsets. The original RLE blitters
+// SHPStruct::Get_Data trusts the file offsets. The original RLE blitters
 // likewise walk rows without an end pointer. Check the requested frame once.
 struct Sprite {
     std::vector<unsigned char> data;
@@ -116,10 +116,10 @@ struct Sprite {
         if (!valid_stem(stem)) return false;
         char name[32];
         std::snprintf(name,sizeof(name),"%s.%s",stem,suffix ? Theaters[theater].Suffix : "SHP");
-        if (replace_letter) FUN_005F96B0(name,theater);
+        if (replace_letter) Theater_Name_Fixup(name,theater);
         if (!read(name)) {
             if (!replace_letter || std::strlen(stem) < 2) return false;
-            FUN_005F9710(name);
+            Generic_Theater_Name(name);
             if (!read(name)) return false;
         }
         if (filename) *filename = name;

@@ -39,11 +39,10 @@
 #include "window.h"
 
 extern KeyboardClass* Keyboard;
-extern bool UserInputLocked;
-extern CCINIClass RA2MDINI;
+extern CCINIClass ConfigINI;
 void Run_Original_Menu();
 void Load_Interface_Art(void);
-extern bool DAT_00A8EDDC; // campaign speed control
+extern bool SpeedControlEnabled; // campaign speed control
 extern bool (*Message_Intercept_Handler)(MSG&);
 void Init_Commands();
 bool __fastcall Main_Loop_End();
@@ -176,7 +175,7 @@ bool campaign_key(MSG& msg)
     else if (request != Request::quit && GameActive && ScenarioActive && TacticalActive &&
              SpecialDialog == SDLG_NONE) {
         if (msg.wParam == VK_F1) {
-            if (!UserInputLocked) SpecialDialog = static_cast<SpecialDialogType>(9); // Restate_Mission
+            if (!IgnoreInput) SpecialDialog = static_cast<SpecialDialogType>(9); // Restate_Mission
         } else request = msg.wParam == VK_F6 ? Request::save : Request::load;
     }
     return true;
@@ -196,18 +195,18 @@ bool intercept(MSG& msg)
 }
 
 struct SessionGuard {
-    const bool speed_control = DAT_00A8EDDC;
+    const bool speed_control = SpeedControlEnabled;
     explicit SessionGuard(bool direct = true)
     {
         Init_Commands();
         window::set_battle_input([] {
             return GameActive && ScenarioActive && TacticalActive && Session.Is_In_Game() &&
-                   GameInFocus && !UserInputLocked && SpecialDialog == SDLG_NONE;
+                   GameInFocus && !IgnoreInput && SpecialDialog == SDLG_NONE;
         });
         previous = Message_Intercept_Handler;
         if (direct) {
             // The command-line entry has its own speed setting and quick keys.
-            DAT_00A8EDDC = true;
+            SpeedControlEnabled = true;
             Message_Intercept_Handler = intercept;
         }
         request = Request::none;
@@ -217,7 +216,7 @@ struct SessionGuard {
     {
         window::set_battle_input(nullptr);
         Message_Intercept_Handler = previous;
-        DAT_00A8EDDC = speed_control;
+        SpeedControlEnabled = speed_control;
         if (Session.Is_In_Game()) Session.Pause();
         TacticalActive = ScenarioActive = GameActive = false;
         Clear_Scenario();
@@ -249,7 +248,7 @@ void init_music()
 void begin_play()
 {
     Keyboard->Clear();
-    UserInputLocked = Scen->IsInputLocked;
+    IgnoreInput = Scen->IsInputLocked;
     SpecialDialog = SDLG_NONE;
     TacticalActive = ScenarioActive = true;
     Scen->ElapsedTimer.Start();
@@ -502,7 +501,7 @@ int play_installed_menu(bool self_test, int (*probe)(int), int players)
         Debug_Map = false;
         Session.Type = GAME_NORMAL;
         CCFileClass ini("RA2MD.INI");
-        if (ini.Is_Available() && !RA2MDINI.Load(ini,false,false)) {
+        if (ini.Is_Available() && !ConfigINI.Load(ini,false,false)) {
             std::fprintf(stderr,"ra2: cannot load the original menu preferences\n");
             return 1;
         }

@@ -29,7 +29,7 @@ class BaseNodeClass
 		bool operator == (BaseNodeClass const & node);
 		bool operator != (BaseNodeClass const & node);
 		bool operator > (BaseNodeClass const & node);
-		void FUN_0042E6D0(Cell offset);
+		void Shift_Cell(Cell offset);
 
 		StructType Type;
 
@@ -64,7 +64,7 @@ class BaseClass
 		bool Is_Node(BuildingClass const * obj);
 
 		void Mark_Node_Placed(BuildingClass const * obj);
-		BaseNodeClass * FUN_0042F340(BuildingTypeClass const * type);
+		BaseNodeClass * Find_Unplaced_Node(BuildingTypeClass const * type);
 		int FailedToPlaceNode(BaseNodeClass * node);
 
 		BaseNodeClass * Get_Node(BuildingClass const * obj);

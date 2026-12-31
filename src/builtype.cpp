@@ -40,6 +40,8 @@
 #include "unittype.h"
 #include "warhead.h"
 #include "weapon.h"
+#include "buildcat.hh"
+#include "absflags.hh"
 
 inline RTTIType BuildingTypeClass::Fetch_RTTI(void) const
 {
@@ -147,18 +149,18 @@ static struct {
 	char const * Name;
 	int Value;
 } _buildcats[6] = {
-	{ "DontCare", 0 },
-	{ "Tech", 1 },
-	{ "Power", 3 },
-	{ "Resource", 2 },
-	{ "Infrastructure", 4 },
-	{ "Combat", 5 }
+	{ "DontCare", BUILDCAT_DONT_CARE },
+	{ "Tech", BUILDCAT_TECH },
+	{ "Power", BUILDCAT_POWER },
+	{ "Resource", BUILDCAT_RESOURCE },
+	{ "Infrastructure", BUILDCAT_INFRASTRUCTURE },
+	{ "Combat", BUILDCAT_COMBAT }
 };
 
 // FUNCTION: GAMEMD 0x0045DD20
 char const * Name_From_BuildCat(int value)
 {
-	for (int index = 0; index < 6; index++) {
+	for (int index = 0; index < ARRAY_SIZE(_buildcats); index++) {
 		if (_buildcats[index].Value == value) {
 			return(_buildcats[index].Name);
 		}
@@ -169,7 +171,7 @@ char const * Name_From_BuildCat(int value)
 // FUNCTION: GAMEMD 0x0045DD50
 int BuildCat_From_Name(char const * name)
 {
-	for (int index = 0; index < 6; index++) {
+	for (int index = 0; index < ARRAY_SIZE(_buildcats); index++) {
 		if (strcmpi(_buildcats[index].Name, name) == 0) {
 			return(_buildcats[index].Value);
 		}
@@ -184,7 +186,7 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	OccupyList(NULL),
 	BuildupData(NULL),
 	BuildupLoaded(false),
-	BuildCat(0),
+	BuildCat(BUILDCAT_DONT_CARE),
 	HalfDamageSmokeLocation1(COORD_NONE),
 	HalfDamageSmokeLocation2(COORD_NONE),
 	GateCloseDelay(0.0),
@@ -198,13 +200,13 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	ToOverlay(NULL),
 	ToTile(NULL),
 	BuildupFilename(NoInitClass()),
-	BuildupSound(-1),
-	PackupSound(-1),
-	CreateUnitSound(-1),
-	UnitEnterSound(-1),
-	UnitExitSound(-1),
-	WorkingSound(-1),
-	NotWorkingSound(-1),
+	BuildupSound(VOC_NONE),
+	PackupSound(VOC_NONE),
+	CreateUnitSound(VOC_NONE),
+	UnitEnterSound(VOC_NONE),
+	UnitExitSound(VOC_NONE),
+	WorkingSound(VOC_NONE),
+	NotWorkingSound(VOC_NONE),
 	PowersUpBuilding(NoInitClass()),
 	FreeUnit(NULL),
 	SecretInfantry(NULL),
@@ -217,7 +219,7 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	ExitCoordinate(0, 0, 0),
 	ExitList(NULL),
 	StartFace(DIR_N),
-	DeployFacing(0x80),
+	DeployFacing(DIR_S),
 	Power(0),
 	Drain(0),
 	ExtraPower(0),
@@ -254,7 +256,7 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	EligibleForAllyBuilding(false),
 	EligibleForDelayKill(false),
 	NeedsEngineer(false),
-	CaptureEvaEvent(-1),
+	CaptureEvaEvent(VOX_NONE),
 	ProduceCashStartup(0),
 	ProduceCashAmount(0),
 	ProduceCashDelay(0),
@@ -392,13 +394,13 @@ BuildingTypeClass::BuildingTypeClass(char const * ininame) :
 	RoofDeployingAnimLoaded = false;
 	UnderRoofDoorAnimLoaded = false;
 
-	for (int j = 0; j < 10; j++) {
+	for (int j = 0; j < ARRAY_SIZE(MuzzleFlash); j++) {
 		MuzzleFlash[j] = COORD_NONE;
 	}
-	for (int k = 0; k < 8; k++) {
+	for (int k = 0; k < ARRAY_SIZE(DamageFireOffset); k++) {
 		DamageFireOffset[k] = COORD_NONE;
 	}
-	for (int l = 0; l < 8; l++) {
+	for (int l = 0; l < ARRAY_SIZE(RemoveOccupy); l++) {
 		RemoveOccupy[l] = Point2D(0xFFFF, 0xFFFF);
 		AddOccupy[l] = Point2D(0xFFFF, 0xFFFF);
 	}
@@ -504,8 +506,8 @@ void BuildingTypeClass::Fetch_Z_Data(void)
 {
 	if (BuildingZShape == NULL) {
 		BuildingZShape = FileSystem::LoadFile("BUILDNGZ.SHA", false);
-		((SHPStruct const *)BuildingZShape)->GetFrameBounds(0);
-		char * data = (char *)((SHPStruct const *)BuildingZShape)->GetPixels(0);
+		((SHPStruct const *)BuildingZShape)->Get_Rect(0);
+		char * data = (char *)((SHPStruct const *)BuildingZShape)->Get_Data(0);
 		int width = ((SHPStruct const *)BuildingZShape)->Get_Width();
 		int height = ((SHPStruct const *)BuildingZShape)->Get_Height();
 
@@ -598,7 +600,7 @@ Point3D BuildingTypeClass::Pixel_Dimensions(void) const
 	int w;
 	int h;
 	if (data != NULL) {
-		Rect r = data->GetFrameBounds(0);
+		Rect r = data->Get_Rect(0);
 		w = r.Width;
 		h = r.Height;
 	} else {
@@ -635,7 +637,7 @@ int BuildingTypeClass::Height(bool bib) const
 // FUNCTION: GAMEMD 0x0045ECE0
 int BuildingTypeClass::Max_Pips(void) const
 {
-	int maxpips = (Width() * 60) / 8;
+	int maxpips = (Width() * ISO_TILE_PIXEL_W) / 8;
 
 	switch (PipScale) {
 		case PIPSCALE_TIBERIUM:
@@ -703,7 +705,7 @@ int BuildingTypeClass::Flush_For_Placement(Cell const & cell, HouseClass * house
 					if (occupier->RTTI == RTTI_TERRAIN) {
 						return(2);
 					}
-					if (occupier->AbstractFlags & 1) {
+					if (occupier->AbstractFlags & ABSTRACT_TECHNO) {
 						TechnoClass * techno = (TechnoClass *)occupier;
 						if (techno->RTTI == RTTI_BUILDING) {
 							if (!((BuildingClass *)techno)->Can_Upgrade(this, house)) {
@@ -731,7 +733,7 @@ int BuildingTypeClass::Flush_For_Placement(Cell const & cell, HouseClass * house
 	}
 }
 
-void FUN_005F9710(char * name);
+void Generic_Theater_Name(char * name);
 
 // FUNCTION: GAMEMD 0x0045F040
 void const * BuildingTypeClass::Get_Image_Data(void) const
@@ -744,9 +746,9 @@ void const * BuildingTypeClass::Get_Image_Data(void) const
 			if (ImageData != NULL) {
 				(bool &)ImageAllocated = true;
 			} else {
-				char fallback[260];
-				strncpy(fallback, TheaterImageFile, 19);
-				FUN_005F9710(fallback);
+				char fallback[_MAX_PATH];
+				strncpy(fallback, TheaterImageFile, sizeof(TheaterImageFile));
+				Generic_Theater_Name(fallback);
 				CCFileClass file2(fallback);
 				(void *&)ImageData = Load_Alloc_Data(file2);
 				if (ImageData != NULL) {
@@ -760,7 +762,7 @@ void const * BuildingTypeClass::Get_Image_Data(void) const
 }
 
 // FUNCTION: GAMEMD 0x0045F160
-bool BuildingTypeClass::FUN_0045F160(ShapeSet const ** shape, int * frame)
+bool BuildingTypeClass::Get_Rubble_Shape(ShapeSet const ** shape, int * frame)
 {
 	if (LeaveRubble && shape != NULL) {
 		if (Rubble == NULL) {
@@ -779,7 +781,7 @@ bool BuildingTypeClass::FUN_0045F160(ShapeSet const ** shape, int * frame)
 }
 
 // FUNCTION: GAMEMD 0x0045F1D0
-bool BuildingTypeClass::FUN_0045F1D0(ShapeSet const ** shape, int * frame)
+bool BuildingTypeClass::Get_Rubble_Shadow(ShapeSet const ** shape, int * frame)
 {
 	if (LeaveRubble && shape != NULL) {
 		ShapeSet const * rubble = Rubble;
@@ -797,7 +799,7 @@ bool BuildingTypeClass::FUN_0045F1D0(ShapeSet const ** shape, int * frame)
 	return(false);
 }
 
-void FUN_005F96B0(char * name, TheaterType theater);
+void Theater_Name_Fixup(char * name, TheaterType theater);
 
 // FUNCTION: GAMEMD 0x0045F230
 void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
@@ -808,10 +810,10 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	if (!IsDemandLoadBuildup) {
 		if (strlen(BuildupFilename) != 0) {
 			_makepath(fullname, NULL, NULL, BuildupFilename, ".SHP");
-			FUN_005F96B0(fullname, theater);
+			Theater_Name_Fixup(fullname, theater);
 			void const * data = FileSystem::LoadFile(fullname, false);
 			if (data == NULL) {
-				FUN_005F9710(fullname);
+				Generic_Theater_Name(fullname);
 				data = FileSystem::LoadFile(fullname, false);
 			}
 			BuildupData = data;
@@ -832,11 +834,11 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "DeployingAnim", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Free_Deploying_Anim();
 		DeployingAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, DeployingAnimLoaded);
 		if (DeployingAnim == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Deploying_Anim();
 			DeployingAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, DeployingAnimLoaded);
 		}
@@ -845,11 +847,11 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "RoofDeployingAnim", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Free_Roof_Deploying_Anim();
 		RoofDeployingAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, RoofDeployingAnimLoaded);
 		if (RoofDeployingAnim == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Roof_Deploying_Anim();
 			RoofDeployingAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, DeployingAnimLoaded);
 		}
@@ -858,10 +860,10 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "DoorAnim", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		DoorAnim = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		if (DoorAnim == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			DoorAnim = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
 	}
@@ -869,11 +871,11 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "UnderDoorAnim", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Free_Under_Door_Anim();
 		UnderDoorAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, UnderDoorAnimLoaded);
 		if (UnderDoorAnim == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Under_Door_Anim();
 			UnderDoorAnim = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
@@ -883,10 +885,10 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "Rubble", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Rubble = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, RubbleLoaded);
 		if (Rubble == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Rubble();
 			Rubble = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
@@ -895,11 +897,11 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "UnderRoofDoorAnim", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Free_Under_Roof_Door_Anim();
 		UnderRoofDoorAnim = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, UnderRoofDoorAnimLoaded);
 		if (UnderRoofDoorAnim == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Under_Roof_Door_Anim();
 			UnderRoofDoorAnim = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
@@ -908,10 +910,10 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "SpecialZOverlay", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		SpecialZOverlay = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		if (SpecialZOverlay == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			SpecialZOverlay = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
 	}
@@ -919,11 +921,11 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 	ArtINI.Get_String(Graphic_Name(), "BibShape", "", buffer, sizeof(buffer));
 	if (strlen(buffer) != 0) {
 		_makepath(fullname, NULL, NULL, buffer, ".SHP");
-		FUN_005F96B0(fullname, theater);
+		Theater_Name_Fixup(fullname, theater);
 		Free_Bib_Shape();
 		BibShape = (ShapeSet const *)FileSystem::LoadWholeFileEx(fullname, BibShapeLoaded);
 		if (BibShape == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			Free_Bib_Shape();
 			BibShape = (ShapeSet const *)FileSystem::LoadFile(fullname, false);
 		}
@@ -943,18 +945,18 @@ void BuildingTypeClass::Fetch_Building_Normal_Image(TheaterType theater)
 		_makepath(fullname, NULL, NULL, Graphic_Name(), ext);
 	}
 
-	FUN_005F96B0(fullname, theater);
+	Theater_Name_Fixup(fullname, theater);
 	strncpy(TheaterImageFile, fullname, sizeof(TheaterImageFile));
 
 	if (!IsDemandLoad) {
 		ImageData = FileSystem::LoadFile(fullname, false);
 		if (ImageData == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			strncpy(TheaterImageFile, fullname, sizeof(TheaterImageFile));
 			ImageData = FileSystem::LoadFile(fullname, false);
 		}
 		if (ImageData == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			strncpy(TheaterImageFile, fullname, sizeof(TheaterImageFile));
 			ImageData = FileSystem::LoadFile(fullname, false);
 		}
@@ -1019,18 +1021,18 @@ void BuildingTypeClass::Fetch_Building_Voxel_Image(void)
 }
 
 #define READ_ANIM_NAMES(INDEX, NAME) \
-	ArtINI.Get_String(GraphicName, NAME, "", key, 16); \
+	ArtINI.Get_String(GraphicName, NAME, "", key, sizeof(((AnimDataType *)0)->Anim)); \
 	if (strlen(key) != 0) { \
 		strcpy(AnimData[INDEX].Anim, key); \
 	} \
-	ArtINI.Get_String(GraphicName, NAME "Damaged", "", key, 16); \
+	ArtINI.Get_String(GraphicName, NAME "Damaged", "", key, sizeof(((AnimDataType *)0)->AnimDamaged)); \
 	if (strlen(key) != 0) { \
 		strcpy(AnimData[INDEX].AnimDamaged, key); \
 	} \
 	if (strlen(AnimData[INDEX].AnimDamaged) == 0) { \
 		strcpy(AnimData[INDEX].AnimDamaged, AnimData[INDEX].Anim); \
 	} \
-	ArtINI.Get_String(GraphicName, NAME "Garrisoned", "", key, 16); \
+	ArtINI.Get_String(GraphicName, NAME "Garrisoned", "", key, sizeof(((AnimDataType *)0)->AnimGarrisoned)); \
 	if (strlen(key) != 0) { \
 		strcpy(AnimData[INDEX].AnimGarrisoned, key); \
 	} \
@@ -1071,8 +1073,8 @@ void BuildingTypeClass::Fetch_Building_Voxel_Image(void)
 bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 {
 	char key[128];
-	char triple_out[64];
-	char triple_def[64];
+	char animcontrol[64];
+	char defvalue[64];
 	char dock_key[40];
 	char y_key[64];
 	char ysort_key[64];
@@ -1126,15 +1128,15 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 			Point2D const missing(0xFFFF, 0xFFFF);
 			for (index = 0; index < MaxNumberOccupants; index++) {
 				strcpy(key, "MuzzleFlash");
-				_itoa(index, number, 10);
+				itoa(index, number, 10);
 				MuzzleFlash[index] = ArtINI.Get_Point(GraphicName, strcat(key, number), Point2D(0xFFFF, 0xFFFF));
 				if (MuzzleFlash[index] == missing) {
 					MuzzleFlash[index] = Point2D(0, 0);
 				}
 			}
-			for (index = 0; index < 8; index++) {
+			for (index = 0; index < ARRAY_SIZE(DamageFireOffset); index++) {
 				strcpy(key, "DamageFireOffset");
-				_itoa(index, number, 10);
+				itoa(index, number, 10);
 				DamageFireOffset[index] =
 					ArtINI.Get_Point(GraphicName, strcat(key, number), Point2D(0xFFFF, 0xFFFF));
 				if (DamageFireOffset[index] == missing) {
@@ -1206,18 +1208,18 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 		LightVisibility = ini.Get_Int(IniName, "LightVisibility", LightVisibility);
 
 		{
-			double value = ini.Get_Float(IniName, "LightIntensity", (double)(LightIntensity / 1000));
-			LightIntensity = (int)(value * 1000.0 + 0.1);
+			double value = ini.Get_Float(IniName, "LightIntensity", (double)(LightIntensity / NORMAL_LIGHT));
+			LightIntensity = (int)(value * (double)NORMAL_LIGHT + 0.1);
 		}
 		{
-			double value = ini.Get_Float(IniName, "LightRedTint", (double)(LightRedTint / 1000));
-			LightRedTint = (int)(value * 1000.0 + 0.1);
+			double value = ini.Get_Float(IniName, "LightRedTint", (double)(LightRedTint / NORMAL_LIGHT));
+			LightRedTint = (int)(value * (double)NORMAL_LIGHT + 0.1);
 		}
 		{
-			double value = ini.Get_Float(IniName, "LightGreenTint", (double)(LightGreenTint / 1000));
-			LightGreenTint = (int)(value * 1000.0 + 0.1);
+			double value = ini.Get_Float(IniName, "LightGreenTint", (double)(LightGreenTint / NORMAL_LIGHT));
+			LightGreenTint = (int)(value * (double)NORMAL_LIGHT + 0.1);
 		}
-		LightBlueTint = (int)(ini.Get_Float(IniName, "LightBlueTint", LightBlueTint / 1000) * 1000.0 + 0.1);
+		LightBlueTint = (int)(ini.Get_Float(IniName, "LightBlueTint", LightBlueTint / NORMAL_LIGHT) * (double)NORMAL_LIGHT + 0.1);
 		GateCloseDelay = ini.Get_Float(IniName, "GateCloseDelay", GateCloseDelay);
 		IsInvisibleInGame = ini.Get_Bool(IniName, "InvisibleInGame", IsInvisibleInGame);
 		if (IsInvisibleInGame) {
@@ -1274,7 +1276,7 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 		ToOverlay = TGet_Class(ArtINI, GraphicName, "ToOverlay", ToOverlay);
 		Size = ArtINI.Get_BSizeType(GraphicName, "Foundation", Size);
 		BSizeType foundation = ArtINI.Get_BSizeType(IniName, "Foundation", Size);
-		if (foundation != 0) {
+		if (foundation != BSIZE_FIRST) {
 			Size = foundation;
 		}
 		MidPoint = ArtINI.Get_Int(GraphicName, "MidPoint", MidPoint);
@@ -1292,7 +1294,7 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 		ZShapePointMove = ArtINI.Get_Point(GraphicName, "ZShapePointMove", ZShapePointMove);
 		ExtraLight = ArtINI.Get_Int(GraphicName, "ExtraLight", ExtraLight);
 		CanHideThings = ArtINI.Get_Bool(IniName, "CanHideThings", CanHideThings);
-		for (index = 0; index < 8; index++) {
+		for (index = 0; index < ARRAY_SIZE(RemoveOccupy); index++) {
 			wsprintfA(key, "AddOccupy%d", index + 1);
 			RemoveOccupy[index] = ArtINI.Get_Point(GraphicName, key, Point2D(0xFFFF, 0xFFFF));
 			wsprintfA(key, "RemoveOccupy%d", index + 1);
@@ -1301,33 +1303,33 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 		QueueingCell = ArtINI.Get_Point(GraphicName, "QueueingCell", Point2D(0, 0));
 		OccupyList = OccupyLists[Size];
 		ExitList = ExitLists[Size];
-		ArtINI.Get_String(GraphicName, "Buildup", "", key, 16);
+		ArtINI.Get_String(GraphicName, "Buildup", "", key, BuildupFilename.Size());
 		if (strlen(key) != 0) {
 			strcpy(BuildupFilename, key);
 		}
 		Fetch_Building_Normal_Image(Scen->Theater);
-		sprintf(triple_def, "%d,%d,%d", Anims[BSTATE_IDLE].Start, Anims[BSTATE_IDLE].Count,
+		sprintf(defvalue, "%d,%d,%d", Anims[BSTATE_IDLE].Start, Anims[BSTATE_IDLE].Count,
 				Anims[BSTATE_IDLE].Rate);
-		if (ArtINI.Get_String(GraphicName, "AnimIdle", triple_def, triple_out, 64) > 0) {
-			sscanf(triple_out, "%d,%d,%d", &Anims[BSTATE_IDLE].Start, &Anims[BSTATE_IDLE].Count,
+		if (ArtINI.Get_String(GraphicName, "AnimIdle", defvalue, animcontrol, sizeof(animcontrol)) > 0) {
+			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_IDLE].Start, &Anims[BSTATE_IDLE].Count,
 				   &Anims[BSTATE_IDLE].Rate);
 		}
-		sprintf(triple_def, "%d,%d,%d", Anims[BSTATE_ACTIVE].Start, Anims[BSTATE_ACTIVE].Count,
+		sprintf(defvalue, "%d,%d,%d", Anims[BSTATE_ACTIVE].Start, Anims[BSTATE_ACTIVE].Count,
 				Anims[BSTATE_ACTIVE].Rate);
-		if (ArtINI.Get_String(GraphicName, "AnimActive", triple_def, triple_out, 64) > 0) {
-			sscanf(triple_out, "%d,%d,%d", &Anims[BSTATE_ACTIVE].Start, &Anims[BSTATE_ACTIVE].Count,
+		if (ArtINI.Get_String(GraphicName, "AnimActive", defvalue, animcontrol, sizeof(animcontrol)) > 0) {
+			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_ACTIVE].Start, &Anims[BSTATE_ACTIVE].Count,
 				   &Anims[BSTATE_ACTIVE].Rate);
 		}
-		sprintf(triple_def, "%d,%d,%d", Anims[BSTATE_AUX1].Start, Anims[BSTATE_AUX1].Count,
+		sprintf(defvalue, "%d,%d,%d", Anims[BSTATE_AUX1].Start, Anims[BSTATE_AUX1].Count,
 				Anims[BSTATE_AUX1].Rate);
-		if (ArtINI.Get_String(GraphicName, "AnimAux1", triple_def, triple_out, 64) > 0) {
-			sscanf(triple_out, "%d,%d,%d", &Anims[BSTATE_AUX1].Start, &Anims[BSTATE_AUX1].Count,
+		if (ArtINI.Get_String(GraphicName, "AnimAux1", defvalue, animcontrol, sizeof(animcontrol)) > 0) {
+			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_AUX1].Start, &Anims[BSTATE_AUX1].Count,
 				   &Anims[BSTATE_AUX1].Rate);
 		}
-		sprintf(triple_def, "%d,%d,%d", Anims[BSTATE_AUX2].Start, Anims[BSTATE_AUX2].Count,
+		sprintf(defvalue, "%d,%d,%d", Anims[BSTATE_AUX2].Start, Anims[BSTATE_AUX2].Count,
 				Anims[BSTATE_AUX2].Rate);
-		if (ArtINI.Get_String(GraphicName, "AnimAux2", triple_def, triple_out, 64) > 0) {
-			sscanf(triple_out, "%d,%d,%d", &Anims[BSTATE_AUX2].Start, &Anims[BSTATE_AUX2].Count,
+		if (ArtINI.Get_String(GraphicName, "AnimAux2", defvalue, animcontrol, sizeof(animcontrol)) > 0) {
+			sscanf(animcontrol, "%d,%d,%d", &Anims[BSTATE_AUX2].Start, &Anims[BSTATE_AUX2].Count,
 				   &Anims[BSTATE_AUX2].Rate);
 		}
 		READ_ANIM(BANIM_ACTIVE_ONE, BANIM_ACTIVE_ONE, "ActiveAnim");
@@ -1347,18 +1349,18 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 		READ_ANIM_PLAIN(BANIM_PRODUCTION, BANIM_PRODUCTION, "ProductionAnim");
 		READ_ANIM(BANIM_IDLE, BANIM_IDLE, "IdleAnim");
 		READ_ANIM_PLAIN(BANIM_PRE_PRODUCTION, BANIM_PRE_PRODUCTION, "PreProductionAnim");
-		ini.Get_String(IniName, "TurretAnim", "", key, 16);
+		ini.Get_String(IniName, "TurretAnim", "", key, sizeof(((AnimDataType *)0)->Anim));
 		if (strlen(key) != 0) {
 			strcpy(AnimData[BANIM_TURRET].Anim, key);
 		}
-		ini.Get_String(IniName, "TurretAnimDamaged", "", key, 16);
+		ini.Get_String(IniName, "TurretAnimDamaged", "", key, sizeof(((AnimDataType *)0)->AnimDamaged));
 		if (strlen(key) != 0) {
 			strcpy(AnimData[BANIM_TURRET].AnimDamaged, key);
 		}
 		if (strlen(AnimData[BANIM_TURRET].AnimDamaged) == 0) {
 			strcpy(AnimData[BANIM_TURRET].AnimDamaged, AnimData[BANIM_TURRET].Anim);
 		}
-		ini.Get_String(GraphicName, "TurretAnimGarrisoned", "", key, 16);
+		ini.Get_String(GraphicName, "TurretAnimGarrisoned", "", key, sizeof(((AnimDataType *)0)->AnimGarrisoned));
 		if (strlen(key) != 0) {
 			strcpy(AnimData[BANIM_TURRET].AnimGarrisoned, key);
 		}
@@ -1389,11 +1391,11 @@ bool BuildingTypeClass::Read_INI(CCINIClass &ini)
 				sprintf(y_key, "PowerUp%01dLocYY", index + 1);
 				sprintf(z_key, "PowerUp%01dLocZZ", index + 1);
 				sprintf(ysort_key, "PowerUp%01dYSort", index + 1);
-				ArtINI.Get_String(GraphicName, anim_key, "", key, 16);
+				ArtINI.Get_String(GraphicName, anim_key, "", key, sizeof(((AnimDataType *)0)->Anim));
 				if (strlen(key) != 0) {
 					strcpy(AnimData[index].Anim, key);
 				}
-				ArtINI.Get_String(GraphicName, damaged_key, "", key, 16);
+				ArtINI.Get_String(GraphicName, damaged_key, "", key, sizeof(((AnimDataType *)0)->AnimDamaged));
 				if (strlen(key) != 0) {
 					strcpy(AnimData[index].AnimDamaged, key);
 				}
@@ -1448,7 +1450,7 @@ bool BuildingTypeClass::Legal_Placement(Cell const & pos, HouseClass * house) co
 // FUNCTION: GAMEMD 0x00464AF0
 Point3D BuildingTypeClass::Lepton_Dimensions(void) const
 {
-	return(Point3D(SizeWidth[Size] << 8, SizeHeight[Size] << 8, ZHeight * LEVEL_LEPTON_H));
+	return(Point3D(SizeWidth[Size] * CELL_LEPTON_W, SizeHeight[Size] * CELL_LEPTON_H, ZHeight * LEVEL_LEPTON_H));
 }
 
 // FUNCTION: GAMEMD 0x00464B30
@@ -1474,8 +1476,8 @@ void BuildingTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(OccupyHeight);
 	crc(MidPoint);
 	crc(DoorStages);
-	crc(&Anims, 72);
-	crc(&AnimData, 1428);
+	crc(&Anims, sizeof(Anims));
+	crc(&AnimData, sizeof(AnimData));
 	crc(Upgrades);
 	crc(SpecialZOverlayZAdjust);
 	crc(IsHoverPad);
@@ -1698,7 +1700,7 @@ Rect BuildingTypeClass::Get_Draw_Rect(void)
 	int height = shape->Get_Height();
 
 	for (i = 0; i < frames; i++) {
-		rect = Union(rect, shape->GetFrameBounds(i));
+		rect = Union(rect, shape->Get_Rect(i));
 	}
 
 	bool free_buildup = (BuildupData == NULL);
@@ -1707,7 +1709,7 @@ Rect BuildingTypeClass::Get_Draw_Rect(void)
 	if (shape != NULL) {
 		frames = shape->Get_Count();
 		for (i = 0; i < frames; i++) {
-			rect = Union(rect, shape->GetFrameBounds(i));
+			rect = Union(rect, shape->Get_Rect(i));
 		}
 		if (free_buildup) {
 			Free_Buildup_Data();
@@ -1715,7 +1717,7 @@ Rect BuildingTypeClass::Get_Draw_Rect(void)
 	}
 
 	if (BibShape != NULL) {
-		Rect bibrect = ((SHPStruct const *)BibShape)->GetFrameBounds(0);
+		Rect bibrect = ((SHPStruct const *)BibShape)->Get_Rect(0);
 		rect = Union(rect, bibrect);
 	}
 
@@ -1754,7 +1756,7 @@ int BuildingTypeClass::Get_Max_Drain(DynamicVectorClass<BuildingTypeClass *> con
 	return(maxdrain);
 }
 
-void FUN_005F96B0(char * name, TheaterType theater);
+void Theater_Name_Fixup(char * name, TheaterType theater);
 
 // FUNCTION: GAMEMD 0x00465960
 void const * BuildingTypeClass::Get_Buildup_Data(void) const
@@ -1764,11 +1766,11 @@ void const * BuildingTypeClass::Get_Buildup_Data(void) const
 	if (BuildupData == NULL && IsDemandLoadBuildup) {
 		if (strlen(BuildupFilename) != 0) {
 			_makepath(fullname, NULL, NULL, BuildupFilename, ".SHP");
-			FUN_005F96B0(fullname, Scen->Theater);
+			Theater_Name_Fixup(fullname, Scen->Theater);
 			CCFileClass file(fullname);
 			ShapeSet * data = (ShapeSet *)Load_Alloc_Data(file);
 			if (data == NULL) {
-				FUN_005F9710(fullname);
+				Generic_Theater_Name(fullname);
 				CCFileClass file2(fullname);
 				data = (ShapeSet *)Load_Alloc_Data(file2);
 			}
@@ -1883,7 +1885,7 @@ void BuildingTypeClass::Post_Read_Tile_Fixup(void)
 }
 
 // FUNCTION: GAMEMD 0x00465D30
-bool BuildingTypeClass::FUN_00465D30(void) const
+bool BuildingTypeClass::Is_Deployable(void) const
 {
 	return(false);
 }
@@ -1987,10 +1989,7 @@ int BuildingTypeClass::SizeHeight[BSIZE_COUNT] = {
 	0
 };
 
-BSurface * CloakingSurface;
-
-void const * BuildingTypeClass::BuildingZShape;
-
-void const * BuildingTypeClass::PowerOffShapes;
-
-void const * BuildingTypeClass::WrenchShapes;
+BSurface * CloakingSurface = NULL;
+void const * BuildingTypeClass::PowerOffShapes = NULL;
+void const * BuildingTypeClass::WrenchShapes = NULL;
+void const * BuildingTypeClass::BuildingZShape = NULL;

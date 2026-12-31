@@ -225,7 +225,7 @@ struct TrialArt::Impl {
         for (auto& item : installed->infantry) {
             if (!item.frames || strcasecmp(item.type,soldier.Class->Name())) continue;
             const int direction = soldier.Is_JumpJet() && soldier.TarCom && !soldier.Class->JumpJetTurn ?
-                soldier.GetTargetDirection(soldier.TarCom).As_Dir32() : soldier.PrimaryFacing.Current().As_Dir32();
+                soldier.Direction(soldier.TarCom).As_Dir32() : soldier.PrimaryFacing.Current().As_Dir32();
             int n = item.sequence.at(action,direction,soldier.Fetch_Stage(),
                                      soldier.Class->DoControls[action].Count,soldier.Fetch_Rate(),tick);
             bool shadow;

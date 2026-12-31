@@ -69,7 +69,7 @@
 
 extern const std::pair<LandType, unsigned char>* Practice_Terrain;
 extern bool WindowedMode;
-extern ListHead DAT_00B1D320;
+extern ListHead Audio_Static_Sound_List;
 bool Put_All(IStream*, int);
 HRESULT Load_Vector(IStream*);
 bool Load_Saved_Objects(IStream*);
@@ -197,7 +197,7 @@ struct World {
     const Cell last_event = LastRadarEventCell;
     std::array<GroundType, LAND_COUNT> terrain;
     const bool saved = ScenarioClass::WasGameSaved;
-    const bool init_sounds = !DAT_00B1D320.next;
+    const bool init_sounds = !Audio_Static_Sound_List.next;
     Factories factories;
     bool map_created = false;
     std::vector<std::pair<LandType, unsigned char>> ground;
@@ -356,7 +356,7 @@ struct World {
         if (!factories.init(stream != nullptr)) return false;
         if (stream && mode==Mode::field && !factories.field_types()) return false;
         // Voc_Static_Save expects the sound list sentinel even in silent mode.
-        if (init_sounds) ListInit(&DAT_00B1D320);
+        if (init_sounds) ListInit(&Audio_Static_Sound_List);
         if (own_video) {
             WindowedMode = true;
             Prep_Direct_Draw();
@@ -476,7 +476,7 @@ struct World {
         rules.reset();
         Rule = nullptr;
         std::copy(terrain.begin(), terrain.end(), Ground);
-        if (init_sounds) DAT_00B1D320 = {};
+        if (init_sounds) Audio_Static_Sound_List = {};
         ScenarioClass::WasGameSaved = saved;
         if (own_video) Reset_Video_Mode();
         WindowedMode = windowed;

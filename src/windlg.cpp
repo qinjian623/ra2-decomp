@@ -15,8 +15,12 @@
 #include <commctrl.h>
 #include <windows.h>
 
+HWND g_TopWindow = NULL;
+int g_TopWindowID = 0;
+int g_LastResponse = 0;
+
 WSDialogStruct g_Dialogs[64];
-int g_DialogCount;
+int g_DialogCount = 0;
 
 // SYNTHETIC: GAMEMD 0x00775670 SYMBOL
 // _$E2
@@ -26,7 +30,7 @@ BOOL CALLBACK Resize_Dialog(HWND window, LPARAM lParam);
 extern bool g_PlayingNetGame;
 extern int MessageLoopCount;
 int __fastcall Peek_Windows_Message(MSG *msg, HWND wnd, UINT min, UINT max, UINT flags);
-bool FUN_00608070(HWND dialog);
+bool Play_Dialog_Move_Out(HWND dialog);
 
 BOOL CALLBACK Resize_Dialog_Proc(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 
@@ -129,7 +133,7 @@ bool WS_Destroy_Dialog(HWND window, int id)
 		return(false);
 	}
 
-	FUN_00608070(window);
+	Play_Dialog_Move_Out(window);
 
 	for (i = g_DialogCount - 1; i >= index; i--) {
 		Remove_Modeless_Dialog(g_Dialogs[i].handle);
@@ -231,7 +235,7 @@ int WS_Wait_Dialog(HWND window, bool (*callback)(void), bool, bool place_on_top,
 		}
 
 		MessageLoopCount++;
-		while (Peek_Windows_Message(&msg, NULL, 0, 0, 1)) {
+		while (Peek_Windows_Message(&msg, NULL, 0, 0, PM_REMOVE)) {
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
 			if (!WS_Has_Dialog(window)) {
@@ -297,8 +301,8 @@ void Resize_Dialogs(HWND window)
 // FUNCTION: GAMEMD 0x00775BC0
 BOOL CALLBACK Resize_Dialog(HWND window, LPARAM lParam)
 {
-	static int resize_dialog_width;
-	static int resize_dialog_height;
+	static int resize_dialog_width = 0;
+	static int resize_dialog_height = 0;
 	static int resize_dialog_scale_x = 300;
 	static int resize_dialog_scale_y = 163;
 
@@ -443,7 +447,3 @@ HFONT Ez_Create_Font (HDC hdc, const char * face_name, int decipt_width,
 	RestoreDC (hdc, -1);
 	return(hFont);
 }
-
-HWND g_TopWindow;
-int g_TopWindowID;
-int g_LastResponse;

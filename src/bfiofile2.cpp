@@ -39,10 +39,10 @@ __declspec(dllimport) int __stdcall BinkCopyToBuffer(BinkInfo *, void *, int, un
 
 #include "dbgprint.h"
 extern int MessageLoopCount;
-int FUN_00407000(void);
+int AudioDeviceAvailable(void);
 struct IDirectSound;
 IDirectSound * GetDirectSoundObject(void);
-float BinkVolume;
+float BinkVoiceVolume;
 
 int __fastcall Peek_Windows_Message(MSG * msg, HWND window, unsigned int filter_min, unsigned int filter_max, unsigned int remove);
 int __fastcall Get_Windows_Message(MSG * msg, HWND window, unsigned int filter_min, unsigned int filter_max);
@@ -93,15 +93,19 @@ BinkHandle::~BinkHandle(void)
 	}
 }
 
+// Flags of the Bink SDK.
+#define BINKFILEHANDLE	0x00800000
+#define BINKCOPYALL		0x80000000
+
 // FUNCTION: GAMEMD 0x00432750
 bool BinkHandle::Open(char const * name)
 {
 	Close();
 	StartFrame = 0;
-	if (FUN_00407000()) {
+	if (AudioDeviceAvailable()) {
 		BinkSetSoundSystem(BinkOpenDirectSound, (unsigned int)GetDirectSoundObject());
 	}
-	bool exists = (RawFileClass(name).Is_Available(0) == 1);
+	bool exists = (RawFileClass(name).Is_Available() == true);
 	if (exists) {
 		Bink = BinkOpen(name, 0);
 	} else {
@@ -111,7 +115,7 @@ bool BinkHandle::Open(char const * name)
 			FileHandle = CreateFileA(mix->Filename, GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, NULL, OPEN_EXISTING, FILE_FLAG_SEQUENTIAL_SCAN | FILE_ATTRIBUTE_NORMAL, NULL);
 			if (FileHandle != INVALID_HANDLE_VALUE) {
 				SetFilePointer(FileHandle, offset, NULL, FILE_BEGIN);
-				Bink = BinkOpen(FileHandle, 0x800000);
+				Bink = BinkOpen(FileHandle, BINKFILEHANDLE);
 			}
 		}
 	}
@@ -119,8 +123,8 @@ bool BinkHandle::Open(char const * name)
 		DebugString("Bink Error: %s\n", BinkGetError());
 		return false;
 	}
-	memcpy(&BinkVolume, &Options.VoiceVolume, sizeof(BinkVolume));
-	BinkSetVolume(Bink, (int)(BinkVolume * 32768.0f));
+	memcpy(&BinkVoiceVolume, &Options.VoiceVolume, sizeof(BinkVoiceVolume));
+	BinkSetVolume(Bink, (int)(BinkVoiceVolume * 32768.0f));
 	FrameDelay = 60 / (Bink->FrameRate / Bink->FrameRateDiv);
 	Subtitles = Subtitles_Open(name);
 	Rect draw(0, 0, Bink->Width, Bink->Height);
@@ -166,7 +170,7 @@ void BinkHandle::Set_Position(int x, int y)
 }
 
 // FUNCTION: GAMEMD 0x00432BD0
-void BinkHandle::FUN_00432BD0(int frame)
+void BinkHandle::Goto_Frame(int frame)
 {
 	BinkGoto(Bink, frame, 1);
 	StartFrame = 0;
@@ -193,13 +197,13 @@ void BinkHandle::Pause(bool pause)
 }
 
 // FUNCTION: GAMEMD 0x00432C50
-bool BinkHandle::FUN_00432C50(void)
+bool BinkHandle::Is_Finished(void)
 {
 	return (Bink->FrameNum >= Bink->Frames || Bink->FrameNum < StartFrame);
 }
 
 // FUNCTION: GAMEMD 0x00432C70
-void BinkHandle::FUN_00432C70(void)
+void BinkHandle::Play(void)
 {
 	if (Bink == NULL) {
 		DebugString("Bink Error: %s\n", BinkGetError());
@@ -209,13 +213,13 @@ void BinkHandle::FUN_00432C70(void)
 	Playing = true;
 	Finished = false;
 	for (;;) {
-		if (FUN_00432C50()) {
+		if (Is_Finished()) {
 			break;
 		}
 		MessageLoopCount++;
 		MSG msg;
-		if (Peek_Windows_Message(&msg, 0, 0, 0, 0)) {
-			if (!Get_Windows_Message(&msg, 0, 0, 0)) {
+		if (Peek_Windows_Message(&msg, NULL, 0, 0, PM_NOREMOVE)) {
+			if (!Get_Windows_Message(&msg, NULL, 0, 0)) {
 				break;
 			}
 			TranslateMessage(&msg);
@@ -253,9 +257,9 @@ void BinkHandle::FUN_00432C70(void)
 // FUNCTION: GAMEMD 0x00432E40
 bool BinkHandle::Draw_Frame(Surface * surface, int x, int y)
 {
-	if (BinkVolume != Options.VoiceVolume) {
-		memcpy(&BinkVolume, &Options.VoiceVolume, sizeof(BinkVolume));
-		BinkSetVolume(Bink, (int)(BinkVolume * 32768));
+	if (BinkVoiceVolume != Options.VoiceVolume) {
+		memcpy(&BinkVoiceVolume, &Options.VoiceVolume, sizeof(BinkVoiceVolume));
+		BinkSetVolume(Bink, (int)(BinkVoiceVolume * 32768));
 	}
 	if (!GameInFocus) {
 		if (Playing == true) {
@@ -301,7 +305,7 @@ bool BinkHandle::Draw_Frame(Surface * surface, int x, int y)
 			int height = surface->Get_Height();
 			unsigned int flags = CopyFlags;
 			if (subtitle) {
-				flags |= 0x80000000;
+				flags |= BINKCOPYALL;
 			}
 			BinkCopyToBuffer(Bink, buffer, pitch, height, x, y, flags);
 			surface->Unlock();
@@ -350,7 +354,7 @@ void BinkHandle::Redraw_Frame(Surface * surface, int x, int y)
 	if (buffer != NULL) {
 		int pitch = surface->Stride();
 		int height = surface->Get_Height();
-		BinkCopyToBuffer(Bink, buffer, pitch, height, x, y, CopyFlags | 0x80000000);
+		BinkCopyToBuffer(Bink, buffer, pitch, height, x, y, CopyFlags | BINKCOPYALL);
 		surface->Unlock();
 	}
 	Draw_Subtitle(surface);
@@ -368,7 +372,7 @@ void BinkHandle::Copy_Frame(Surface * surface, int x, int y, bool subtitle)
 		int height = surface->Get_Height();
 		unsigned int flags = CopyFlags;
 		if (subtitle) {
-			flags |= 0x80000000;
+			flags |= BINKCOPYALL;
 		}
 		BinkInfo * bink = Bink;
 		BinkCopyToBuffer(bink, buffer, pitch, height, x, y, flags);
@@ -462,8 +466,8 @@ bool __fastcall Bits_Read(BitCursor * cursor)
 		cursor->Bit = 0;
 		cursor->Ptr++;
 	}
-	if ((*cursor->Ptr & (1 << cursor->Bit)) > 0) return 1;
-	return 0;
+	if ((*cursor->Ptr & (1 << cursor->Bit)) > 0) return true;
+	return false;
 }
 
 // FUNCTION: GAMEMD 0x004335A0

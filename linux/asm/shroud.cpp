@@ -34,8 +34,8 @@ void CellClass::Draw_Shroud_Or_Fog_Shape(Point2D const &point, Rect const &clip,
     SHPStruct const *shapes = Scen->Special.IsFogOfWar ? CellFogShapes : CellShadowShapes;
     if (!shapes || !AlphaBuffer || index < 0 || index >= shapes->Get_Count())
         return;
-    Rect const frame = shapes->GetFrameBounds(index);
-    const auto* pixels = shapes->GetPixels(index);
+    Rect const frame = shapes->Get_Rect(index);
+    const auto* pixels = shapes->Get_Data(index);
 #ifdef __APPLE__
     const Rect visible = Intersect(frame + point, clip);
     if (!pixels || !visible.Is_Valid()) return;

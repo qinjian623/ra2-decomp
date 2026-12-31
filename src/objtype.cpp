@@ -59,10 +59,10 @@
 // _$E38
 // SYNTHETIC: GAMEMD 0x005F6FD0 SYMBOL
 // _$E46
-bool DAT_00AC1488;
-bool DAT_00AC1489;
-bool DAT_00AC148A;
-bool DAT_00AC148B;
+bool OwnsSelectShapes = false;
+bool OwnsPipShapes = false;
+bool OwnsPip2Shapes = false;
+bool OwnsTalkBubbleShapes = false;
 
 // SYNTHETIC: GAMEMD 0x005F6FF0 SYMBOL
 // _$E93
@@ -82,7 +82,7 @@ ObjectTypeClass::ObjectTypeClass(char const * ininame) :
 	NoSpawnAlt(false),
 	MaxSize(0),
 	CrushSound(VOC_NONE),
-	AmbientSound(-1),
+	AmbientSound(VOC_NONE),
 	GraphicName(),
 	AlternateArcticArt(false),
 	ArcticArtInUse(false),
@@ -188,7 +188,7 @@ void ObjectTypeClass::One_Time(void)
 	if (ObjectTypeClass::SelectShapes == NULL) {
 		RawFileClass file("PIPBRD.SHP");
 		ObjectTypeClass::SelectShapes = Load_Alloc_Data(file);
-		DAT_00AC1488 = ObjectTypeClass::SelectShapes != NULL;
+		OwnsSelectShapes = ObjectTypeClass::SelectShapes != NULL;
 		if (ObjectTypeClass::SelectShapes == NULL) {
 			ObjectTypeClass::SelectShapes = FileSystem::LoadFile("PIPBRD.SHP", false);
 		}
@@ -196,7 +196,7 @@ void ObjectTypeClass::One_Time(void)
 	if (ObjectTypeClass::PipShapes == NULL) {
 		RawFileClass file("PIPS.SHP");
 		ObjectTypeClass::PipShapes = Load_Alloc_Data(file);
-		DAT_00AC1489 = ObjectTypeClass::PipShapes != NULL;
+		OwnsPipShapes = ObjectTypeClass::PipShapes != NULL;
 		if (ObjectTypeClass::PipShapes == NULL) {
 			ObjectTypeClass::PipShapes = FileSystem::LoadFile("PIPS.SHP", false);
 		}
@@ -204,7 +204,7 @@ void ObjectTypeClass::One_Time(void)
 	if (ObjectTypeClass::Pip2Shapes == NULL) {
 		RawFileClass file("PIPS2.SHP");
 		ObjectTypeClass::Pip2Shapes = Load_Alloc_Data(file);
-		DAT_00AC148A = ObjectTypeClass::Pip2Shapes != NULL;
+		OwnsPip2Shapes = ObjectTypeClass::Pip2Shapes != NULL;
 		if (ObjectTypeClass::Pip2Shapes == NULL) {
 			ObjectTypeClass::Pip2Shapes = FileSystem::LoadFile("PIPS2.SHP", false);
 		}
@@ -212,7 +212,7 @@ void ObjectTypeClass::One_Time(void)
 	if (ObjectTypeClass::TalkBubbleShapes == NULL) {
 		RawFileClass file("TALKBUBL.SHP");
 		ObjectTypeClass::TalkBubbleShapes = Load_Alloc_Data(file);
-		DAT_00AC148B = ObjectTypeClass::TalkBubbleShapes != NULL;
+		OwnsTalkBubbleShapes = ObjectTypeClass::TalkBubbleShapes != NULL;
 		if (ObjectTypeClass::TalkBubbleShapes == NULL) {
 			ObjectTypeClass::TalkBubbleShapes = FileSystem::LoadFile("TALKBUBL.SHP", false);
 		}
@@ -220,23 +220,23 @@ void ObjectTypeClass::One_Time(void)
 }
 
 // FUNCTION: GAMEMD 0x005F77F0
-void FUN_005F77F0(void)
+void Free_One_Time(void)
 {
-	if (DAT_00AC1488) {
+	if (OwnsSelectShapes) {
 		delete [] (SHPReference *)ObjectTypeClass::SelectShapes;
-		DAT_00AC1488 = false;
+		OwnsSelectShapes = false;
 	}
-	if (DAT_00AC1489) {
+	if (OwnsPipShapes) {
 		delete [] (SHPReference *)ObjectTypeClass::PipShapes;
-		DAT_00AC1489 = false;
+		OwnsPipShapes = false;
 	}
-	if (DAT_00AC148A) {
+	if (OwnsPip2Shapes) {
 		delete [] (SHPReference *)ObjectTypeClass::Pip2Shapes;
-		DAT_00AC148A = false;
+		OwnsPip2Shapes = false;
 	}
-	if (DAT_00AC148B) {
+	if (OwnsTalkBubbleShapes) {
 		delete [] (SHPReference *)ObjectTypeClass::TalkBubbleShapes;
-		DAT_00AC148B = false;
+		OwnsTalkBubbleShapes = false;
 	}
 }
 
@@ -263,17 +263,20 @@ BuildingClass * ObjectTypeClass::Who_Can_Build_Me(bool intheory, bool needsnopow
 					freebuilding = building;
 				}
 			} else {
+				bool usable = false;
 				if (RTTI == RTTI_UNITTYPE && ((TechnoTypeClass const *)this)->Naval) {
 					if (building->Class->Naval) {
 						if (building->IsLeader) return(building);
-						goto leader;
+						usable = true;
 					}
 				} else {
 					if (!building->Class->Naval) {
-						leader:
-						if (building->IsLeader) return(building);
-						freebuilding = building;
+						usable = true;
 					}
+				}
+				if (usable) {
+					if (building->IsLeader) return(building);
+					freebuilding = building;
 				}
 			}
 		}
@@ -393,7 +396,7 @@ bool ObjectTypeClass::Fetch_Charger_Barrel(char const * graphic, int index)
 // FUNCTION: GAMEMD 0x005F8080
 void ObjectTypeClass::Free_Voxels(void)
 {
-	for (int index = 0; index < 18; index++) {
+	for (int index = 0; index < ARRAY_SIZE(ChargerTurrets); index++) {
 		if (ChargerTurrets[index].VoxLib != NULL) {
 			delete ChargerTurrets[index].VoxLib;
 			ChargerTurrets[index].VoxLib = NULL;
@@ -651,8 +654,8 @@ void ObjectTypeClass::Fetch_Aux_Voxel_Image(void)
 	}
 }
 
-void FUN_005F96B0(char * name, TheaterType theater);
-void FUN_005F9710(char * name);
+void Theater_Name_Fixup(char * name, TheaterType theater);
+void Generic_Theater_Name(char * name);
 
 // FUNCTION: GAMEMD 0x005F9070
 void ObjectTypeClass::Fetch_Normal_Image(void)
@@ -675,7 +678,7 @@ void ObjectTypeClass::Fetch_Normal_Image(void)
 	if (IsTheater) {
 		_makepath(fullname, NULL, NULL, GraphicName, Theaters[Scen->Theater].Suffix);
 	} else if (IsNewTheater) {
-		FUN_005F96B0(fullname, Scen->Theater);
+		Theater_Name_Fixup(fullname, Scen->Theater);
 	}
 
 	if (ImageAllocated && ImageData != NULL) {
@@ -687,13 +690,13 @@ void ObjectTypeClass::Fetch_Normal_Image(void)
 	if (RTTI == RTTI_OVERLAYTYPE || RTTI == RTTI_ANIMTYPE) {
 		ImageData = FileSystem::LoadFile(fullname, true);
 		if (ImageData == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			ImageData = FileSystem::LoadFile(fullname, true);
 		}
 	} else if (RTTI != RTTI_SMUDGETYPE && RTTI != RTTI_TERRAINTYPE) {
 		ImageData = FileSystem::LoadFile(fullname, false);
 		if (ImageData == NULL) {
-			FUN_005F9710(fullname);
+			Generic_Theater_Name(fullname);
 			ImageData = FileSystem::LoadFile(fullname, false);
 		}
 	}
@@ -759,7 +762,7 @@ bool ObjectTypeClass::Read_INI(CCINIClass & ini)
 }
 
 // FUNCTION: GAMEMD 0x005F96B0
-void FUN_005F96B0(char * name, TheaterType theater)
+void Theater_Name_Fixup(char * name, TheaterType theater)
 {
 	if (theater != THEATER_NONE) {
 		char first = name[0];
@@ -775,7 +778,7 @@ void FUN_005F96B0(char * name, TheaterType theater)
 }
 
 // FUNCTION: GAMEMD 0x005F9710
-void FUN_005F9710(char * name)
+void Generic_Theater_Name(char * name)
 {
 	name[1] = 'G';
 }
@@ -825,7 +828,7 @@ HRESULT STDMETHODCALLTYPE ObjectTypeClass::Load(IStream * stream)
 		AuxVoxel2.VoxLib = NULL;
 		AuxVoxel2.MotLib = NULL;
 
-		for (int index = 0; index < 18; index++) {
+		for (int index = 0; index < ARRAY_SIZE(ChargerTurrets); index++) {
 			ChargerTurrets[index].VoxLib = NULL;
 			ChargerTurrets[index].MotLib = NULL;
 			ChargerBarrels[index].VoxLib = NULL;
@@ -916,7 +919,7 @@ void ObjectTypeClass::Clear_Voxel_Indexes(void)
 // SYNTHETIC: GAMEMD 0x005F9E30
 // ??_G?$DynamicVectorClass@PAVObjectTypeClass@@@@UAEPAXI@Z
 
-void const * ObjectTypeClass::SelectShapes = 0;
-void const * ObjectTypeClass::PipShapes = 0;
-void const * ObjectTypeClass::Pip2Shapes = 0;
-void const * ObjectTypeClass::TalkBubbleShapes = 0;
+void const * ObjectTypeClass::SelectShapes;
+void const * ObjectTypeClass::PipShapes;
+void const * ObjectTypeClass::Pip2Shapes;
+void const * ObjectTypeClass::TalkBubbleShapes;

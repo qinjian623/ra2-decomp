@@ -78,7 +78,7 @@ bool VQA_Message_Handler(void)
 	MSG msg;
 
 	MessageLoopCount++;
-	if (Peek_Windows_Message(&msg, NULL, 0, 0, 0)) {
+	if (Peek_Windows_Message(&msg, NULL, 0, 0, PM_NOREMOVE)) {
 		if (Get_Windows_Message(&msg, NULL, 0, 0)) {
 			TranslateMessage(&msg);
 			DispatchMessage(&msg);
@@ -529,7 +529,7 @@ void VQAClass::Play_VQA_Frame(int frame_number)
 // FUNCTION: GAMEMD 0x00759C30
 bool VQAClass::Advance_Frame(bool & finished)
 {
-	static bool _state = false;
+	static bool _state;
 	finished = false;
 
 	if (!IsAdvanceReady) {

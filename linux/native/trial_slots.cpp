@@ -17,12 +17,12 @@
 #include "../font/localization.h"
 
 BOOL CALLBACK Game_Options_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::trial {
 // Keep all paths and file operations inside the trial_store.py helper. Never
@@ -104,7 +104,7 @@ struct Picker {
 
     explicit Picker(SlotMode mode) : writing(mode == SlotMode::save), deleting(mode == SlotMode::erase),
         list(writing ? 1319 : deleting ? 1320 : 1317), accept(writing ? save : deleting ? 1736 : load) {}
-    ~Picker() { if (dialog) UI::EndDialog(dialog); }
+    ~Picker() { if (dialog) OwnerDraw::End_Dialog(dialog); }
 
     void label(int id, const char* key) { SetDlgItemTextA(dialog, id, i18n::translate(key)); }
     int row() const { return int(SendDlgItemMessageA(dialog, list, LB_GETCURSEL, 0, 0)); }
@@ -174,7 +174,7 @@ struct Picker {
             else return FALSE;
             return TRUE;
         }
-        return UI::StandardWndProc(hwnd, msg, w, l);
+        return OwnerDraw::Default_Dialog_Proc(hwnd, msg, w, l);
     }
 
     bool open()
@@ -183,7 +183,7 @@ struct Picker {
         if (store_command(writing ? "list" : "list-all", nullptr, &data)) return false;
         std::istringstream input(data);
         for (std::string name; std::getline(input, name);) names.push_back(name);
-        dialog = UI::BeginDialog(writing ? 692 : deleting ? 693 : 183, process, 0);
+        dialog = OwnerDraw::Begin_Dialog(writing ? 692 : deleting ? 693 : 183, process, 0);
         if (!dialog) return false;
         SetWindowLongPtrA(dialog, GWLP_USERDATA, LONG_PTR(this));
         label(title, writing ? "SAVE TRIAL" : deleting ? "DELETE TRIAL SAVE" : "LOAD TRIAL");

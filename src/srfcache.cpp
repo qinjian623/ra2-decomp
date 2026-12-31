@@ -6,8 +6,8 @@
 #include "always.h"
 #include "rect.h"
 #include "dsurface.h"
-#include "srfcache.h"
 #include "ccfile.h"
+#include "srfcache.h"
 #include "ownrdraw.h"
 #include "pcx.h"
 #include <new>
@@ -234,20 +234,23 @@ bool SurfaceCacheClass::CachePalettedPCX(char const *name)
 // FUNCTION: GAMEMD 0x006BA140
 Surface * SurfaceCacheClass::GetSurface(char const * name, void * palette)
 {
-	Wstring n(name);
-	static SurfaceCacheEntry _x;
+	// Look up the cached surface by name.
+	{
+		Wstring n(name);
+		static SurfaceCacheEntry _x;
 
-	_x.surf = NULL;
+		_x.surf = NULL;
 
-	SurfaceCacheEntry *p = &_x;
-	if (getPointer(n, &p)) {
-		if (p != NULL) {
-			_x = *p;
+		SurfaceCacheEntry *p = &_x;
+		if (getPointer(n, &p)) {
+			if (p != NULL) {
+				_x = *p;
+			}
+			if (palette != NULL) {
+				memcpy(palette, _x.palette, sizeof(_x.palette));
+			}
+			return(_x.surf);
 		}
-		if (palette != NULL) {
-			memcpy(palette, _x.palette, sizeof(_x.palette));
-		}
-		return(_x.surf);
 	}
 	return(NULL);
 }

@@ -66,20 +66,17 @@ class MapClass: public GScreenClass
 		void sub_657CE0(void);
 		static int DamageArea(Coord const & coord, int damage, TechnoClass * source, WarheadTypeClass const * warhead, bool affect_tiberium, HouseClass * house);
 		static void FlashbangWarheadAt(int damage, WarheadTypeClass const * warhead, Coord coord, bool force = false, int flags = 0);
-		void Sight_From(Coord const & coord, int sightrange, HouseClass * house, bool incremental=false, bool=false, bool=false, bool=true);
-		void RevealArea0(int, int, Coord * coord, int sightrange, HouseClass * house, bool, bool, bool, bool);
-		void RevealArea1(Coord * coord, int sightrange, HouseClass * house, bool, bool, bool, bool, bool);
-		void RevealArea2(Coord * coord, int sightrange, HouseClass * house, bool, bool, bool, bool, bool);
+		void RevealArea0(int, int, Coord * coord, int sightrange, HouseClass * house, bool incremental, bool dont_map, bool unfog, bool byheight);
+		void RevealArea1(Coord * coord, int sightrange, HouseClass * house, bool incremental, bool dont_map, bool unfog, bool byheight, bool increase);
+		void Sight_From(Coord * coord, int sightrange, HouseClass * house, bool incremental, bool dont_map, bool unfog, bool byheight, bool increase);
 		void Shroud_Gap_Area(Coord const & coord, int radius);
 		void Unshroud_Gap_Area(Coord const & coord, int radius);
 		void RevealArea3(Coord const & coord, int height, int radius, int skip_reveal);
 		bool In_Radar(Cell const & cell) const;
 		bool In_Radar(Coord const & coord) const;
-		void Place_Down(Cell const & cell, ObjectClass * object);
-		void Pick_Up(Cell const & cell, ObjectClass * object);
-		void AddContentAt(Cell const * coords, TechnoClass * content);
-		void RemoveContentAt(Cell const * coords, TechnoClass * content);
-		int Overpass(bool flag = false);
+		void Place_Down(Cell const * coords, TechnoClass * content);
+		void Pick_Up(Cell const * coords, TechnoClass * content);
+		int Overpass(bool adjust = false);
 		ObjectClass * Close_Object(Coord const & coord) const;
 		Cell Nearby_Location(Cell const & cell, SpeedType speed, int zone=-1, MZoneType check=MZONE_NORMAL, bool checkbridge=false, Point2D dimensions=Point2D(1,1), bool checkoverlay=false, bool checkheight=false, bool checkburrow=false, bool allowunderbridge=true, Cell const & nearto=Cell(0, 0), bool flag=false, bool buildable=false) const;
 		bool Base_Region(Cell const & cell, HousesType & house, ZoneType & zone) const;
@@ -87,15 +84,14 @@ class MapClass: public GScreenClass
 		Cell Region_To_Cell(int region) const;
 		void Lower_Max_Level(int level);
 		int Get_Max_Level(void);
-		int GetThreatPosed(Cell const & cell, HouseClass * house) const;
-		int Cell_Threat(Cell const & cell, HouseClass const & house);
+		int Cell_Threat(Cell const & cell, HouseClass * house) const;
 		Cell Pick_Random_Location(void) const;
 		bool Place_Random_Crate(void);
 		bool PlacePowerupCrate(Cell cell, int powerup);
 		bool Remove_Crate(Cell const & cell);
 		void Shroud_The_Map(HouseClass * house);
-		void FUN_00577C90(HouseClass * house);
-		void FUN_00578100(void);
+		void Reset_Shroud_All(HouseClass * house);
+		void Refresh_Shroud(void);
 		void Reshroud(HouseClass * house);
 		void Reveal(HouseClass * house);
 		void Reveal_The_Map(HouseClass * house);
@@ -139,23 +135,23 @@ class MapClass: public GScreenClass
 		void DestroyWoodBridgeAt(Cell const & cell);
 		void Destroy_Low_Bridge_Span(Cell const & cell);
 		void Destroy_Low_Bridge2_Span(Cell const & cell);
-		void FUN_00575220(Cell const & cell);
-		void FUN_00575540(Cell const & cell);
-		void FUN_00575870(Cell const & cell);
-		void FUN_00575BA0(Cell const & cell);
+		void Destroy_Low_Bridge_EW(Cell const & cell);
+		void Destroy_Low_Bridge_NS(Cell const & cell);
+		void Destroy_Low_Bridge2_EW(Cell const & cell);
+		void Destroy_Low_Bridge2_NS(Cell const & cell);
 		bool FUN_0057BAA0(Cell const & cell);
-		bool FUN_0057CCF0(Cell const & cell);
-		bool FUN_0057CF60(Cell const & cell);
-		bool FUN_0057D530(Cell const & cell);
-		void FUN_0057E7A0(Cell const & cell);
-		void FUN_0057ED00(Cell const & cell);
+		bool Damage_Low_Bridge2(Cell const & cell);
+		bool Damage_Low_Bridge2_EW(Cell const & cell);
+		bool Damage_Low_Bridge2_NS(Cell const & cell);
+		void Damage_Low_Bridge2_Piece_EW(Cell const & cell);
+		void Damage_Low_Bridge2_Piece_NS(Cell const & cell);
 		void Repair_Low_Bridge2_Span(Cell const & cell);
-		void FUN_005800D0(Cell const & cell);
-		void FUN_00580600(Cell const & cell);
+		void Repair_Low_Bridge2_EW(Cell const & cell);
+		void Repair_Low_Bridge2_NS(Cell const & cell);
 		static bool Is_Low_Bridge2(Cell const & cell);
-		void FUN_0057DAF0(Cell cell);
-		void FUN_0057DC20(Cell cell);
-		static int FUN_0057CAB0(Cell const & cell);
+		void Spring_Low_Bridge2_Destroyed_NS(Cell cell);
+		void Spring_Low_Bridge2_Destroyed_EW(Cell cell);
+		static int Get_Low_Bridge2_EW_Neighbor_Mask(Cell const & cell);
 		static int Get_Low_Bridge2_NS_Neighbor_Mask(Cell const & cell);
 		void FUN_00576770(Cell const & cell);
 		void Update_Pathfinding_1(void);
@@ -210,8 +206,8 @@ class MapClass: public GScreenClass
 		static bool Is_Low_Bridge(Cell const & cell);
 		void Spring_Low_Bridge_EW_Call(Cell cell) { Spring_Low_Bridge_Destroyed_EW(cell); }
 		void Spring_Low_Bridge_NS_Call(Cell cell) { Spring_Low_Bridge_Destroyed_NS(cell); }
-		void Spring_Low_Bridge_EW2_Call(Cell cell) { FUN_0057DC20(cell); }
-		void Spring_Low_Bridge_NS2_Call(Cell cell) { FUN_0057DAF0(cell); }
+		void Spring_Low_Bridge_EW2_Call(Cell cell) { Spring_Low_Bridge2_Destroyed_EW(cell); }
+		void Spring_Low_Bridge_NS2_Call(Cell cell) { Spring_Low_Bridge2_Destroyed_NS(cell); }
 
 	public:
 
@@ -378,4 +374,4 @@ extern CellClass InvalidCell;
 int SubzoneHash(unsigned int const & key);
 extern int MZonePassability[MZONE_COUNT][PASSABLE_COUNT];
 bool Is_Bridge_Span_End(int tile, int dir, CellClass * cell);
-bool FUN_005746C0(int tile, CellClass * cell);
+bool Is_Bridge_Span_Start(int tile, CellClass * cell);

@@ -12,8 +12,8 @@ class CampaignScoreClass
 	public:
 		CampaignScoreClass(void);
 		virtual ~CampaignScoreClass(void);
-		virtual void Show(DynamicVectorClass<MPlayerScoreType *> list, int a6, bool a7, int a8, wchar_t const * name);
-		void FUN_0046DA70(void);
+		virtual void Show(DynamicVectorClass<MPlayerScoreType *> list, int time, bool has_next, int side, wchar_t const * name);
+		void Compute_Scores(void);
 
 		int Field4;
 };

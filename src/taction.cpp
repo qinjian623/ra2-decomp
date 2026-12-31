@@ -63,33 +63,53 @@
 #include "weapon.h"
 #include "draw.hh"
 #include "need.hh"
+#include "ra2enums.h"
 #include <cstdio>
 
 char const * __fastcall Voc_Name(int index);
 bool __fastcall Do_Chrono_Reinforcements(TeamTypeClass const * teamtype, WAYPOINT wp);
 void __fastcall Hold_Scenario(int seconds);
 
-void __fastcall FUN_0053AD00(int r, int g, int b, bool tint);
-void __fastcall FUN_00588AC0(MapClass * map);
-int DAT_00842AFC[SHOWER_COUNT] = {1, 5, 9, 15};
+void __fastcall RecalcLighting(int r, int g, int b, bool tint);
+void __fastcall Clear_Smudges(MapClass * map);
+int MeteorShowerCounts[SHOWER_COUNT] = {1, 5, 9, 15};
 BulletClass * __fastcall Create_Bullet(BulletTypeClass const * type, AbstractClass * target, TechnoClass * owner, int damage, WarheadTypeClass const * warhead, int speed, bool bright);
-bool __fastcall FUN_00510F60(int index);
-void __fastcall FUN_0053B460(int duration);
-HouseClass * __fastcall FUN_00510ED0(int index);
+bool __fastcall Index_IsMP(int index);
+#include "chronoscreen.h"
+#include "audattr.h"
+#include "voxtype.hh"
+
+// How the parameter of an action is written in the INI file.
+enum ParamCodeType {
+	PARAM_CODE_OTHER,
+	PARAM_CODE_TEAM,
+	PARAM_CODE_TRIGGER,
+	PARAM_CODE_TAG,
+	PARAM_CODE_TEXT,
+	PARAM_CODE_TEAM_AND_TIME,
+	PARAM_CODE_SPEECH,
+	PARAM_CODE_SOUND,
+	PARAM_CODE_THEME,
+	PARAM_CODE_NUMBER_AND_TECHNO,
+	PARAM_CODE_BUILDING_AND_LOCATION,
+	PARAM_CODE_NUMBER_AND_SUPER
+};
+
+HouseClass * __fastcall FindByPlayerAt(int index);
 
 DynamicVectorClass<TActionClass *> Actions;
 
 void __fastcall Load_Interface_Art(void);
 void __fastcall Free_Interface_Art(void);
 void __fastcall Toggle_Display_Mode(bool enable);
-void __fastcall Play_Movie(VQType movie, ThemeType theme, bool a, bool b, bool c);
+void __fastcall Play_Movie(VQType movie, ThemeType theme, bool clrscrn_after, bool stretch, bool clrscrn_before);
 
-void __fastcall FUN_00750F40(Coord const * coord, int mask);
+void __fastcall Sound_Stop_At(Coord const * coord, int mask);
 void __fastcall Play_Ingame_Movie(VQType movie, bool pause);
 
 void __fastcall Lock_Scenario_Input(void);
-extern bool UserInputLocked;
-void __fastcall FUN_007315A0(void);
+extern bool IgnoreInput;
+void __fastcall Center_On_Base(void);
 
 VoxType __fastcall Vox_From_Name(char const * name);
 
@@ -188,70 +208,70 @@ void TActionClass::Detach(AbstractClass const * target, bool all)
 // FUNCTION: GAMEMD 0x006DD300
 void TActionClass::Build_INI_Entry(char * ptr) const
 {
-	int mode = GetMode(Action);
+	int mode = Action_Needs(Action);
 	int val = Data.Value;
-	int type = 0;
+	int type = PARAM_CODE_OTHER;
 	char const * str = NULL;
-	int extra2 = 0;
-	int extra1 = 0;
+	int super = 0;
+	int amount = 0;
 
-	if (mode == 0x2f) {
-		type = 9;
+	if (mode == NEED_BUILDING_AND_NUMBER) {
+		type = PARAM_CODE_NUMBER_AND_TECHNO;
 		str = TechnoID;
-	} else if (mode == 0x2e) {
-		type = 0xb;
-		extra2 = val;
-		extra1 = Value2;
-	} else if (mode == 0x2b) {
-		type = 9;
+	} else if (mode == NEED_NUMBER_AND_SUPER) {
+		type = PARAM_CODE_NUMBER_AND_SUPER;
+		super = val;
+		amount = Value2;
+	} else if (mode == NEED_NUMBER_AND_TECHNO) {
+		type = PARAM_CODE_NUMBER_AND_TECHNO;
 		str = TechnoID;
-	} else if (mode == 0x2d) {
-		type = 0xa;
+	} else if (mode == NEED_BUILDING_AND_LOCATION) {
+		type = PARAM_CODE_BUILDING_AND_LOCATION;
 		str = TechnoID;
-	} else if (Team != NULL && mode == 0x28) {
+	} else if (Team != NULL && mode == NEED_TEAM_AND_TIME) {
 		val = Team->HeapID;
-		type = 5;
+		type = PARAM_CODE_TEAM_AND_TIME;
 		str = Team->IniName;
-	} else if (Team != NULL && (mode == 0xc || mode == 0x22)) {
+	} else if (Team != NULL && (mode == NEED_TEAM || mode == NEED_TEAM_AND_LOCATION)) {
 		val = Team->HeapID;
-		type = 1;
+		type = PARAM_CODE_TEAM;
 		str = Team->IniName;
-	} else if (Trigger != NULL && mode == 0xb) {
+	} else if (Trigger != NULL && mode == NEED_TRIGGER) {
 		val = Trigger->HeapID;
-		type = 2;
+		type = PARAM_CODE_TRIGGER;
 		str = Trigger->IniName;
-	} else if (Tag != NULL && mode == 0x1a) {
+	} else if (Tag != NULL && mode == NEED_TAG) {
 		val = Tag->HeapID;
-		type = 3;
+		type = PARAM_CODE_TAG;
 		str = Tag->IniName;
-	} else if (mode == 0x27) {
-		type = 4;
+	} else if (mode == NEED_TEXT) {
+		type = PARAM_CODE_TEXT;
 		str = Text;
 		if (!*str || !str) {
 			str = "-1";
 		}
-	} else if (mode == 4) {
-		type = 6;
+	} else if (mode == NEED_SPEECH) {
+		type = PARAM_CODE_SPEECH;
 		str = Speech_Name((VoxType)val);
-	} else if (mode == 3 || mode == 0x26) {
-		type = 7;
+	} else if (mode == NEED_SOUND || mode == NEED_SOUND_AND_LOCATION) {
+		type = PARAM_CODE_SOUND;
 		str = Voc_Name(val);
-	} else if (mode == 1) {
-		type = 8;
-		str = Theme.GetID((ThemeType)val);
+	} else if (mode == NEED_THEME) {
+		type = PARAM_CODE_THEME;
+		str = Theme.INI_Name((ThemeType)val);
 	}
 
 	ptr += strlen(ptr);
-	if (type == 0xb) {
-		sprintf(ptr, "%d,%d,%d,%d,%d,%d,%d,%d", Action, type, extra2, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, extra1);
-	} else if (type == 0xa) {
+	if (type == PARAM_CODE_NUMBER_AND_SUPER) {
+		sprintf(ptr, "%d,%d,%d,%d,%d,%d,%d,%d", Action, type, super, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, amount);
+	} else if (type == PARAM_CODE_BUILDING_AND_LOCATION) {
 		sprintf(ptr, "%d,%d,%s,%d,%d,%d,%d,%s", Action, type, str, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, Waypoint_To_Name(EffectLocation));
-	} else if (type == 5 || type == 9) {
+	} else if (type == PARAM_CODE_TEAM_AND_TIME || type == PARAM_CODE_NUMBER_AND_TECHNO) {
 		sprintf(ptr, "%d,%d,%s,%d,%d,%d,%d,%d", Action, type, str, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, Data.Value);
-	} else if (type != 0) {
+	} else if (type != PARAM_CODE_OTHER) {
 		sprintf(ptr, "%d,%d,%s,%d,%d,%d,%d,%s", Action, type, str, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, Waypoint_To_Name(EffectLocation));
 	} else {
-		sprintf(ptr, "%d,%d,%d,%d,%d,%d,%d,%s", Action, 0, val, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, Waypoint_To_Name(EffectLocation));
+		sprintf(ptr, "%d,%d,%d,%d,%d,%d,%d,%s", Action, PARAM_CODE_OTHER, val, TriggerRect.X, TriggerRect.Y, TriggerRect.Width, TriggerRect.Height, Waypoint_To_Name(EffectLocation));
 	}
 }
 
@@ -265,13 +285,13 @@ void TActionClass::Read_INI(void)
 	int val = atoi(text);
 
 	switch (code) {
-		case 0:
-		case 11:
+		case PARAM_CODE_OTHER:
+		case PARAM_CODE_NUMBER_AND_SUPER:
 			Data.Value = val;
 			break;
 
-		case 1:
-		case 5:
+		case PARAM_CODE_TEAM:
+		case PARAM_CODE_TEAM_AND_TIME:
 			if (val == -1) {
 				Team = NULL;
 			} else if (strlen(text) < 3) {
@@ -281,7 +301,7 @@ void TActionClass::Read_INI(void)
 			}
 			break;
 
-		case 2:
+		case PARAM_CODE_TRIGGER:
 			if (val == -1) {
 				Trigger = NULL;
 			} else if (strlen(text) < 3) {
@@ -291,7 +311,7 @@ void TActionClass::Read_INI(void)
 			}
 			break;
 
-		case 3:
+		case PARAM_CODE_TAG:
 			if (val == -1) {
 				Tag = NULL;
 			} else if (strlen(text) < 3) {
@@ -301,7 +321,7 @@ void TActionClass::Read_INI(void)
 			}
 			break;
 
-		case 4:
+		case PARAM_CODE_TEXT:
 			if (val == -1) {
 				Text[0] = 0;
 			} else {
@@ -312,8 +332,8 @@ void TActionClass::Read_INI(void)
 						src++;
 					}
 					if (*src) {
-						strncpy(Text, src, 0x1f);
-						Text[0x1f] = 0;
+						strncpy(Text, src, sizeof(Text) - 1);
+						Text[sizeof(Text) - 1] = 0;
 						int len = strlen(Text);
 						while (len != 0 && (unsigned char)Text[len - 1] <= ' ') {
 							len--;
@@ -324,20 +344,20 @@ void TActionClass::Read_INI(void)
 			}
 			break;
 
-		case 6:
+		case PARAM_CODE_SPEECH:
 			Data.Value = Vox_From_Name(text);
 			break;
 
-		case 7:
-			Data.Value = VocClass::FindIndex(text);
+		case PARAM_CODE_SOUND:
+			Data.Value = VocClass::From_Name(text);
 			break;
 
-		case 8:
+		case PARAM_CODE_THEME:
 			Data.Value = Theme.From_Name(text);
 			break;
 
-		case 9:
-		case 10:
+		case PARAM_CODE_NUMBER_AND_TECHNO:
+		case PARAM_CODE_BUILDING_AND_LOCATION:
 			TechnoID = TStringID<24>(text);
 			break;
 	}
@@ -348,11 +368,11 @@ void TActionClass::Read_INI(void)
 	TriggerRect.Height = atoi(strtok(NULL, ","));
 	char * temp = strtok(NULL, ",");
 	if (temp != NULL) {
-		if (code == 5) {
+		if (code == PARAM_CODE_TEAM_AND_TIME) {
 			Data.Value = atoi(temp);
-		} else if (code == 9) {
+		} else if (code == PARAM_CODE_NUMBER_AND_TECHNO) {
 			Data.Value = atoi(temp);
-		} else if (code == 0xb) {
+		} else if (code == PARAM_CODE_NUMBER_AND_SUPER) {
 			Value2 = atoi(temp);
 		} else {
 			EffectLocation = Waypoint_From_Name(temp);
@@ -370,150 +390,150 @@ bool TActionClass::operator() (HouseClass * house, ObjectClass * object, Trigger
 	}
 
 	switch (Action) {
-		case 97: success = TAction_TOGGLE_TRAIN_CARGO(house, object, trig, cell); break;
-		case 94: success = TAction_ION_CANNON(house, object, trig, cell); break;
-		case 95: success = TAction_MULTI_MISSILE(house, object, trig, cell); break;
-		case 102: success = TAction_LIGHTNING_STORM(house, object, trig, cell); break;
-		case 96: success = TAction_CHEM_MISSILE(house, object, trig, cell); break;
-		case 39:
-		case 92:
-		case 93: success = TAction_DEACTIVATE_FIRESTORM(house, object, trig, cell); break;
-		case 91: success = TAction_GO_BERZERK(house, object, trig, cell); break;
-		case 81: success = TAction_WAKEUP_SELF(house, object, trig, cell); break;
-		case 85: success = TAction_VEIN_GROWTH(house, object, trig, cell); break;
-		case 86: success = TAction_TIB_GROWTH(house, object, trig, cell); break;
-		case 87: success = TAction_ICE_GROWTH(house, object, trig, cell); break;
-		case 82: success = TAction_WAKEUP_ALL_SLEEP(house, object, trig, cell); break;
-		case 83: success = TAction_WAKEUP_ALL_HARMLESS(house, object, trig, cell); break;
-		case 84: success = TAction_WAKEUP_GROUP(house, object, trig, cell); break;
-		case 67: success = TAction_ANNOUNCE_WIN(house, object, trig, cell); break;
-		case 68: success = TAction_ANNOUNCE_LOSE(house, object, trig, cell); break;
-		case 69: success = TAction_FORCE_END(house, object, trig, cell); break;
-		case 63: success = TAction_DAMAGE(house, object, trig, cell); break;
-		case 64: success = TAction_LIGHT_SMALL(house, object, trig, cell); break;
-		case 65: success = TAction_LIGHT_MEDIUM(house, object, trig, cell); break;
-		case 66: success = TAction_LIGHT_LARGE(house, object, trig, cell); break;
-		case 60: success = TAction_SELL_ATTACHED(house, object, trig, cell); break;
-		case 61: success = TAction_TURN_OFF_ATTACHED(house, object, trig, cell); break;
-		case 62: success = TAction_TURN_ON_ATTACHED(house, object, trig, cell); break;
-		case 14: success = TAction_CHANGE_HOUSE(house, object, trig, cell); break;
-		case 36: success = TAction_ALL_CHANGE_HOUSE(house, object, trig, cell); break;
-		case 11: success = TAction_TEXT_TRIGGER(house, object, trig, cell); break;
-		case 37: success = TAction_MAKE_ALLY(house, object, trig, cell); break;
-		case 38: success = TAction_MAKE_ENEMY(house, object, trig, cell); break;
-		case 35: success = TAction_PREFERRED_TARGET(house, object, trig, cell); break;
-		case 30: success = TAction_BASE_BUILDING(house, object, trig, cell); break;
-		case 31: success = TAction_CREEP_SHADOW(house, object, trig, cell); break;
-		case 28: success = TAction_SET_GLOBAL(house, object, trig, cell); break;
-		case 29: success = TAction_CLEAR_GLOBAL(house, object, trig, cell); break;
-		case 59: success = TAction_REDUCE_TIBERIUM(house, object, trig, cell); break;
-		case 17: success = TAction_REVEAL_SOME(house, object, trig, cell); break;
-		case 18: success = TAction_REVEAL_ZONE(house, object, trig, cell); break;
-		case 16: success = TAction_REVEAL_ALL(house, object, trig, cell); break;
-		case 23: success = TAction_START_TIMER(house, object, trig, cell); break;
-		case 24: success = TAction_STOP_TIMER(house, object, trig, cell); break;
-		case 25: success = TAction_ADD_TIMER(house, object, trig, cell); break;
-		case 26: success = TAction_SUB_TIMER(house, object, trig, cell); break;
-		case 27: success = TAction_SET_TIMER(house, object, trig, cell); break;
-		case 103: success = TAction_SET_TIMER_TEXT(house, object, trig, cell); break;
-		case 10: success = TAction_PLAY_MOVIE(house, object, trig, cell); break;
-		case 19: success = TAction_PLAY_SOUND(house, object, trig, cell); break;
-		case 98: success = TAction_PLAY_SOUND_RANDOM(house, object, trig, cell); break;
-		case 99: success = TAction_PLAY_SOUND_AT(house, object, trig, cell); break;
-		case 101: success = TAction_REVEAL_AROUND_WAYPOINT(house, object, trig, cell); break;
-		case 20: success = TAction_PLAY_MUSIC(house, object, trig, cell); break;
-		case 21: success = TAction_PLAY_SPEECH(house, object, trig, cell); break;
-		case 33: success = TAction_1_SPECIAL(house, object, trig, cell); break;
-		case 34: success = TAction_FULL_SPECIAL(house, object, trig, cell); break;
-		case 8: success = TAction_DZ(house, object, trig, cell); break;
-		case 1: success = TAction_WIN(house, object, trig, cell); break;
-		case 2: success = TAction_LOSE(house, object, trig, cell); break;
-		case 3: success = TAction_BEGIN_PRODUCTION(house, object, trig, cell); break;
-		case 9: success = TAction_FIRE_SALE(house, object, trig, cell); break;
-		case 13: success = TAction_AUTOCREATE(house, object, trig, cell); break;
-		case 4: success = TAction_CREATE_TEAM(house, object, trig, cell); break;
-		case 5: success = TAction_DESTROY_TEAM(house, object, trig, cell); break;
-		case 7: success = TAction_SPAWN_TEAM(house, object, trig, cell); break;
-		case 80: success = TAction_SPAWN_TEAM_AT_WP(house, object, trig, cell); break;
-		case 6: success = TAction_ALL_HUNT(house, object, trig, cell); break;
-		case 32: success = TAction_DESTROY_OBJECT(house, object, trig, cell); break;
-		case 40: success = TAction_RESIZE_PLAYER_VIEW(house, object, trig, cell); break;
-		case 41: success = TAction_PLAY_ANIM(house, object, trig, cell); break;
-		case 42: success = TAction_DO_EXPLOSION(house, object, trig, cell); break;
-		case 43: success = TAction_METEOR_IMPACT(house, object, trig, cell); break;
-		case 44: success = TAction_ION_STORM_START(house, object, trig, cell); break;
-		case 45: success = TAction_ION_STORM_STOP(house, object, trig, cell); break;
-		case 46: success = TAction_CLEAR_MODES(house, object, trig, cell); break;
-		case 47: success = TAction_UNLOCK_INPUT(house, object, trig, cell); break;
-		case 48: success = TAction_CENTER_VIEWPOINT(house, object, trig, cell); break;
-		case 49: success = TAction_ZOOM_IN(house, object, trig, cell); break;
-		case 50: success = TAction_ZOOM_OUT(house, object, trig, cell); break;
-		case 51: success = TAction_RESHROUD(house, object, trig, cell); break;
-		case 52: success = TAction_CHANGE_SPOTLIGHT_BEHAVIOR(house, object, trig, cell); break;
-		case 12: success = TAction_DESTROY_TRIGGER(house, object, trig, cell); break;
-		case 70: success = TAction_DESTROY_TAG(house, object, trig, cell); break;
-		case 22: success = TAction_FORCE_TRIGGER(house, object, trig, cell); break;
-		case 53: success = TAction_ENABLE_TRIGGER(house, object, trig, cell); break;
-		case 54: success = TAction_DISABLE_TRIGGER(house, object, trig, cell); break;
-		case 55: success = TAction_RADAR_EVENT(house, object, trig, cell); break;
-		case 56: success = TAction_SET_LOCAL(house, object, trig, cell); break;
-		case 57: success = TAction_CLEAR_LOCAL(house, object, trig, cell); break;
-		case 58: success = TAction_METEOR_SHOWER(house, object, trig, cell); break;
-		case 71: success = TAction_SET_AMBIENT_STEP(house, object, trig, cell); break;
-		case 72: success = TAction_SET_AMBIENT_RATE(house, object, trig, cell); break;
-		case 73: success = TAction_SET_AMBIENT_LIGHT(house, object, trig, cell); break;
-		case 74: success = TAction_BEGIN_AI_TRIGGERS(house, object, trig, cell); break;
-		case 75: success = TAction_STOP_AI_TRIGGERS(house, object, trig, cell); break;
-		case 76: success = TAction_SET_AI_TRIGGER_TEAM_RATIO(house, object, trig, cell); break;
-		case 77: success = TAction_SET_TEAM_AIRCRAFT_RATIO(house, object, trig, cell); break;
-		case 78: success = TAction_SET_TEAM_INFANTRY_RATIO(house, object, trig, cell); break;
-		case 79: success = TAction_SET_TEAM_UNIT_RATIO(house, object, trig, cell); break;
-		case 88: success = TAction_PARTICLE_ANIM(house, object, trig, cell); break;
-		case 89: success = TAction_REMOVE_PARTICLE_ANIM(house, object, trig, cell); break;
-		case 90: success = TAction_ION_LIGHTNING_STRIKE(house, object, trig, cell); break;
-		case 100: success = TAction_PLAY_INGAME_MOVIE(house, object, trig, cell); break;
-		case 104: success = TAction_FLASH_TEAM(house, object, trig, cell); break;
-		case 105: success = TAction_TALK_BUBBLE(house, object, trig, cell); break;
-		case 106: success = TAction_SET_TECH_LEVEL(house, object, trig, cell); break;
-		case 107: success = TAction_CHRONO_IN_TEAM(house, object, trig, cell); break;
-		case 108: success = TAction_CREATE_CRATE(house, object, trig, cell); break;
-		case 109: success = TAction_IRON_CURTAIN(house, object, trig, cell); break;
-		case 110: success = TAction_PAUSE_SCENARIO(house, object, trig, cell); break;
-		case 111: success = TAction_EJECT_OCCUPANTS(house, object, trig, cell); break;
-		case 112: success = TAction_JUMP_VIEWPOINT(house, object, trig, cell); break;
-		case 113: success = TAction_CHEER(house, object, trig, cell); break;
-		case 114: success = TAction_SWITCH_TAB(house, object, trig, cell); break;
-		case 115: success = TAction_FlashCameo(house, object, trig, cell); break;
-		case 116: success = TAction_STOP_SOUND_AT(house, object, trig, cell); break;
-		case 117: success = TAction_PLAY_INGAME_MOVIE_PAUSE(house, object, trig, cell); break;
-		case 118: success = TAction_CLEAR_SMUDGES(house, object, trig, cell); break;
-		case 119: success = TAction_DESTROY_ALL_OBJECTS(house, object, trig, cell); break;
-		case 120: success = TAction_DESTROY_ALL_BUILDINGS(house, object, trig, cell); break;
-		case 121: success = TAction_DESTROY_ALL_NON_NAVAL_UNITS(house, object, trig, cell); break;
-		case 122: success = TAction_DESTROY_ALL_NAVAL_UNITS(house, object, trig, cell); break;
-		case 123: success = TAction_MIND_CONTROL_BUILDINGS(house, object, trig, cell); break;
-		case 124: success = TAction_RELINQUISH_BUILDINGS(house, object, trig, cell); break;
-		case 125: success = TAction_CreateBuildingAt(house, object, trig, cell); break;
-		case 126: success = TAction_RESTORE_STARTING_UNITS(house, object, trig, cell); break;
-		case 127: success = TAction_SET_CHRONO_SCREEN_EFFECT(house, object, trig, cell); break;
-		case 128: success = TAction_TELEPORT_HOUSE(house, object, trig, cell); break;
-		case 129: success = TAction_SetSWChargeLevel(house, object, trig, cell); break;
-		case 130: success = TAction_RESTORE_STARTING_BUILDINGS(house, object, trig, cell); break;
-		case 131: success = TAction_FlashBuildingsOfType(house, object, trig, cell); break;
-		case 132: success = TAction_SetSWRechargeTime(house, object, trig, cell); break;
-		case 133: success = TAction_ResetSWRechargeTime(house, object, trig, cell); break;
-		case 134: success = TAction_ResetSW(house, object, trig, cell); break;
-		case 135: success = TAction_SetPreferredTargetCell(house, object, trig, cell); break;
-		case 136: success = TAction_ResetTargetCell(house, object, trig, cell); break;
-		case 137: success = TAction_SetBaseCenter(house, object, trig, cell); break;
-		case 138: success = TAction_ResetBaseCenter(house, object, trig, cell); break;
-		case 139: success = TAction_RADAR_BLACKOUT(house, object, trig, cell); break;
-		case 140: success = TAction_SetDefenseCell(house, object, trig, cell); break;
-		case 141: success = TAction_ResetDefenseCell(house, object, trig, cell); break;
-		case 142: success = TAction_SET_TINT_RED(house, object, trig, cell); break;
-		case 143: success = TAction_SET_TINT_GREEN(house, object, trig, cell); break;
-		case 144: success = TAction_SET_TINT_BLUE(house, object, trig, cell); break;
-		case 145: success = TAction_CENTER_ON_BASE(house, object, trig, cell); break;
+		case TACTION_TOGGLE_TRAIN_CARGO: success = TAction_TOGGLE_TRAIN_CARGO(house, object, trig, cell); break;
+		case TACTION_ION_CANNON: success = TAction_ION_CANNON(house, object, trig, cell); break;
+		case TACTION_MULTI_MISSILE: success = TAction_MULTI_MISSILE(house, object, trig, cell); break;
+		case TACTION_LIGHTNING_STORM: success = TAction_LIGHTNING_STORM(house, object, trig, cell); break;
+		case TACTION_CHEM_MISSILE: success = TAction_CHEM_MISSILE(house, object, trig, cell); break;
+		case TACTION_CHANGE_ZOOM:
+		case TACTION_ACTIVATE_FIRESTORM:
+		case TACTION_DEACTIVATE_FIRESTORM: success = TAction_DEACTIVATE_FIRESTORM(house, object, trig, cell); break;
+		case TACTION_GO_BERZERK: success = TAction_GO_BERZERK(house, object, trig, cell); break;
+		case TACTION_WAKEUP_SELF: success = TAction_WAKEUP_SELF(house, object, trig, cell); break;
+		case TACTION_VEIN_GROWTH: success = TAction_VEIN_GROWTH(house, object, trig, cell); break;
+		case TACTION_TIB_GROWTH: success = TAction_TIB_GROWTH(house, object, trig, cell); break;
+		case TACTION_ICE_GROWTH: success = TAction_ICE_GROWTH(house, object, trig, cell); break;
+		case TACTION_WAKEUP_ALL_SLEEP: success = TAction_WAKEUP_ALL_SLEEP(house, object, trig, cell); break;
+		case TACTION_WAKEUP_ALL_HARMLESS: success = TAction_WAKEUP_ALL_HARMLESS(house, object, trig, cell); break;
+		case TACTION_WAKEUP_GROUP: success = TAction_WAKEUP_GROUP(house, object, trig, cell); break;
+		case TACTION_ANNOUNCE_WIN: success = TAction_ANNOUNCE_WIN(house, object, trig, cell); break;
+		case TACTION_ANNOUNCE_LOSE: success = TAction_ANNOUNCE_LOSE(house, object, trig, cell); break;
+		case TACTION_FORCE_END: success = TAction_FORCE_END(house, object, trig, cell); break;
+		case TACTION_DAMAGE: success = TAction_DAMAGE(house, object, trig, cell); break;
+		case TACTION_LIGHT_SMALL: success = TAction_LIGHT_SMALL(house, object, trig, cell); break;
+		case TACTION_LIGHT_MEDIUM: success = TAction_LIGHT_MEDIUM(house, object, trig, cell); break;
+		case TACTION_LIGHT_LARGE: success = TAction_LIGHT_LARGE(house, object, trig, cell); break;
+		case TACTION_SELL_ATTACHED: success = TAction_SELL_ATTACHED(house, object, trig, cell); break;
+		case TACTION_TURN_OFF_ATTACHED: success = TAction_TURN_OFF_ATTACHED(house, object, trig, cell); break;
+		case TACTION_TURN_ON_ATTACHED: success = TAction_TURN_ON_ATTACHED(house, object, trig, cell); break;
+		case TACTION_CHANGE_HOUSE: success = TAction_CHANGE_HOUSE(house, object, trig, cell); break;
+		case TACTION_ALL_CHANGE_HOUSE: success = TAction_ALL_CHANGE_HOUSE(house, object, trig, cell); break;
+		case TACTION_TEXT_TRIGGER: success = TAction_TEXT_TRIGGER(house, object, trig, cell); break;
+		case TACTION_MAKE_ALLY: success = TAction_MAKE_ALLY(house, object, trig, cell); break;
+		case TACTION_MAKE_ENEMY: success = TAction_MAKE_ENEMY(house, object, trig, cell); break;
+		case TACTION_PREFERRED_TARGET: success = TAction_PREFERRED_TARGET(house, object, trig, cell); break;
+		case TACTION_BASE_BUILDING: success = TAction_BASE_BUILDING(house, object, trig, cell); break;
+		case TACTION_CREEP_SHADOW: success = TAction_CREEP_SHADOW(house, object, trig, cell); break;
+		case TACTION_SET_GLOBAL: success = TAction_SET_GLOBAL(house, object, trig, cell); break;
+		case TACTION_CLEAR_GLOBAL: success = TAction_CLEAR_GLOBAL(house, object, trig, cell); break;
+		case TACTION_REDUCE_TIBERIUM: success = TAction_REDUCE_TIBERIUM(house, object, trig, cell); break;
+		case TACTION_REVEAL_SOME: success = TAction_REVEAL_SOME(house, object, trig, cell); break;
+		case TACTION_REVEAL_ZONE: success = TAction_REVEAL_ZONE(house, object, trig, cell); break;
+		case TACTION_REVEAL_ALL: success = TAction_REVEAL_ALL(house, object, trig, cell); break;
+		case TACTION_START_TIMER: success = TAction_START_TIMER(house, object, trig, cell); break;
+		case TACTION_STOP_TIMER: success = TAction_STOP_TIMER(house, object, trig, cell); break;
+		case TACTION_ADD_TIMER: success = TAction_ADD_TIMER(house, object, trig, cell); break;
+		case TACTION_SUB_TIMER: success = TAction_SUB_TIMER(house, object, trig, cell); break;
+		case TACTION_SET_TIMER: success = TAction_SET_TIMER(house, object, trig, cell); break;
+		case TACTION_SET_TIMER_TEXT: success = TAction_SET_TIMER_TEXT(house, object, trig, cell); break;
+		case TACTION_PLAY_MOVIE: success = TAction_PLAY_MOVIE(house, object, trig, cell); break;
+		case TACTION_PLAY_SOUND: success = TAction_PLAY_SOUND(house, object, trig, cell); break;
+		case TACTION_PLAY_SOUND_RANDOM: success = TAction_PLAY_SOUND_RANDOM(house, object, trig, cell); break;
+		case TACTION_PLAY_SOUND_AT: success = TAction_PLAY_SOUND_AT(house, object, trig, cell); break;
+		case TACTION_REVEAL_AROUND_WAYPOINT: success = TAction_REVEAL_AROUND_WAYPOINT(house, object, trig, cell); break;
+		case TACTION_PLAY_MUSIC: success = TAction_PLAY_MUSIC(house, object, trig, cell); break;
+		case TACTION_PLAY_SPEECH: success = TAction_PLAY_SPEECH(house, object, trig, cell); break;
+		case TACTION_1_SPECIAL: success = TAction_1_SPECIAL(house, object, trig, cell); break;
+		case TACTION_FULL_SPECIAL: success = TAction_FULL_SPECIAL(house, object, trig, cell); break;
+		case TACTION_DZ: success = TAction_DZ(house, object, trig, cell); break;
+		case TACTION_WIN: success = TAction_WIN(house, object, trig, cell); break;
+		case TACTION_LOSE: success = TAction_LOSE(house, object, trig, cell); break;
+		case TACTION_BEGIN_PRODUCTION: success = TAction_BEGIN_PRODUCTION(house, object, trig, cell); break;
+		case TACTION_FIRE_SALE: success = TAction_FIRE_SALE(house, object, trig, cell); break;
+		case TACTION_AUTOCREATE: success = TAction_AUTOCREATE(house, object, trig, cell); break;
+		case TACTION_CREATE_TEAM: success = TAction_CREATE_TEAM(house, object, trig, cell); break;
+		case TACTION_DESTROY_TEAM: success = TAction_DESTROY_TEAM(house, object, trig, cell); break;
+		case TACTION_REINFORCEMENTS: success = TAction_REINFORCEMENTS(house, object, trig, cell); break;
+		case TACTION_REINFORCEMENTS_SPECIAL: success = TAction_REINFORCEMENTS_SPECIAL(house, object, trig, cell); break;
+		case TACTION_ALL_HUNT: success = TAction_ALL_HUNT(house, object, trig, cell); break;
+		case TACTION_DESTROY_OBJECT: success = TAction_DESTROY_OBJECT(house, object, trig, cell); break;
+		case TACTION_RESIZE_PLAYER_VIEW: success = TAction_RESIZE_PLAYER_VIEW(house, object, trig, cell); break;
+		case TACTION_PLAY_ANIM: success = TAction_PLAY_ANIM(house, object, trig, cell); break;
+		case TACTION_DO_EXPLOSION: success = TAction_DO_EXPLOSION(house, object, trig, cell); break;
+		case TACTION_METEOR_IMPACT: success = TAction_METEOR_IMPACT(house, object, trig, cell); break;
+		case TACTION_ION_STORM_START: success = TAction_ION_STORM_START(house, object, trig, cell); break;
+		case TACTION_ION_STORM_STOP: success = TAction_ION_STORM_STOP(house, object, trig, cell); break;
+		case TACTION_LOCK_INPUT: success = TAction_CLEAR_MODES(house, object, trig, cell); break;
+		case TACTION_UNLOCK_INPUT: success = TAction_UNLOCK_INPUT(house, object, trig, cell); break;
+		case TACTION_CENTER_VIEWPOINT: success = TAction_CENTER_VIEWPOINT(house, object, trig, cell); break;
+		case TACTION_ZOOM_IN: success = TAction_ZOOM_IN(house, object, trig, cell); break;
+		case TACTION_ZOOM_OUT: success = TAction_ZOOM_OUT(house, object, trig, cell); break;
+		case TACTION_RESHROUD: success = TAction_RESHROUD(house, object, trig, cell); break;
+		case TACTION_CHANGE_SPOTLIGHT_BEHAVIOR: success = TAction_CHANGE_SPOTLIGHT_BEHAVIOR(house, object, trig, cell); break;
+		case TACTION_DESTROY_TRIGGER: success = TAction_DESTROY_TRIGGER(house, object, trig, cell); break;
+		case TACTION_DESTROY_TAG: success = TAction_DESTROY_TAG(house, object, trig, cell); break;
+		case TACTION_FORCE_TRIGGER: success = TAction_FORCE_TRIGGER(house, object, trig, cell); break;
+		case TACTION_ENABLE_TRIGGER: success = TAction_ENABLE_TRIGGER(house, object, trig, cell); break;
+		case TACTION_DISABLE_TRIGGER: success = TAction_DISABLE_TRIGGER(house, object, trig, cell); break;
+		case TACTION_RADAR_EVENT: success = TAction_RADAR_EVENT(house, object, trig, cell); break;
+		case TACTION_SET_LOCAL: success = TAction_SET_LOCAL(house, object, trig, cell); break;
+		case TACTION_CLEAR_LOCAL: success = TAction_CLEAR_LOCAL(house, object, trig, cell); break;
+		case TACTION_METEOR_SHOWER: success = TAction_METEOR_SHOWER(house, object, trig, cell); break;
+		case TACTION_SET_AMBIENT_STEP: success = TAction_SET_AMBIENT_STEP(house, object, trig, cell); break;
+		case TACTION_SET_AMBIENT_RATE: success = TAction_SET_AMBIENT_RATE(house, object, trig, cell); break;
+		case TACTION_SET_AMBIENT_LIGHT: success = TAction_SET_AMBIENT_LIGHT(house, object, trig, cell); break;
+		case TACTION_BEGIN_AI_TRIGGERS: success = TAction_BEGIN_AI_TRIGGERS(house, object, trig, cell); break;
+		case TACTION_STOP_AI_TRIGGERS: success = TAction_STOP_AI_TRIGGERS(house, object, trig, cell); break;
+		case TACTION_SET_AI_TRIGGER_TEAM_RATIO: success = TAction_SET_AI_TRIGGER_TEAM_RATIO(house, object, trig, cell); break;
+		case TACTION_SET_TEAM_AIRCRAFT_RATIO: success = TAction_SET_TEAM_AIRCRAFT_RATIO(house, object, trig, cell); break;
+		case TACTION_SET_TEAM_INFANTRY_RATIO: success = TAction_SET_TEAM_INFANTRY_RATIO(house, object, trig, cell); break;
+		case TACTION_SET_TEAM_UNIT_RATIO: success = TAction_SET_TEAM_UNIT_RATIO(house, object, trig, cell); break;
+		case TACTION_PARTICLE_ANIM: success = TAction_PARTICLE_ANIM(house, object, trig, cell); break;
+		case TACTION_REMOVE_PARTICLE_ANIM: success = TAction_REMOVE_PARTICLE_ANIM(house, object, trig, cell); break;
+		case TACTION_ION_LIGHTNING_STRIKE: success = TAction_ION_LIGHTNING_STRIKE(house, object, trig, cell); break;
+		case TACTION_PLAY_INGAME_MOVIE: success = TAction_PLAY_INGAME_MOVIE(house, object, trig, cell); break;
+		case TACTION_FLASH_TEAM: success = TAction_FLASH_TEAM(house, object, trig, cell); break;
+		case TACTION_TALK_BUBBLE: success = TAction_TALK_BUBBLE(house, object, trig, cell); break;
+		case TACTION_SET_TECH_LEVEL: success = TAction_SET_TECH_LEVEL(house, object, trig, cell); break;
+		case TACTION_CHRONO_IN_TEAM: success = TAction_CHRONO_IN_TEAM(house, object, trig, cell); break;
+		case TACTION_CREATE_CRATE: success = TAction_CREATE_CRATE(house, object, trig, cell); break;
+		case TACTION_IRON_CURTAIN: success = TAction_IRON_CURTAIN(house, object, trig, cell); break;
+		case TACTION_PAUSE_SCENARIO: success = TAction_PAUSE_SCENARIO(house, object, trig, cell); break;
+		case TACTION_EJECT_OCCUPANTS: success = TAction_EJECT_OCCUPANTS(house, object, trig, cell); break;
+		case TACTION_JUMP_VIEWPOINT: success = TAction_JUMP_VIEWPOINT(house, object, trig, cell); break;
+		case TACTION_CHEER: success = TAction_CHEER(house, object, trig, cell); break;
+		case TACTION_SWITCH_TAB: success = TAction_SWITCH_TAB(house, object, trig, cell); break;
+		case TACTION_FLASH_CAMEO: success = TAction_FlashCameo(house, object, trig, cell); break;
+		case TACTION_STOP_SOUND_AT: success = TAction_STOP_SOUND_AT(house, object, trig, cell); break;
+		case TACTION_PLAY_INGAME_MOVIE_PAUSE: success = TAction_PLAY_INGAME_MOVIE_PAUSE(house, object, trig, cell); break;
+		case TACTION_CLEAR_SMUDGES: success = TAction_CLEAR_SMUDGES(house, object, trig, cell); break;
+		case TACTION_DESTROY_ALL_OBJECTS: success = TAction_DESTROY_ALL_OBJECTS(house, object, trig, cell); break;
+		case TACTION_DESTROY_ALL_BUILDINGS: success = TAction_DESTROY_ALL_BUILDINGS(house, object, trig, cell); break;
+		case TACTION_DESTROY_ALL_NON_NAVAL_UNITS: success = TAction_DESTROY_ALL_NON_NAVAL_UNITS(house, object, trig, cell); break;
+		case TACTION_DESTROY_ALL_NAVAL_UNITS: success = TAction_DESTROY_ALL_NAVAL_UNITS(house, object, trig, cell); break;
+		case TACTION_MIND_CONTROL_BUILDINGS: success = TAction_MIND_CONTROL_BUILDINGS(house, object, trig, cell); break;
+		case TACTION_RELINQUISH_BUILDINGS: success = TAction_RELINQUISH_BUILDINGS(house, object, trig, cell); break;
+		case TACTION_CREATE_BUILDING_AT: success = TAction_CreateBuildingAt(house, object, trig, cell); break;
+		case TACTION_RESTORE_STARTING_UNITS: success = TAction_RESTORE_STARTING_UNITS(house, object, trig, cell); break;
+		case TACTION_SET_CHRONO_SCREEN_EFFECT: success = TAction_SET_CHRONO_SCREEN_EFFECT(house, object, trig, cell); break;
+		case TACTION_TELEPORT_HOUSE: success = TAction_TELEPORT_HOUSE(house, object, trig, cell); break;
+		case TACTION_SET_SW_CHARGE_LEVEL: success = TAction_SetSWChargeLevel(house, object, trig, cell); break;
+		case TACTION_RESTORE_STARTING_BUILDINGS: success = TAction_RESTORE_STARTING_BUILDINGS(house, object, trig, cell); break;
+		case TACTION_FLASH_BUILDINGS_OF_TYPE: success = TAction_FlashBuildingsOfType(house, object, trig, cell); break;
+		case TACTION_SET_SW_RECHARGE_TIME: success = TAction_SetSWRechargeTime(house, object, trig, cell); break;
+		case TACTION_RESET_SW_RECHARGE_TIME: success = TAction_ResetSWRechargeTime(house, object, trig, cell); break;
+		case TACTION_RESET_SW: success = TAction_ResetSW(house, object, trig, cell); break;
+		case TACTION_SET_PREFERRED_TARGET_CELL: success = TAction_SetPreferredTargetCell(house, object, trig, cell); break;
+		case TACTION_RESET_TARGET_CELL: success = TAction_ResetTargetCell(house, object, trig, cell); break;
+		case TACTION_SET_BASE_CENTER: success = TAction_SetBaseCenter(house, object, trig, cell); break;
+		case TACTION_RESET_BASE_CENTER: success = TAction_ResetBaseCenter(house, object, trig, cell); break;
+		case TACTION_RADAR_BLACKOUT: success = TAction_RADAR_BLACKOUT(house, object, trig, cell); break;
+		case TACTION_SET_DEFENSE_CELL: success = TAction_SetDefenseCell(house, object, trig, cell); break;
+		case TACTION_RESET_DEFENSE_CELL: success = TAction_ResetDefenseCell(house, object, trig, cell); break;
+		case TACTION_SET_TINT_RED: success = TAction_SET_TINT_RED(house, object, trig, cell); break;
+		case TACTION_SET_TINT_GREEN: success = TAction_SET_TINT_GREEN(house, object, trig, cell); break;
+		case TACTION_SET_TINT_BLUE: success = TAction_SET_TINT_BLUE(house, object, trig, cell); break;
+		case TACTION_CENTER_ON_BASE: success = TAction_CENTER_ON_BASE(house, object, trig, cell); break;
 
 		default:
 			break;
@@ -840,7 +860,7 @@ bool TActionClass::TAction_ALL_CHANGE_HOUSE(HouseClass * house, ObjectClass * , 
 			BuildingClass * building = (BuildingClass *)techno;
 			if (techno != NULL && techno->RTTI == RTTI_BUILDING && building->Class != NULL && (building->Class->IsPowered || building->Class->PoweredSpecial)) {
 				Technos[index2]->Captured(hptr, false);
-				building->FUN_004549B0();
+				building->Update_Power_State();
 				retval = true;
 			}
 		}
@@ -876,9 +896,9 @@ bool TActionClass::TAction_TEXT_TRIGGER(HouseClass * , ObjectClass * , TriggerCl
 {
 	char * label = Text[0] ? Text : NULL;
 	int side = Scen->PlayerSideIndex;
-	int scheme = Session.Color_Index_To_Scheme(side == 0 ? 2 : (side == 1 ? 1 : 5));
+	int scheme = Session.Color_Index_To_Scheme(side == SIDE_GDI ? 2 : (side == SIDE_NOD ? 1 : 5));
 	if (label != NULL) {
-		Session.Messages.Add_Message(NULL, 0, StringTable::LoadString(label, NULL, "D:\\ra2mdpost\\TAction.CPP", 1766), scheme, TextPrintType(0x4046), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
+		Session.Messages.Add_Message(NULL, 0, StringTable::LoadString(label, NULL, "D:\\ra2mdpost\\TAction.CPP", 1766), scheme, TextPrintType(TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 	}
 	return(true);
 }
@@ -928,7 +948,7 @@ bool TActionClass::TAction_BASE_BUILDING(HouseClass * house, ObjectClass * , Tri
 			house->Base.PlacementCenter = base_cell;
 		}
 		if (house->Base.Nodes.Count() == 0) {
-			house->FUN_0050C210();
+			house->Begin_Construction_At_Yard();
 		}
 	} else {
 		house->IsBaseBuilding = false;
@@ -965,11 +985,11 @@ bool TActionClass::TAction_REVEAL_SOME(HouseClass * , ObjectClass * , TriggerCla
 		int height = Map[waypoint].Height + ((Map[waypoint].IsUnderBridge || Map[waypoint].WasUnderBridge) ? BRIDGE_CELL_HEIGHT : 0);
 		{
 			Coord c1 = Coord(waypoint - Cell(height/2, height/2)) + Coord(0, 0, height * LEVEL_LEPTON_H);
-			Map.RevealArea2(&c1, Rule->RevealTriggerRadius, PlayerPtr, false, false, false, true, false);
+			Map.Sight_From(&c1, Rule->RevealTriggerRadius, PlayerPtr, false, false, false, true, false);
 		}
 		{
 			Coord c2 = Coord(waypoint - Cell(height/2, height/2)) + Coord(0, 0, height * LEVEL_LEPTON_H);
-			Map.RevealArea2(&c2, Rule->RevealTriggerRadius, PlayerPtr, false, false, false, true, true);
+			Map.Sight_From(&c2, Rule->RevealTriggerRadius, PlayerPtr, false, false, false, true, true);
 		}
 	}
 	return(true);
@@ -996,9 +1016,9 @@ bool TActionClass::TAction_REVEAL_ZONE(HouseClass * , ObjectClass * , TriggerCla
 			if (Map.Get_Cell_Zone(&cellptr->CellID, MZONE_CRUSHER) == zone) {
 				int height = cellptr->Height/2;
 				Coord c1 = Coord(cellptr->CellID - Cell(height/2, height/2)) + Coord(0, 0, height * LEVEL_LEPTON_H);
-				Map.RevealArea2(&c1, 2, PlayerPtr, false, false, false, true, false);
+				Map.Sight_From(&c1, 2, PlayerPtr, false, false, false, true, false);
 				Coord c2 = Coord(cellptr->CellID - Cell(height/2, height/2)) + Coord(0, 0, height * LEVEL_LEPTON_H);
-				Map.RevealArea2(&c2, 2, PlayerPtr, false, false, false, true, true);
+				Map.Sight_From(&c2, 2, PlayerPtr, false, false, false, true, true);
 			}
 			cellptr = Map.Local_Iterate();
 		}
@@ -1122,7 +1142,7 @@ bool TActionClass::TAction_PLAY_INGAME_MOVIE_PAUSE(HouseClass * , ObjectClass * 
 // FUNCTION: GAMEMD 0x006E1760
 bool TActionClass::TAction_PLAY_SOUND(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	VocClass::PlayGlobal(Data.Sound, 1.0f, 0x2000);
+	VocClass::PlayGlobal(Data.Sound, 1.0f, AUDIO_PAN_CENTER);
 	return(true);
 }
 
@@ -1177,9 +1197,9 @@ bool TActionClass::TAction_STOP_SOUND_AT(HouseClass * , ObjectClass * , TriggerC
 	Coord coord = Scen->Get_Waypoint_Coord(EffectLocation);
 	ObjectClass * object = Coord_Object(coord);
 	if (object != NULL) {
-		object->Set_Ambient_Sound(-1);
+		object->Set_Ambient_Sound(VOC_NONE);
 	} else {
-		FUN_00750F40(&coord, 1);
+		Sound_Stop_At(&coord, 1);
 	}
 	return(true);
 }
@@ -1188,7 +1208,7 @@ bool TActionClass::TAction_STOP_SOUND_AT(HouseClass * , ObjectClass * , TriggerC
 bool TActionClass::TAction_TELEPORT_HOUSE(HouseClass * house, ObjectClass * , TriggerClass * , Cell const & )
 {
 	Cell cell = Scen->Get_Waypoint_Cell(EffectLocation);
-	house->FUN_0050D6D0(cell);
+	house->Teleport_Units(cell);
 	return(true);
 }
 
@@ -1199,7 +1219,7 @@ bool TActionClass::TAction_REVEAL_AROUND_WAYPOINT(HouseClass * , ObjectClass * ,
 		Cell waypoint = Scen->Get_Waypoint_Cell(Data.Value);
 		int height = Map[waypoint].Height + ((Map[waypoint].IsUnderBridge || Map[waypoint].WasUnderBridge) ? BRIDGE_CELL_HEIGHT : 0);
 		Map.Shroud_Gap_Area(Coord(waypoint - Cell(height/2, height/2)) + Coord(0, 0, height * LEVEL_LEPTON_H), Rule->RevealTriggerRadius);
-		Map.FUN_00578100();
+		Map.Refresh_Shroud();
 	}
 	return(true);
 }
@@ -1214,14 +1234,14 @@ bool TActionClass::TAction_PLAY_MUSIC(HouseClass * , ObjectClass * , TriggerClas
 // FUNCTION: GAMEMD 0x006E1BB0
 bool TActionClass::TAction_PLAY_SPEECH(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	VoxClass::PlayIndex(Data.Speech, 2, -1);
+	VoxClass::PlayIndex(Data.Speech, VOX_TYPE_INTERRUPT, -1);
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x006E1BD0
 bool TActionClass::TAction_1_SPECIAL(HouseClass * house, ObjectClass * , TriggerClass * , Cell const & )
 {
-	house->SuperWeapon[Data.Special]->Grant(true, false, false);
+	house->SuperWeapon[Data.Special]->Enable(true, false, false);
 
 	if (PlayerPtr == house) {
 		Map.Add(RTTI_SPECIAL, Data.Special);
@@ -1233,7 +1253,7 @@ bool TActionClass::TAction_1_SPECIAL(HouseClass * house, ObjectClass * , Trigger
 // FUNCTION: GAMEMD 0x006E1C40
 bool TActionClass::TAction_FULL_SPECIAL(HouseClass * house, ObjectClass * , TriggerClass * , Cell const & )
 {
-	house->SuperWeapon[Data.Special]->Grant(false, false, false);
+	house->SuperWeapon[Data.Special]->Enable(false, false, false);
 	house->SuperWeapon[Data.Special]->NeedsBuilding = false;
 
 	if (PlayerPtr == house) {
@@ -1328,7 +1348,7 @@ bool TActionClass::TAction_DESTROY_TEAM(HouseClass * , ObjectClass * , TriggerCl
 }
 
 // FUNCTION: GAMEMD 0x006E1FB0
-bool TActionClass::TAction_SPAWN_TEAM(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
+bool TActionClass::TAction_REINFORCEMENTS(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
 	if (Team != NULL) {
 		return(Do_Reinforcements(Team, -1));
@@ -1337,7 +1357,7 @@ bool TActionClass::TAction_SPAWN_TEAM(HouseClass * , ObjectClass * , TriggerClas
 }
 
 // FUNCTION: GAMEMD 0x006E1FD0
-bool TActionClass::TAction_SPAWN_TEAM_AT_WP(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
+bool TActionClass::TAction_REINFORCEMENTS_SPECIAL(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
 	if (Team == NULL || EffectLocation == -1) return(false);
 	return(Do_Reinforcements(Team, EffectLocation));
@@ -1490,8 +1510,8 @@ bool TActionClass::TAction_ION_STORM_STOP(HouseClass * , ObjectClass * , Trigger
 // FUNCTION: GAMEMD 0x006E2660
 bool TActionClass::TAction_CLEAR_MODES(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	Map.PendingObjectPtr = 0;
-	Map.PendingObject = 0;
+	Map.PendingObjectPtr = NULL;
+	Map.PendingObject = NULL;
 	Map.PendingHouse = HOUSE_NONE;
 	Map.Set_Cursor_Shape(NULL);
 	Map.Repair_Mode_Control(0);
@@ -1543,7 +1563,7 @@ bool TActionClass::TAction_JUMP_VIEWPOINT(HouseClass * , ObjectClass * , Trigger
 // FUNCTION: GAMEMD 0x006E2850
 bool TActionClass::TAction_CENTER_ON_BASE(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_007315A0();
+	Center_On_Base();
 	return(true);
 }
 
@@ -1551,7 +1571,7 @@ bool TActionClass::TAction_CENTER_ON_BASE(HouseClass * , ObjectClass * , Trigger
 bool TActionClass::TAction_ZOOM_IN(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
 	TacticalMap->ZoomFactor = Rule->ZoomInFactor;
-	UserInputLocked = true;
+	IgnoreInput = true;
 	Keyboard->Clear();
 
 	Hide_Mouse();
@@ -1568,7 +1588,7 @@ bool TActionClass::TAction_ZOOM_OUT(HouseClass * , ObjectClass * , TriggerClass 
 {
 	TacticalMap->ZoomFactor = 1;
 	Keyboard->Clear();
-	UserInputLocked = Scen->IsInputLocked;
+	IgnoreInput = Scen->IsInputLocked;
 
 	Show_Mouse();
 	Map.Flag_To_Redraw();
@@ -1580,7 +1600,7 @@ bool TActionClass::TAction_ZOOM_OUT(HouseClass * , ObjectClass * , TriggerClass 
 // FUNCTION: GAMEMD 0x006E2950
 bool TActionClass::TAction_RESHROUD(HouseClass * house, ObjectClass * , TriggerClass * , Cell const & )
 {
-	Map.FUN_00577C90(house);
+	Map.Reset_Shroud_All(house);
 	return(true);
 }
 
@@ -1652,9 +1672,9 @@ bool TActionClass::TAction_ENABLE_TRIGGER(HouseClass * , ObjectClass * , Trigger
 	if (Trigger != NULL) {
 		for (int index = 0; index < Triggers.Count(); index++) {
 			if (Triggers[index]->Class == Trigger) {
-				if ((Scen->Difficulty != 0 || Triggers[index]->Class->IsEnabledOnEasy) &&
-						(Scen->Difficulty != 1 || Triggers[index]->Class->IsEnabledOnMedium) &&
-						(Scen->Difficulty != 2 || Triggers[index]->Class->IsEnabledOnHard)) {
+				if ((Scen->Difficulty != DIFF_EASY || Triggers[index]->Class->IsEnabledOnEasy) &&
+						(Scen->Difficulty != DIFF_NORMAL || Triggers[index]->Class->IsEnabledOnMedium) &&
+						(Scen->Difficulty != DIFF_HARD || Triggers[index]->Class->IsEnabledOnHard)) {
 					Triggers[index]->Enable();
 				}
 			}
@@ -1700,7 +1720,7 @@ bool TActionClass::TAction_CLEAR_LOCAL(HouseClass * , ObjectClass * , TriggerCla
 // FUNCTION: GAMEMD 0x006E2C20
 bool TActionClass::TAction_CLEAR_SMUDGES(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_00588AC0(&Map);
+	Clear_Smudges(&Map);
 	Map.Flag_To_Redraw(GS_REDRAW_TACTICAL);
 	return(true);
 }
@@ -1716,7 +1736,7 @@ bool TActionClass::TAction_METEOR_SHOWER(HouseClass * , ObjectClass * , TriggerC
 	if ( Map[waypoint].IsUnderBridge || Map[waypoint].WasUnderBridge ) {
 		coord.Z += BRIDGE_LEPTON_HEIGHT;
 	}
-	int count = DAT_00842AFC[Data.MeteorShower] + abs(Scen->RandomNumber) % 3;
+	int count = MeteorShowerCounts[Data.MeteorShower] + abs(Scen->RandomNumber) % 3;
 	AnimType met_large = Anim_From_Name("METLARGE");
 	AnimType met_small = Anim_From_Name("METSMALL");
 
@@ -1747,7 +1767,7 @@ bool TActionClass::TAction_SET_AMBIENT_RATE(HouseClass * , ObjectClass * , Trigg
 // FUNCTION: GAMEMD 0x006E2E60
 bool TActionClass::TAction_SET_TINT_RED(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_0053AD00(Data.Value * 10, Scen->NormalLighting.GreenTint * 10, Scen->NormalLighting.BlueTint * 10, 0);
+	RecalcLighting(Data.Value * 10, Scen->NormalLighting.GreenTint * 10, Scen->NormalLighting.BlueTint * 10, false);
 	Scen->NormalLighting.RedTint = Data.Value;
 	return(true);
 }
@@ -1755,7 +1775,7 @@ bool TActionClass::TAction_SET_TINT_RED(HouseClass * , ObjectClass * , TriggerCl
 // FUNCTION: GAMEMD 0x006E2EB0
 bool TActionClass::TAction_SET_TINT_GREEN(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_0053AD00(Scen->NormalLighting.RedTint * 10, Data.Value * 10, Scen->NormalLighting.BlueTint * 10, 0);
+	RecalcLighting(Scen->NormalLighting.RedTint * 10, Data.Value * 10, Scen->NormalLighting.BlueTint * 10, false);
 	Scen->NormalLighting.GreenTint = Data.Value;
 	return(true);
 }
@@ -1763,7 +1783,7 @@ bool TActionClass::TAction_SET_TINT_GREEN(HouseClass * , ObjectClass * , Trigger
 // FUNCTION: GAMEMD 0x006E2F00
 bool TActionClass::TAction_SET_TINT_BLUE(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_0053AD00(Scen->NormalLighting.RedTint * 10, Scen->NormalLighting.GreenTint * 10, Data.Value * 10, 0);
+	RecalcLighting(Scen->NormalLighting.RedTint * 10, Scen->NormalLighting.GreenTint * 10, Data.Value * 10, false);
 	Scen->NormalLighting.BlueTint = Data.Value;
 	return(true);
 }
@@ -1781,7 +1801,7 @@ bool TActionClass::TAction_SET_AMBIENT_LIGHT(HouseClass * , ObjectClass * , Trig
 // FUNCTION: GAMEMD 0x006E2F90
 bool TActionClass::TAction_SET_CHRONO_SCREEN_EFFECT(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
-	FUN_0053B460(Data.Value);
+	ChronoScreenEffect::Start(Data.Value);
 	return(true);
 }
 
@@ -2050,115 +2070,115 @@ bool TActionClass::TAction_RADAR_BLACKOUT(HouseClass * house, ObjectClass * , Tr
 }
 
 // FUNCTION: GAMEMD 0x006E3B60
-int TActionClass::GetMode(TActionType action)
+int TActionClass::Action_Needs(TActionType action)
 {
 	switch (action) {
-		case 11: case 103:
-			return(0x27);
+		case TACTION_TEXT_TRIGGER: case TACTION_SET_TIMER_TEXT:
+			return(NEED_TEXT);
 
-		case 33: case 34: case 134:
-			return(0x11);
+		case TACTION_1_SPECIAL: case TACTION_FULL_SPECIAL: case TACTION_RESET_SW:
+			return(NEED_SPECIAL);
 
-		case 1: case 2: case 3: case 6: case 9: case 13: case 14: case 36: case 37: case 38: case 74: case 75: case 113: case 119: case 120: case 121: case 122: case 123: case 124: case 126: case 130:
-			return(0xd);
+		case TACTION_WIN: case TACTION_LOSE: case TACTION_BEGIN_PRODUCTION: case TACTION_ALL_HUNT: case TACTION_FIRE_SALE: case TACTION_AUTOCREATE: case TACTION_CHANGE_HOUSE: case TACTION_ALL_CHANGE_HOUSE: case TACTION_MAKE_ALLY: case TACTION_MAKE_ENEMY: case TACTION_BEGIN_AI_TRIGGERS: case TACTION_STOP_AI_TRIGGERS: case TACTION_CHEER: case TACTION_DESTROY_ALL_OBJECTS: case TACTION_DESTROY_ALL_BUILDINGS: case TACTION_DESTROY_ALL_NON_NAVAL_UNITS: case TACTION_DESTROY_ALL_NAVAL_UNITS: case TACTION_MIND_CONTROL_BUILDINGS: case TACTION_RELINQUISH_BUILDINGS: case TACTION_RESTORE_STARTING_UNITS: case TACTION_RESTORE_STARTING_BUILDINGS:
+			return(NEED_HOUSE);
 
-		case 30: case 85: case 86: case 87:
-			return(0x10);
+		case TACTION_BASE_BUILDING: case TACTION_VEIN_GROWTH: case TACTION_TIB_GROWTH: case TACTION_ICE_GROWTH:
+			return(NEED_BOOL);
 
-		case 4: case 5: case 7: case 105:
-			return(0xc);
+		case TACTION_CREATE_TEAM: case TACTION_DESTROY_TEAM: case TACTION_REINFORCEMENTS: case TACTION_TALK_BUBBLE:
+			return(NEED_TEAM);
 
-		case 104:
-			return(0x28);
+		case TACTION_FLASH_TEAM:
+			return(NEED_TEAM_AND_TIME);
 
-		case 80: case 107:
-			return(0x22);
+		case TACTION_REINFORCEMENTS_SPECIAL: case TACTION_CHRONO_IN_TEAM:
+			return(NEED_TEAM_AND_LOCATION);
 
-		case 88:
-			return(0x23);
+		case TACTION_PARTICLE_ANIM:
+			return(NEED_PARTICLE_AND_LOCATION);
 
-		case 12: case 22: case 53: case 54:
-			return(0xb);
+		case TACTION_DESTROY_TRIGGER: case TACTION_FORCE_TRIGGER: case TACTION_ENABLE_TRIGGER: case TACTION_DISABLE_TRIGGER:
+			return(NEED_TRIGGER);
 
-		case 20:
-			return(0x1);
+		case TACTION_PLAY_MUSIC:
+			return(NEED_THEME);
 
-		case 10: case 100: case 117:
-			return(0x2);
+		case TACTION_PLAY_MOVIE: case TACTION_PLAY_INGAME_MOVIE: case TACTION_PLAY_INGAME_MOVIE_PAUSE:
+			return(NEED_MOVIE);
 
-		case 19: case 98:
-			return(0x3);
+		case TACTION_PLAY_SOUND: case TACTION_PLAY_SOUND_RANDOM:
+			return(NEED_SOUND);
 
-		case 21:
-			return(0x4);
+		case TACTION_PLAY_SPEECH:
+			return(NEED_SPEECH);
 
-		case 70:
-			return(0x1a);
+		case TACTION_DESTROY_TAG:
+			return(NEED_TAG);
 
-		case 106: case 115:
-			return(0x2b);
+		case TACTION_SET_TECH_LEVEL: case TACTION_FLASH_CAMEO:
+			return(NEED_NUMBER_AND_TECHNO);
 
-		case 129: case 132: case 133:
-			return(0x2e);
+		case TACTION_SET_SW_CHARGE_LEVEL: case TACTION_SET_SW_RECHARGE_TIME: case TACTION_RESET_SW_RECHARGE_TIME:
+			return(NEED_NUMBER_AND_SUPER);
 
-		case 28: case 29:
-			return(0x16);
+		case TACTION_SET_GLOBAL: case TACTION_CLEAR_GLOBAL:
+			return(NEED_GLOBAL);
 
-		case 56: case 57:
-			return(0x1d);
+		case TACTION_SET_LOCAL: case TACTION_CLEAR_LOCAL:
+			return(NEED_LOCAL);
 
-		case 35:
-			return(0xf);
+		case TACTION_PREFERRED_TARGET:
+			return(NEED_QUARRY);
 
-		case 40:
-			return(0x15);
+		case TACTION_RESIZE_PLAYER_VIEW:
+			return(NEED_RECT);
 
-		case 41:
-			return(0x17);
+		case TACTION_PLAY_ANIM:
+			return(NEED_ANIM_AND_LOCATION);
 
-		case 99:
-			return(0x26);
+		case TACTION_PLAY_SOUND_AT:
+			return(NEED_SOUND_AND_LOCATION);
 
-		case 8: case 17: case 18: case 59: case 63: case 64: case 65: case 66: case 89: case 90: case 94: case 95: case 96: case 101: case 102: case 109: case 112: case 116: case 128: case 135: case 137: case 140:
-			return(0x9);
+		case TACTION_DZ: case TACTION_REVEAL_SOME: case TACTION_REVEAL_ZONE: case TACTION_REDUCE_TIBERIUM: case TACTION_DAMAGE: case TACTION_LIGHT_SMALL: case TACTION_LIGHT_MEDIUM: case TACTION_LIGHT_LARGE: case TACTION_REMOVE_PARTICLE_ANIM: case TACTION_ION_LIGHTNING_STRIKE: case TACTION_ION_CANNON: case TACTION_MULTI_MISSILE: case TACTION_CHEM_MISSILE: case TACTION_REVEAL_AROUND_WAYPOINT: case TACTION_LIGHTNING_STORM: case TACTION_IRON_CURTAIN: case TACTION_JUMP_VIEWPOINT: case TACTION_STOP_SOUND_AT: case TACTION_TELEPORT_HOUSE: case TACTION_SET_PREFERRED_TARGET_CELL: case TACTION_SET_BASE_CENTER: case TACTION_SET_DEFENSE_CELL:
+			return(NEED_WAYPOINT);
 
-		case 42:
-			return(0x18);
+		case TACTION_DO_EXPLOSION:
+			return(NEED_WEAPON_AND_LOCATION);
 
-		case 43:
-			return(0x1b);
+		case TACTION_METEOR_IMPACT:
+			return(NEED_METEOR_AND_LOCATION);
 
-		case 48:
-			return(0x1e);
+		case TACTION_CENTER_VIEWPOINT:
+			return(NEED_SPEED_AND_LOCATION);
 
-		case 25: case 26: case 27: case 39: case 44: case 73: case 76: case 77: case 78: case 79: case 84: case 110: case 114: case 127: case 139: case 142: case 143: case 144:
-			return(0xa);
+		case TACTION_ADD_TIMER: case TACTION_SUB_TIMER: case TACTION_SET_TIMER: case TACTION_CHANGE_ZOOM: case TACTION_ION_STORM_START: case TACTION_SET_AMBIENT_LIGHT: case TACTION_SET_AI_TRIGGER_TEAM_RATIO: case TACTION_SET_TEAM_AIRCRAFT_RATIO: case TACTION_SET_TEAM_INFANTRY_RATIO: case TACTION_SET_TEAM_UNIT_RATIO: case TACTION_WAKEUP_GROUP: case TACTION_PAUSE_SCENARIO: case TACTION_SWITCH_TAB: case TACTION_SET_CHRONO_SCREEN_EFFECT: case TACTION_RADAR_BLACKOUT: case TACTION_SET_TINT_RED: case TACTION_SET_TINT_GREEN: case TACTION_SET_TINT_BLUE:
+			return(NEED_NUMBER);
 
-		case 52:
-			return(0x19);
+		case TACTION_CHANGE_SPOTLIGHT_BEHAVIOR:
+			return(NEED_LIGHT_BEHAVIOR);
 
-		case 55:
-			return(0x1c);
+		case TACTION_RADAR_EVENT:
+			return(NEED_EVENT_AND_LOCATION);
 
-		case 58:
-			return(0x1f);
+		case TACTION_METEOR_SHOWER:
+			return(NEED_SHOWER_AND_LOCATION);
 
-		case 71: case 72:
-			return(0x21);
+		case TACTION_SET_AMBIENT_STEP: case TACTION_SET_AMBIENT_RATE:
+			return(NEED_FLOAT);
 
-		case 108:
-			return(0x2c);
+		case TACTION_CREATE_CRATE:
+			return(NEED_CRATE_AND_LOCATION);
 
-		case 125:
-			return(0x2d);
+		case TACTION_CREATE_BUILDING_AT:
+			return(NEED_BUILDING_AND_LOCATION);
 
-		case 131:
-			return(0x2f);
+		case TACTION_FLASH_BUILDINGS_OF_TYPE:
+			return(NEED_BUILDING_AND_NUMBER);
 
 		default:
 			break;
 	}
-	return(0);
+	return(NEED_NONE);
 }
 
 // FUNCTION: GAMEMD 0x006E3D70
@@ -2214,7 +2234,7 @@ AttachType Attaches_To(TActionType action)
 {
 	AttachType flags = ATTACH_NONE;
 	switch (action) {
-		case 14: case 32: case 60: case 61: case 62: case 91: case 111:
+		case TACTION_CHANGE_HOUSE: case TACTION_DESTROY_OBJECT: case TACTION_SELL_ATTACHED: case TACTION_TURN_OFF_ATTACHED: case TACTION_TURN_ON_ATTACHED: case TACTION_GO_BERZERK: case TACTION_EJECT_OCCUPANTS:
 			flags = ATTACH_OBJECT;
 			break;
 		default:
@@ -2292,7 +2312,7 @@ bool TActionClass::TAction_EJECT_OCCUPANTS(HouseClass * , ObjectClass * , Trigge
 	for (int index = 0; index < Buildings.Count(); index++) {
 		BuildingClass * building = Buildings[index];
 		if (building->IsActive && building->IsDown && !building->IsInLimbo && building->Tag != NULL && building->Tag->Is_Trigger_Attached(trigger)) {
-			building->FUN_00457DE0(false, false);
+			building->Eject_Occupants(false, false);
 			result = true;
 			break;
 		}
@@ -2304,10 +2324,10 @@ bool TActionClass::TAction_EJECT_OCCUPANTS(HouseClass * , ObjectClass * , Trigge
 bool TActionClass::TAction_SWITCH_TAB(HouseClass * , ObjectClass * , TriggerClass * , Cell const & )
 {
 	int tab = Data.Value;
-	if (tab >= 4 || tab < 0) {
+	if (tab >= SidebarClass::STRIPS || tab < 0) {
 		return(false);
 	}
-	if (!Map.Column[tab].FUN_006ABAC0()) {
+	if (!Map.Column[tab].Has_Buildables()) {
 		return(false);
 	}
 	Map.SetTab(tab);
@@ -2325,7 +2345,7 @@ bool TActionClass::TAction_FlashCameo(HouseClass * , ObjectClass * , TriggerClas
 		}
 	}
 	if (found < TechnoTypes.Count() && found >= 0) {
-		Map.FUN_006AC5F0(TechnoTypes[found], Data.Value);
+		Map.Flash_Cameo(TechnoTypes[found], Data.Value);
 		return(true);
 	}
 	return(false);
@@ -2341,7 +2361,7 @@ bool TActionClass::TAction_CreateBuildingAt(HouseClass * house, ObjectClass * , 
 		if (type >= 0 && type <= BuildingTypes.Count() && BuildingTypes[type] != NULL) {
 			BuildingClass * building = (BuildingClass *)BuildingTypes[type]->Create_One_Of(house);
 			if (building != NULL) {
-				if (!building->ForceCreate(coord, 0)) {
+				if (!building->ForceCreate(coord, DIR_N)) {
 					building->Delete_Me();
 				} else {
 					building->Grand_Opening(false);
@@ -2406,7 +2426,7 @@ bool TActionClass::TAction_SetPreferredTargetCell(HouseClass * house, ObjectClas
 	if (cell == CELL_NONE) {
 		return(false);
 	}
-	house->FUN_0050DA00(cell);
+	house->Set_Preferred_Target_Cell(cell);
 	return(true);
 }
 
@@ -2416,7 +2436,7 @@ bool TActionClass::TAction_ResetTargetCell(HouseClass * house, ObjectClass * , T
 	if (house == NULL) {
 		return(false);
 	}
-	house->FUN_0050DA10();
+	house->Clear_Preferred_Target_Cell();
 	return(true);
 }
 
@@ -2430,7 +2450,7 @@ bool TActionClass::TAction_SetDefenseCell(HouseClass * house, ObjectClass * , Tr
 	if (cell == CELL_NONE) {
 		return(false);
 	}
-	house->FUN_0050DA20(cell);
+	house->Set_Preferred_Defensive_Cell(cell);
 	return(true);
 }
 
@@ -2440,7 +2460,7 @@ bool TActionClass::TAction_ResetDefenseCell(HouseClass * house, ObjectClass * , 
 	if (house == NULL) {
 		return(false);
 	}
-	house->FUN_0050DA50();
+	house->Clear_Preferred_Defensive_Cells();
 	return(true);
 }
 
@@ -2454,7 +2474,7 @@ bool TActionClass::TAction_SetBaseCenter(HouseClass * house, ObjectClass * , Tri
 	if (cell == CELL_NONE) {
 		return(false);
 	}
-	house->FUN_0050DFE0(cell);
+	house->Set_Base_Center(cell);
 	return(true);
 }
 
@@ -2464,7 +2484,7 @@ bool TActionClass::TAction_ResetBaseCenter(HouseClass * house, ObjectClass * , T
 	if (house == NULL) {
 		return(false);
 	}
-	house->FUN_0050DFF0();
+	house->Clear_Base_Center();
 	return(true);
 }
 
@@ -2485,13 +2505,16 @@ bool TActionClass::TAction_FlashBuildingsOfType(HouseClass * house, ObjectClass 
 	return(true);
 }
 
+// House number in an action that stands for the owner of the trigger.
+#define HOUSE_TRIGGER_OWNER	0x2325
+
 // FUNCTION: GAMEMD 0x006E45E0
 HouseClass * TActionClass::FindHouseByIndex(TriggerClass * trig, int index) const
 {
 	if (trig == NULL) {
 		return(NULL);
 	}
-	return((index == 0x2325) ? trig->Get_House() : ((index == -1) ? NULL : (FUN_00510F60(index) ? FUN_00510ED0(index) : HouseClass::FindByCountryIndex(index))));
+	return((index == HOUSE_TRIGGER_OWNER) ? trig->Get_House() : ((index == -1) ? NULL : (Index_IsMP(index) ? FindByPlayerAt(index) : HouseClass::House_From_HousesType(index))));
 }
 
 // FUNCTION: GAMEMD 0x006E4630

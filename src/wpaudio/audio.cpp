@@ -74,12 +74,12 @@ void __cdecl Process_Mouse_Unthreaded(void);
 void AudioLoseFocus(void);
 void AudioRegainFocus(void);
 
-AudioIDXData * AudioIDX;
-AudioDevice * AudioMainDevice;
-int AudioEnabled;
-int AudioFocusLocks;
-MixFileClass * AudioMix;
-MixFileClass * ScoresMix;
+AudioIDXData * AudioIDX = NULL;
+AudioDevice * AudioMainDevice = NULL;
+int AudioEnabled = 0;
+int AudioFocusLocks = 0;
+MixFileClass * AudioMix = NULL;
+MixFileClass * ScoresMix = NULL;
 AudioAttribs AudioMasterData;
 AudioAttribs AudioScoreData;
 AudioAttribs AudioVoiceData;
@@ -88,19 +88,19 @@ AudioAttribs AudioCompData;
 AudioAttribs AudioFadeData;
 AudioAttribs AudioGroupData2;
 AudioAttribs AudioGroupData1;
-AudioAttribs * Audio_Global_Levels;
-AudioAttribs * AudioVoiceAttribs;
-AudioAttribs * AudioScoreAttribs;
-AudioAttribs * AudioSoundAttribs;
-AudioAttribs * DAT_0087E74C;
-AudioAttribs * AudioGroupAttribs2;
-AudioAttribs * AudioFadeAttribs;
-AudioAttribs * AudioGroupAttribs1;
-int AudioServiceBusy;
-TimeStamp AudioServiceLast;
+AudioAttribs * Audio_Global_Levels = NULL;
+AudioAttribs * AudioVoiceAttribs = NULL;
+AudioAttribs * AudioScoreAttribs = NULL;
+AudioAttribs * AudioSoundAttribs = NULL;
+AudioAttribs * AudioCompAttribs = NULL;
+AudioAttribs * AudioGroupAttribs2 = NULL;
+AudioAttribs * AudioFadeAttribs = NULL;
+AudioAttribs * AudioGroupAttribs1 = NULL;
+int AudioServiceBusy = 0;
+TimeStamp AudioServiceLast = 0;
 
 // FUNCTION: GAMEMD 0x00406B10
-int __fastcall FUN_00406B10(int enable)
+int __fastcall Audio_Init(int enable)
 {
 	InitAudioTimer();
 	AudioAttribsInit(&AudioMasterData);
@@ -112,7 +112,7 @@ int __fastcall FUN_00406B10(int enable)
 	AudioAttribsInit(&AudioSoundData);
 	AudioSoundAttribs = &AudioSoundData;
 	AudioAttribsInit(&AudioCompData);
-	DAT_0087E74C = &AudioCompData;
+	AudioCompAttribs = &AudioCompData;
 	AudioAttribsInit(&AudioFadeData);
 	AudioFadeAttribs = &AudioFadeData;
 	AudioAttribsInit(&AudioGroupData2);
@@ -133,12 +133,12 @@ int __fastcall FUN_00406B10(int enable)
 		format.Flags = mAUDIO_FORMAT_PCM;
 		AudioFormatUpdate(&format);
 
-		AudioMainDevice = AudioOpenDevice(-1, &format);
+		AudioMainDevice = AudioOpenDevice(AUDIO_DEVICE_DEFAULT, &format);
 		if (!AudioMainDevice || AudioDeviceCreateChannels(AudioMainDevice, 0x10) != 0x10) {
 			enable = 0;
 		} else {
 			Audio_Global_Levels = &AudioMainDevice->Attribs;
-			if (CCFileClass("AUDIOMD.MIX").Is_Available(0)) {
+			if (CCFileClass("AUDIOMD.MIX").Is_Available()) {
 				AudioMix = new MixFileClass("AUDIOMD.MIX", &FastKey);
 			} else {
 				AudioMix = new MixFileClass("AUDIO.MIX", &FastKey);
@@ -164,7 +164,7 @@ int __fastcall FUN_00406B10(int enable)
 void Audio_Shutdown(void)
 {
 	if (AudioMainDevice) {
-		AudioDeviceStopAllChannels(AudioMainDevice, 1);
+		AudioDeviceStopAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 	AudioKillAllEvents();
 	AudioStreamerStopAllStreams();
@@ -205,7 +205,7 @@ int Audio_Open_Device(void)
 	format.Flags = mAUDIO_FORMAT_PCM;
 	AudioFormatUpdate(&format);
 
-	AudioMainDevice = AudioOpenDevice(-1, &format);
+	AudioMainDevice = AudioOpenDevice(AUDIO_DEVICE_DEFAULT, &format);
 	if (AudioMainDevice && AudioDeviceCreateChannels(AudioMainDevice, 0x10) == 0x10) {
 		return 1;
 	}
@@ -225,7 +225,7 @@ void Audio_Close_Device(void)
 void Audio_Stop_Events(void)
 {
 	if (AudioMainDevice) {
-		AudioDeviceStopAllChannels(AudioMainDevice, 1);
+		AudioDeviceStopAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 	AudioKillAllEvents();
 }
@@ -234,7 +234,7 @@ void Audio_Stop_Events(void)
 void Audio_Pause_Channels(void)
 {
 	if (AudioMainDevice) {
-		AudioDevicePauseAllChannels(AudioMainDevice, 1);
+		AudioDevicePauseAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 	AudioPauseAllEvents();
 	Sound_Pause_All();
@@ -246,7 +246,7 @@ void Audio_Resume_Channels(void)
 	Sound_Resume_All();
 	AudioResumeAllEvents();
 	if (AudioMainDevice) {
-		AudioDeviceResumeAllChannels(AudioMainDevice, 1);
+		AudioDeviceResumeAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 }
 
@@ -254,18 +254,18 @@ void Audio_Resume_Channels(void)
 void Audio_Stop_All(void)
 {
 	if (AudioMainDevice) {
-		AudioDeviceStopAllChannels(AudioMainDevice, 1);
+		AudioDeviceStopAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 	AudioKillAllEvents();
 	AudioStreamerStopAllStreams();
 }
 
 // FUNCTION: GAMEMD 0x00406F00
-void FUN_00406F00(void)
+void Audio_Pause_All(void)
 {
 	if (!ChronoScreenEffect::Active()) {
 		if (AudioMainDevice) {
-			AudioDevicePauseAllChannels(AudioMainDevice, 1);
+			AudioDevicePauseAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 		}
 		AudioPauseAllEvents();
 		Sound_Pause_All();
@@ -282,7 +282,7 @@ void Audio_Resume_All(void)
 	Sound_Resume_All();
 	AudioResumeAllEvents();
 	if (AudioMainDevice) {
-		AudioDeviceResumeAllChannels(AudioMainDevice, 1);
+		AudioDeviceResumeAllChannels(AudioMainDevice, AUDIO_CHANNEL_TYPE_STD);
 	}
 }
 
@@ -305,7 +305,7 @@ void Audio_Update(void)
 }
 
 // FUNCTION: GAMEMD 0x00407000
-int FUN_00407000(void)
+int AudioDeviceAvailable(void)
 {
 	return AudioMainDevice != NULL;
 }
@@ -349,7 +349,7 @@ void Audio_Level_Fade_To_Zero(AudioLevel * level)
 }
 
 // FUNCTION: GAMEMD 0x00407080
-void FUN_00407080(AudioLevel * level, int newLevel)
+void AudioLevelFadeTo(AudioLevel * level, int newLevel)
 {
 	AudioLevelAdjust(level, newLevel);
 }

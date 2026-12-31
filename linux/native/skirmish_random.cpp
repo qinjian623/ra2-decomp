@@ -10,13 +10,11 @@
 #include <commctrl.h>
 
 bool __fastcall Skirmish_Has_Computer_After(int first);
-namespace UI {
-HWND __fastcall BeginDialog(int, DLGPROC, int);
-void __fastcall EndDialog(HWND);
-int __fastcall StandardWndProc(HWND, UINT, WPARAM, LPARAM);
-bool Updated();
-}
 namespace OwnerDraw {
+HWND __fastcall Begin_Dialog(int, DLGPROC, int);
+void __fastcall End_Dialog(HWND);
+int __fastcall Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+bool Dialog_Message_Handler();
 extern bool UseTemplateControls;
 void Display_Dialog(HWND);
 }
@@ -116,7 +114,7 @@ struct Picker {
                 }
             }
         }
-        return UI::StandardWndProc(window, msg, w, l);
+        return OwnerDraw::Default_Dialog_Proc(window, msg, w, l);
     }
 
     bool setup(int limit)
@@ -125,7 +123,7 @@ struct Picker {
         // assumes the full biome, time-of-day and preview artwork is present.
         const bool previous = OwnerDraw::UseTemplateControls;
         OwnerDraw::UseTemplateControls = true;
-        dialog = UI::BeginDialog(261, process, 0);
+        dialog = OwnerDraw::Begin_Dialog(261, process, 0);
         OwnerDraw::UseTemplateControls = previous;
         if (!dialog) return false;
         // The SDL painter makes popup backgrounds opaque. Do not show the
@@ -205,8 +203,8 @@ bool skirmish_random(int current_limit)
 {
     Picker picker;
     if (picker.setup(current_limit))
-        while (!picker.done && !UI::Updated()) {}
-    if (picker.dialog) UI::EndDialog(picker.dialog);
+        while (!picker.done && !OwnerDraw::Dialog_Message_Handler()) {}
+    if (picker.dialog) OwnerDraw::End_Dialog(picker.dialog);
     return picker.requested;
 }
 } // namespace ra2::trial

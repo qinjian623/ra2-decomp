@@ -18,8 +18,10 @@ def collect(tibsun):
                 inputs[Path("include") / item.relative_to(base)] = item
     inputs[Path("include/wolapi/wolapi_i.c")] = tibsun / "wolapi/wolapi_i.c"
     inputs[Path("include/tibsun_block.inc")] = tibsun / "blowfish.cpp"
-    for item in (ROOT / "src").rglob("*.cpp"):
-        inputs[item.relative_to(ROOT)] = item
+    # Dialogs include resources/resource_ids.h relative to their source files.
+    for item in (ROOT / "src").rglob("*"):
+        if item.suffix in (".cpp", ".h") and item.is_file():
+            inputs[item.relative_to(ROOT)] = item
     return inputs
 
 

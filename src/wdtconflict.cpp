@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include "rect.h"
 #include "geometry.h"
+#include "wdtbits.hh"
 #include <math.h>
 
 using namespace WorldDominationTour;
@@ -64,7 +65,7 @@ using namespace WorldDominationTour;
 // _$E41
 
 // FUNCTION: GAMEMD 0x00765F60
-rc_ptr<Conflict> __fastcall FUN_00765F60(rc_ptr<WDTTerritory> const & territory)
+rc_ptr<Conflict> __fastcall WDT_New_Conflict(rc_ptr<WDTTerritory> const & territory)
 {
 	return(rc_ptr<Conflict>(new Conflict(territory)));
 }
@@ -114,8 +115,8 @@ WDT_GAME_OPTION_LIST WorldDominationTour::WDTGameOptionList;
 // SYNTHETIC: GAMEMD 0x007660B0 SYMBOL
 // _$E44
 
-rc_ptr<FlagGameOption> __fastcall FUN_00767460(unsigned int bitmask, Wstring off_string, int off_value, Wstring on_string, int on_value);
-rc_ptr<MapSizeGameOption> __fastcall FUN_007676F0(unsigned int bitmask);
+rc_ptr<FlagGameOption> __fastcall WDT_New_Flag_Option(unsigned int bitmask, Wstring off_string, int off_value, Wstring on_string, int on_value);
+rc_ptr<MapSizeGameOption> __fastcall WDT_New_Map_Size_Option(unsigned int bitmask);
 
 // FUNCTION: GAMEMD 0x007660F0
 // WorldDominationTour::Conflict::Init_Game_Options
@@ -123,13 +124,13 @@ void Conflict::Init_Game_Options(void)
 {
 	WDTGameOptionList.Clear();
 
-	WDTGameOptionList.Add(rc_ptr<GameOption>(ValueGameOption<unsigned char>::Create(0x10000, &WDTTerritory::WDT_Get_Tech_Level, Wstring("WDT:TechLevel"), 0)));
-	WDTGameOptionList.Add(rc_ptr<GameOption>(FUN_00767460(0x10, Wstring("WDT:NoBases"), 0, Wstring("WDT:Bases"), 1)));
-	WDTGameOptionList.Add(rc_ptr<GameOption>(FUN_00767460(0x400, Wstring("WDT:NotShortGame"), 1, Wstring("WDT:ShortGame"), 0)));
-	WDTGameOptionList.Add(rc_ptr<GameOption>(ValueGameOption<unsigned char>::Create(0x8000, &WDTTerritory::WDT_Get_Unit_Count, Wstring("WDT:UnitCount"), 0)));
-	WDTGameOptionList.Add(rc_ptr<GameOption>(FUN_00767460(0x20, Wstring("WDT:NoRedeployMCV"), 1, Wstring("WDT:RedeployableMCV"), 0)));
-	WDTGameOptionList.Add(rc_ptr<GameOption>(FUN_00767460(0x100, Wstring("WDT:NoCrates"), 1, Wstring("WDT:Crates"), 1)));
-	WDTGameOptionList.Add(FUN_007676F0(0xc000000));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(ValueGameOption<unsigned char>::Create(WDT_BITMASK_TECHLEVEL, &WDTTerritory::WDT_Get_Tech_Level, Wstring("WDT:TechLevel"), 0)));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(WDT_New_Flag_Option(WDT_BITMASK_BASES, Wstring("WDT:NoBases"), 0, Wstring("WDT:Bases"), 1)));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(WDT_New_Flag_Option(WDT_BITMASK_SHORT_GAME, Wstring("WDT:NotShortGame"), 1, Wstring("WDT:ShortGame"), 0)));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(ValueGameOption<unsigned char>::Create(WDT_BITMASK_UNIT_COUNT, &WDTTerritory::WDT_Get_Unit_Count, Wstring("WDT:UnitCount"), 0)));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(WDT_New_Flag_Option(WDT_BITMASK_MCV_REDEPLOY, Wstring("WDT:NoRedeployMCV"), 1, Wstring("WDT:RedeployableMCV"), 0)));
+	WDTGameOptionList.Add(rc_ptr<GameOption>(WDT_New_Flag_Option(WDT_BITMASK_CRATES, Wstring("WDT:NoCrates"), 1, Wstring("WDT:Crates"), 1)));
+	WDTGameOptionList.Add(WDT_New_Map_Size_Option(WDT_BITMASK_MAP_WIDTH | WDT_BITMASK_MAP_HEIGHT));
 }
 
 // FUNCTION: GAMEMD 0x00766590

@@ -22,7 +22,7 @@
 #include <string>
 
 extern void (*TrialSaveGame)(int, int);
-extern unsigned int DAT_00AC51FC;
+extern unsigned int GameCRC;
 
 namespace ra2::game {
 namespace {
@@ -206,7 +206,7 @@ void LanSave::after_frame()
             reply = Vote::busy;
         } else {
             char stamp[64];
-            std::snprintf(stamp, sizeof(stamp), "%d-%u-%d", Frame, DAT_00AC51FC, int(Options.GameSpeed));
+            std::snprintf(stamp, sizeof(stamp), "%d-%u-%d", Frame, GameCRC, int(Options.GameSpeed));
             std::fflush(stdout);
             if (Save_Game(disk, L"Network") && !trial::store_command("lan-stage", stamp)) {
                 staged = true;

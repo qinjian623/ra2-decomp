@@ -111,7 +111,7 @@ void __fastcall Destroy_Connection(int id, int error)
 		return;
 	}
 
-	txt[0] = 0;
+	txt[0] = L'\0';
 	if (error == 1) {
 		swprintf(txt, StringTable::LoadString("TXT_CONNECTION_LOST", NULL, "D:\\ra2mdpost\\NetDlg.CPP", 0x1d0), housep->UIName);
 	} else if (error == 0) {
@@ -119,7 +119,7 @@ void __fastcall Destroy_Connection(int id, int error)
 	}
 
 	if (wcslen(txt)) {
-		Session.Messages.Add_Message(NULL, 0, txt, housep->Class->Scheme, TextPrintType(0x4046), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
+		Session.Messages.Add_Message(NULL, 0, txt, housep->Class->Scheme, TextPrintType(TPF_USE_GRAD_PAL|TPF_6PT_GRAD|TPF_FULLSHADOW), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 		Map.Flag_To_Redraw();
 	}
 
@@ -141,7 +141,7 @@ void __fastcall Destroy_Connection(int id, int error)
 	}
 
 	if (Session.Type == GAME_INTERNET && Session.ViaPacketRouter && Session.Am_I_Master(housep)) {
-		*(bool *)&Session.unknown_3098 = true;
+		*(bool *)&Session.IsChangingMaster = true;
 		int newid = OwnerTalk.Update_Master();
 		if (newid != -1) {
 			HouseClass *newmaster = Houses[newid];
@@ -160,7 +160,7 @@ void __fastcall Destroy_Connection(int id, int error)
 					NetNodeType node;
 					addr->Get_Address(net, node);
 					Session.PacketRouterAddress.Set_Address(net, node, 0);
-					DebugString("Session.PacketRouterAddress = %s\n", Session.PacketRouterAddress.As_String(0));
+					DebugString("Session.PacketRouterAddress = %s\n", Session.PacketRouterAddress.As_String(NULL));
 					DebugString("Session.PacketRouterPort = %d\n", Session.PacketRouterPort);
 					Ipx.Set_Lobby_Address(&Session.PacketRouterAddress);
 				}
@@ -176,7 +176,7 @@ void __fastcall Destroy_Connection(int id, int error)
 
 	for (i = 0; i < Session.Players.Count(); i++) {
 		if (Session.Players[i]->Player.ID == id) {
-			for (int j = 0; j < 8; j++) {
+			for (int j = 0; j < ARRAY_SIZE(Session.Slots); j++) {
 				if (Session.Slots[j] == Session.Players[i]) {
 					Session.Slots[j] = LobbyOpenEntry;
 					break;
@@ -221,7 +221,7 @@ unsigned int Compute_Name_CRC_W(wchar_t *name)
 	unsigned int i;
 
 	wcscpy(buf, name);
-	_wcsupr(buf);
+	wcsupr(buf);
 
 	for (i = 0; i < wcslen(buf); i++) {
 		Add_CRC(&crc, (unsigned int)buf[i]);

@@ -31,7 +31,7 @@
 
 Save 将设置应用到当前游戏，由菜单保存到用户配置。Cancel 或 Esc 会恢复打开窗口时的音量和播放选项。退出窗口时停止试听。找不到音频或无法打开设备时，仍可保存音量。
 
-菜单使用原对话框资源 184。创建 `audio::OptionsDialog` 后调用 `UI::BeginDialog(OptionsDialog::resource, OptionsDialog::process, 0)`，设置 `DWL_USER` 指向结果变量，再调用 `populate(window)` 和 `OwnerDraw::Display_Dialog(window)`。窗口打开期间每轮调用 `OptionsDialog::poll()`，其中已经调用音频库的 `poll()`。保存和取消都返回 18，只有保存会设置 `applied`。音频库应在关闭对话框后再销毁。
+菜单使用原对话框资源 184。创建 `audio::OptionsDialog` 后调用 `OwnerDraw::Begin_Dialog(OptionsDialog::resource, OptionsDialog::process, 0)`，设置 `DWL_USER` 指向结果变量，再调用 `populate(window)` 和 `OwnerDraw::Display_Dialog(window)`。窗口打开期间每轮调用 `OptionsDialog::poll()`，其中已经调用音频库的 `poll()`。保存和取消都返回 18，只有保存会设置 `applied`。音频库应在关闭对话框后再销毁。
 
 ## 演练音效
 

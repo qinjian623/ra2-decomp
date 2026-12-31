@@ -8,21 +8,23 @@
 #include "_xmouse.h"
 #include "globals.h"
 #include "init.h"
+#include "ownrdraw.h"
 #include <windows.h>
+#include "resources/resource_ids.h"
 #undef LoadString
 
 // SYNTHETIC: GAMEMD 0x005D3470 SYMBOL
 // _$E2
 
 class Surface;
-void __fastcall Darken_Surface(Surface * surface, bool flag);
+void __fastcall Darken_Surface(Surface * surface, bool update);
 
 namespace OwnerDraw { void Display_Dialog(HWND window); }
-namespace UI {
-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-	void __fastcall EndDialog(HWND window);
-	bool Updated(void);
-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+namespace OwnerDraw {
+	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
+	void __fastcall End_Dialog(HWND window);
+	bool Dialog_Message_Handler(void);
+	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 }
 
 bool On_WM_MOVING(HWND window, WPARAM wparam, LPARAM lparam);
@@ -44,34 +46,34 @@ int WWMessageBox::Process(wchar_t const * msg, wchar_t const * b1txt, wchar_t co
 
 	Darken_Surface(NULL, true);
 
-	int id = 0xCE;
+	int id = IDD_MSGBOX_3;
 	if (has3) {
-		id = 0x121;
+		id = IDD_MSGBOX_3BUTTON;
 	} else if (has2) {
-		id = 0x120;
+		id = IDD_MSGBOX_2BUTTON;
 	}
 
-	HWND dialog = UI::BeginDialog(id, Message_Box_Proc, 0);
+	HWND dialog = OwnerDraw::Begin_Dialog(id, Message_Box_Proc, 0);
 	if (dialog != NULL) {
 		SetWindowLong(dialog, DWL_USER, (LONG)&retval);
 
 		if (hasmsg) {
-			HWND item = GetDlgItem(dialog, 0x5B0);
-			SendMessage(item, 0x4B2, 0, (LPARAM)msg);
+			HWND item = GetDlgItem(dialog, IDC_MSGBOX_TEXT);
+			SendMessage(item, OD_SETTEXTW, 0, (LPARAM)msg);
 		}
 		if (has1) {
-			HWND item = GetDlgItem(dialog, 0x5AE);
-			SendMessage(item, 0x4B2, 0, (LPARAM)b1txt);
+			HWND item = GetDlgItem(dialog, IDC_MSGBOX_OK);
+			SendMessage(item, OD_SETTEXTW, 0, (LPARAM)b1txt);
 			numbuttons = 1;
 		}
 		if (has2) {
-			HWND item = GetDlgItem(dialog, 2);
-			SendMessage(item, 0x4B2, 0, (LPARAM)b2txt);
+			HWND item = GetDlgItem(dialog, IDCANCEL);
+			SendMessage(item, OD_SETTEXTW, 0, (LPARAM)b2txt);
 			numbuttons = 2;
 		}
 		if (has3) {
-			HWND item = GetDlgItem(dialog, 0x5AF);
-			SendMessage(item, 0x4B2, 0, (LPARAM)b3txt);
+			HWND item = GetDlgItem(dialog, IDC_MSGBOX_BTN3);
+			SendMessage(item, OD_SETTEXTW, 0, (LPARAM)b3txt);
 			numbuttons = 3;
 		}
 
@@ -82,7 +84,7 @@ int WWMessageBox::Process(wchar_t const * msg, wchar_t const * b1txt, wchar_t co
 				MouseCursor->Show_Mouse();
 			}
 			while (retval < 0) {
-				if (UI::Updated()) {
+				if (OwnerDraw::Dialog_Message_Handler()) {
 					break;
 				}
 				if (!GameActive) {
@@ -93,7 +95,7 @@ int WWMessageBox::Process(wchar_t const * msg, wchar_t const * b1txt, wchar_t co
 			retval = 0;
 		}
 
-		UI::EndDialog(dialog);
+		OwnerDraw::End_Dialog(dialog);
 	}
 
 	while (mousestate < MouseCursor->Get_Mouse_State()) {
@@ -106,7 +108,7 @@ int WWMessageBox::Process(wchar_t const * msg, wchar_t const * b1txt, wchar_t co
 // FUNCTION: GAMEMD 0x005D36A0
 BOOL CALLBACK Message_Box_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
+	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 
 	if (rc == FALSE) {
 		switch (message) {
@@ -134,21 +136,21 @@ void __fastcall Message_Box_On_WM_COMMAND(HWND window, int id, int control, int 
 	int * retval = (int *)GetWindowLong(window, DWL_USER);
 
 	switch (id) {
-		case 1:
-		case 2:
-			if (notify_code == 0) {
+		case IDOK:
+		case IDCANCEL:
+			if (notify_code == BN_CLICKED) {
 				*retval = 1;
 			}
 			break;
 
-		case 0x5AE:
-			if (notify_code == 0) {
+		case IDC_MSGBOX_OK:
+			if (notify_code == BN_CLICKED) {
 				*retval = 0;
 			}
 			break;
 
-		case 0x5AF:
-			if (notify_code == 0) {
+		case IDC_MSGBOX_BTN3:
+			if (notify_code == BN_CLICKED) {
 				*retval = 2;
 			}
 			break;

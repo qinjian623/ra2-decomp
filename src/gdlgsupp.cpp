@@ -13,6 +13,7 @@
 #include "multiplayer.h"
 #include "session.h"
 #include "geometry.h"
+#include "wolopt.h"
 
 // SYNTHETIC: GAMEMD 0x004E3110 SYMBOL
 // _$E12
@@ -45,206 +46,211 @@
 // _$E52
 
 #include "srfcache.h"
+#include "ownrdraw.h"
+#include "resources/resource_ids.h"
+#include "country.hh"
+#include "lobcolor.hh"
+#include "modeteam.hh"
 
-extern char *DAT_00844AE8;
-extern char *DAT_00844AEC;
-extern char *DAT_00844AF0;
-extern char *DAT_00844AF4;
-extern char *DAT_00844AF8;
-extern char *DAT_00844AFC;
-extern char *DAT_00844B00;
-extern char *DAT_00844B04;
-extern char *DAT_00844B08;
-extern char *DAT_00844B0C;
-extern char *DAT_00844B10;
-extern char *DAT_00844B14;
-extern char *DAT_00844B18;
-extern char *DAT_00844B1C;
-extern char *DAT_00844B20;
+extern char *RandomFlagPCX;
+extern char *ObserverFlagPCX;
+extern char *AmericaFlagPCX;
+extern char *KoreaFlagPCX;
+extern char *FranceFlagPCX;
+extern char *GermanyFlagPCX;
+extern char *BritainFlagPCX;
+extern char *LibyaFlagPCX;
+extern char *IraqFlagPCX;
+extern char *CubaFlagPCX;
+extern char *RussiaFlagPCX;
+extern char *YuriFlagPCX;
+extern char *GreenPingPCX;
+extern char *YellowPingPCX;
+extern char *RedPingPCX;
 
-void __fastcall FUN_00603D30(HWND dialog, Surface * surface);
-int __fastcall FUN_004E37D0(int side);
-void __fastcall FUN_004E3F70(HWND dialog, int combo, int wanted);
+void __fastcall Set_Control_Image(HWND dialog, Surface * surface);
+int __fastcall Player_Side_Combo_ID(int slot);
+void __fastcall Select_Side_Combo(HWND dialog, int combo, int wanted);
 
 // FUNCTION: GAMEMD 0x004E3320
-int __fastcall FUN_004E3320(int side)
+int __fastcall Player_Control_ID(int slot)
 {
-	if (side == 0) return 0x6da;
-	if (side == 1) return 0x6db;
-	if (side == 2) return 0x6dc;
-	if (side == 3) return 0x6dd;
-	if (side == 4) return 0x6de;
-	if (side == 5) return 0x6df;
-	if (side == 6) return 0x6e0;
-	if (side == 7) return 0x6e1;
+	if (slot == 0) return IDC_FLAG1;
+	if (slot == 1) return IDC_FLAG2;
+	if (slot == 2) return IDC_FLAG3;
+	if (slot == 3) return IDC_FLAG4;
+	if (slot == 4) return IDC_FLAG5;
+	if (slot == 5) return IDC_FLAG6;
+	if (slot == 6) return IDC_FLAG7;
+	if (slot == 7) return IDC_FLAG8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E3380
 int __fastcall Player_Flag_Slot(int id)
 {
-	if (id == 0x6da) return 0;
-	if (id == 0x6db) return 1;
-	if (id == 0x6dc) return 2;
-	if (id == 0x6dd) return 3;
-	if (id == 0x6de) return 4;
-	if (id == 0x6df) return 5;
-	if (id == 0x6e0) return 6;
-	if (id == 0x6e1) return 7;
+	if (id == IDC_FLAG1) return 0;
+	if (id == IDC_FLAG2) return 1;
+	if (id == IDC_FLAG3) return 2;
+	if (id == IDC_FLAG4) return 3;
+	if (id == IDC_FLAG5) return 4;
+	if (id == IDC_FLAG6) return 5;
+	if (id == IDC_FLAG7) return 6;
+	if (id == IDC_FLAG8) return 7;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E33F0
-Surface * __fastcall FUN_004E33F0(int index)
+Surface * __fastcall Ping_Image(int index)
 {
 	Surface * result = NULL;
 	if (index == 0) {
-		result = SurfaceCache.GetSurface(DAT_00844B18, NULL);
+		result = SurfaceCache.GetSurface(GreenPingPCX, NULL);
 	} else if (index == 1) {
-		result = SurfaceCache.GetSurface(DAT_00844B1C, NULL);
+		result = SurfaceCache.GetSurface(YellowPingPCX, NULL);
 	} else if (index == 2) {
-		result = SurfaceCache.GetSurface(DAT_00844B20, NULL);
+		result = SurfaceCache.GetSurface(RedPingPCX, NULL);
 	}
 	return result;
 }
 
 // FUNCTION: GAMEMD 0x004E3440
-int __fastcall FUN_004E3440(int side)
+int __fastcall Player_Ping_Control_ID(int slot)
 {
-	if (side == 0) return 0x754;
-	if (side == 1) return 0x755;
-	if (side == 2) return 0x756;
-	if (side == 3) return 0x757;
-	if (side == 4) return 0x758;
-	if (side == 5) return 0x759;
-	if (side == 6) return 0x75a;
-	if (side == 7) return 0x75b;
+	if (slot == 0) return IDC_PING1;
+	if (slot == 1) return IDC_PING2;
+	if (slot == 2) return IDC_PING3;
+	if (slot == 3) return IDC_PING4;
+	if (slot == 4) return IDC_PING5;
+	if (slot == 5) return IDC_PING6;
+	if (slot == 6) return IDC_PING7;
+	if (slot == 7) return IDC_PING8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E34A0
-void __fastcall Set_Player_Ping(HWND dialog, int side, int flag)
+void __fastcall Set_Player_Ping(HWND dialog, int slot, int ping)
 {
-	HWND item = GetDlgItem(dialog, FUN_004E3440(side));
-	Surface * surface = FUN_004E33F0(flag);
+	HWND item = GetDlgItem(dialog, Player_Ping_Control_ID(slot));
+	Surface * surface = Ping_Image(ping);
 	if (item != (HWND)-1) {
-		FUN_00603D30(item, surface);
+		Set_Control_Image(item, surface);
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E3560
-Surface * __fastcall FUN_004E3560(int index)
+Surface * __fastcall Country_Flag(int index)
 {
 	Surface * result = NULL;
-	if (index == -2) {
-		result = SurfaceCache.GetSurface(DAT_00844AE8, NULL);
-	} else if (index == 0) {
-		result = SurfaceCache.GetSurface(DAT_00844AF0, NULL);
-	} else if (index == 1) {
-		result = SurfaceCache.GetSurface(DAT_00844AF4, NULL);
-	} else if (index == 2) {
-		result = SurfaceCache.GetSurface(DAT_00844AF8, NULL);
-	} else if (index == 3) {
-		result = SurfaceCache.GetSurface(DAT_00844AFC, NULL);
-	} else if (index == 4) {
-		result = SurfaceCache.GetSurface(DAT_00844B00, NULL);
-	} else if (index == 5) {
-		result = SurfaceCache.GetSurface(DAT_00844B04, NULL);
-	} else if (index == 6) {
-		result = SurfaceCache.GetSurface(DAT_00844B08, NULL);
-	} else if (index == 7) {
-		result = SurfaceCache.GetSurface(DAT_00844B0C, NULL);
-	} else if (index == 8) {
-		result = SurfaceCache.GetSurface(DAT_00844B10, NULL);
-	} else if (index == -3) {
-		result = SurfaceCache.GetSurface(DAT_00844AEC, NULL);
-	} else if (index == 9) {
-		result = SurfaceCache.GetSurface(DAT_00844B14, NULL);
+	if (index == LOBBY_RANDOM) {
+		result = SurfaceCache.GetSurface(RandomFlagPCX, NULL);
+	} else if (index == COUNTRY_AMERICA) {
+		result = SurfaceCache.GetSurface(AmericaFlagPCX, NULL);
+	} else if (index == COUNTRY_KOREA) {
+		result = SurfaceCache.GetSurface(KoreaFlagPCX, NULL);
+	} else if (index == COUNTRY_FRANCE) {
+		result = SurfaceCache.GetSurface(FranceFlagPCX, NULL);
+	} else if (index == COUNTRY_GERMANY) {
+		result = SurfaceCache.GetSurface(GermanyFlagPCX, NULL);
+	} else if (index == COUNTRY_BRITAIN) {
+		result = SurfaceCache.GetSurface(BritainFlagPCX, NULL);
+	} else if (index == COUNTRY_LIBYA) {
+		result = SurfaceCache.GetSurface(LibyaFlagPCX, NULL);
+	} else if (index == COUNTRY_IRAQ) {
+		result = SurfaceCache.GetSurface(IraqFlagPCX, NULL);
+	} else if (index == COUNTRY_CUBA) {
+		result = SurfaceCache.GetSurface(CubaFlagPCX, NULL);
+	} else if (index == COUNTRY_RUSSIA) {
+		result = SurfaceCache.GetSurface(RussiaFlagPCX, NULL);
+	} else if (index == LOBBY_OBSERVER) {
+		result = SurfaceCache.GetSurface(ObserverFlagPCX, NULL);
+	} else if (index == COUNTRY_YURI) {
+		result = SurfaceCache.GetSurface(YuriFlagPCX, NULL);
 	}
 	return result;
 }
 
 // FUNCTION: GAMEMD 0x004E3690
-void __fastcall FUN_004E3690(HWND dialog, int side)
+void __fastcall Show_Player_Flag(HWND dialog, int slot)
 {
-	HWND item = GetDlgItem(dialog, FUN_004E3320(side));
-	int combo = FUN_004E37D0(side);
+	HWND item = GetDlgItem(dialog, Player_Control_ID(slot));
+	int combo = Player_Side_Combo_ID(slot);
 	int selection = SendDlgItemMessage(dialog, combo, CB_GETCURSEL, 0, 0);
 	selection = SendDlgItemMessage(dialog, combo, CB_GETITEMDATA, selection, 0);
-	if (selection < -3 || selection > 9) {
+	if (selection < LOBBY_OBSERVER || selection > COUNTRY_YURI) {
 		if (Session.MPGameMode) {
-			selection = Session.MPGameMode->vt_entry_28();
+			selection = Session.MPGameMode->DefaultCountry();
 		} else {
-			selection = -2;
+			selection = LOBBY_RANDOM;
 		}
 	}
-	FUN_00603D30(item, FUN_004E3560(selection));
+	Set_Control_Image(item, Country_Flag(selection));
 }
 
 // FUNCTION: GAMEMD 0x004E37D0
-int __fastcall FUN_004E37D0(int side)
+int __fastcall Player_Side_Combo_ID(int slot)
 {
-	if (side == 0) return 0x6a1;
-	if (side == 1) return 0x510;
-	if (side == 2) return 0x513;
-	if (side == 3) return 0x51e;
-	if (side == 4) return 0x514;
-	if (side == 5) return 0x51f;
-	if (side == 6) return 0x520;
-	if (side == 7) return 0x521;
+	if (slot == 0) return IDC_SIDE1;
+	if (slot == 1) return IDC_SIDE2;
+	if (slot == 2) return IDC_SIDE3;
+	if (slot == 3) return IDC_SIDE4;
+	if (slot == 4) return IDC_SIDE5;
+	if (slot == 5) return IDC_SIDE6;
+	if (slot == 6) return IDC_SIDE7;
+	if (slot == 7) return IDC_SIDE8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E3830
-int __fastcall FUN_004E3830(int id)
+int __fastcall Side_Combo_Player(int id)
 {
-	if (id == 0x6a1) return 0;
-	if (id == 0x510) return 1;
-	if (id == 0x513) return 2;
-	if (id == 0x51e) return 3;
-	if (id == 0x514) return 4;
-	if (id == 0x51f) return 5;
-	if (id == 0x520) return 6;
-	if (id == 0x521) return 7;
+	if (id == IDC_SIDE1) return 0;
+	if (id == IDC_SIDE2) return 1;
+	if (id == IDC_SIDE3) return 2;
+	if (id == IDC_SIDE4) return 3;
+	if (id == IDC_SIDE5) return 4;
+	if (id == IDC_SIDE6) return 5;
+	if (id == IDC_SIDE7) return 6;
+	if (id == IDC_SIDE8) return 7;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E38A0
 wchar_t const * __fastcall Side_Name(int side)
 {
-	if (side == -2) return StringTable::LoadString("STT:PlayerSideRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xed);
-	if (side == -3) return StringTable::LoadString("STT:PlayerSideObserver", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xef);
-	if (side == 0) return StringTable::LoadString("STT:PlayerSideAmerica", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf1);
-	if (side == 1) return StringTable::LoadString("STT:PlayerSideKorea", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf3);
-	if (side == 2) return StringTable::LoadString("STT:PlayerSideFrance", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf5);
-	if (side == 3) return StringTable::LoadString("STT:PlayerSideGermany", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf7);
-	if (side == 4) return StringTable::LoadString("STT:PlayerSideBritain", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf9);
-	if (side == 5) return StringTable::LoadString("STT:PlayerSideLibya", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xfb);
-	if (side == 6) return StringTable::LoadString("STT:PlayerSideIraq", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xfd);
-	if (side == 7) return StringTable::LoadString("STT:PlayerSideCuba", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xff);
-	if (side == 8) return StringTable::LoadString("STT:PlayerSideRussia", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x101);
-	if (side == 9) return StringTable::LoadString("STT:PlayerSideYuriCountry", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x103);
+	if (side == LOBBY_RANDOM) return StringTable::LoadString("STT:PlayerSideRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xed);
+	if (side == LOBBY_OBSERVER) return StringTable::LoadString("STT:PlayerSideObserver", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xef);
+	if (side == COUNTRY_AMERICA) return StringTable::LoadString("STT:PlayerSideAmerica", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf1);
+	if (side == COUNTRY_KOREA) return StringTable::LoadString("STT:PlayerSideKorea", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf3);
+	if (side == COUNTRY_FRANCE) return StringTable::LoadString("STT:PlayerSideFrance", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf5);
+	if (side == COUNTRY_GERMANY) return StringTable::LoadString("STT:PlayerSideGermany", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf7);
+	if (side == COUNTRY_BRITAIN) return StringTable::LoadString("STT:PlayerSideBritain", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xf9);
+	if (side == COUNTRY_LIBYA) return StringTable::LoadString("STT:PlayerSideLibya", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xfb);
+	if (side == COUNTRY_IRAQ) return StringTable::LoadString("STT:PlayerSideIraq", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xfd);
+	if (side == COUNTRY_CUBA) return StringTable::LoadString("STT:PlayerSideCuba", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0xff);
+	if (side == COUNTRY_RUSSIA) return StringTable::LoadString("STT:PlayerSideRussia", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x101);
+	if (side == COUNTRY_YURI) return StringTable::LoadString("STT:PlayerSideYuriCountry", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x103);
 	return NULL;
 }
 
 // FUNCTION: GAMEMD 0x004E3A00
-void __fastcall FUN_004E3A00(HWND dialog, int id)
+void __fastcall Fill_Side_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4de, 0, 7);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:RandomEx", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x114));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 7);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:RandomEx", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x114));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
 	int count = HouseTypes.Count();
 	for (int i = 0; i < count; i++) {
 		HouseTypeClass *type = HouseTypes[i];
-		if (type && type->IsMultiplay && type->House > -3 && type->House <= 9 && *type->UIName) {
-			index = SendMessage(item, 0x4c2, 0, (LPARAM)type->UIName);
+		if (type && type->IsMultiplay && type->House > LOBBY_OBSERVER && type->House <= COUNTRY_YURI && *type->UIName) {
+			index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)type->UIName);
 			SendMessage(item, CB_SETITEMDATA, index, type->House);
 		}
 	}
-	SendMessage(item, 0x4f1, 0, 0);
+	SendMessage(item, OD_DRAWDISABLED, 0, FALSE);
 	SendMessage(item, CB_SETCURSEL, 0, 0);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
@@ -257,33 +263,33 @@ void __fastcall Fill_Observer_Combo(HWND dialog, int id)
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4de, 0, 7);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:Observer", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x135));
-	SendMessage(item, CB_SETITEMDATA, index, -3);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 7);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:Observer", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x135));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_OBSERVER);
 	SendMessage(item, CB_SETCURSEL, 0, 0);
-	SendMessage(item, 0x4f1, 0, 1);
+	SendMessage(item, OD_DRAWDISABLED, 0, TRUE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
 }
 
 extern NodeNameType * LobbyObserverEntry;
-NodeNameType * __fastcall FUN_005E9B20(HWND dialog, int slot, int arg);
+NodeNameType * __fastcall Combo_Selected_Data(HWND dialog, int slot, int index);
 
 // FUNCTION: GAMEMD 0x004E3B90
 void __fastcall Fill_Side_Combos(HWND dialog)
 {
-	for (int i = 0; i < 8; i++) {
-		NodeNameType * owner = FUN_005E9B20(dialog, i, -1);
+	for (int i = 0; i < MAX_PLAYERS; i++) {
+		NodeNameType * owner = Combo_Selected_Data(dialog, i, -1);
 		bool mine = false;
 		if (LobbyObserverEntry && owner == LobbyObserverEntry) {
 			mine = true;
 		}
-		int id = FUN_004E37D0(i);
+		int id = Player_Side_Combo_ID(i);
 		if (mine) {
 			Fill_Observer_Combo(dialog, id);
 		} else {
-			FUN_004E3A00(dialog, id);
+			Fill_Side_Combo(dialog, id);
 		}
 	}
 }
@@ -293,16 +299,16 @@ void __fastcall Fill_Side_Combos(HWND dialog)
 void __fastcall Select_Player_Side(HWND dialog, int side)
 {
 	int wanted = Session.Side;
-	if (Session.Side2 == -2) {
+	if (Session.Side2 == LOBBY_RANDOM) {
 		wanted = Session.Side2;
-	} else if (Session.Side2 == -3) {
+	} else if (Session.Side2 == LOBBY_OBSERVER) {
 		wanted = Session.Side2;
 	}
-	FUN_004E3F70(dialog, FUN_004E37D0(side), wanted);
+	Select_Side_Combo(dialog, Player_Side_Combo_ID(side), wanted);
 }
 
 // FUNCTION: GAMEMD 0x004E3F70
-void __fastcall FUN_004E3F70(HWND dialog, int combo, int wanted)
+void __fastcall Select_Side_Combo(HWND dialog, int combo, int wanted)
 {
 	HWND item = GetDlgItem(dialog, combo);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
@@ -316,126 +322,126 @@ void __fastcall FUN_004E3F70(HWND dialog, int combo, int wanted)
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
-	FUN_004E3690(dialog, FUN_004E3830(combo));
+	Show_Player_Flag(dialog, Side_Combo_Player(combo));
 }
 
 // FUNCTION: GAMEMD 0x004E4170
-int __fastcall FUN_004E4170(HWND dialog, int combo, int selection)
+int __fastcall Side_Combo_Data(HWND dialog, int combo, int selection)
 {
 	if (selection == -1) {
 		selection = SendDlgItemMessage(dialog, combo, CB_GETCURSEL, 0, 0);
 	}
 	selection = SendDlgItemMessage(dialog, combo, CB_GETITEMDATA, selection, 0);
-	if (selection < -3 || selection > 9) {
+	if (selection < LOBBY_OBSERVER || selection > COUNTRY_YURI) {
 		if (Session.MPGameMode) {
-			selection = Session.MPGameMode->vt_entry_28();
+			selection = Session.MPGameMode->DefaultCountry();
 		} else {
-			selection = -2;
+			selection = LOBBY_RANDOM;
 		}
 	}
 	return selection;
 }
 
 // FUNCTION: GAMEMD 0x004E41D0
-int __fastcall FUN_004E41D0(int side)
+int __fastcall Player_Color_Combo_ID(int slot)
 {
-	if (side == 0) return 0x6a2;
-	if (side == 1) return 0x522;
-	if (side == 2) return 0x523;
-	if (side == 3) return 0x524;
-	if (side == 4) return 0x525;
-	if (side == 5) return 0x526;
-	if (side == 6) return 0x527;
-	if (side == 7) return 0x528;
+	if (slot == 0) return IDC_COLOR1;
+	if (slot == 1) return IDC_COLOR2;
+	if (slot == 2) return IDC_COLOR3;
+	if (slot == 3) return IDC_COLOR4;
+	if (slot == 4) return IDC_COLOR5;
+	if (slot == 5) return IDC_COLOR6;
+	if (slot == 6) return IDC_COLOR7;
+	if (slot == 7) return IDC_COLOR8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E4230
-int __fastcall FUN_004E4230(int id)
+int __fastcall Color_Combo_Player(int id)
 {
-	if (id == 0x6a2) return 0;
-	if (id == 0x522) return 1;
-	if (id == 0x523) return 2;
-	if (id == 0x524) return 3;
-	if (id == 0x525) return 4;
-	if (id == 0x526) return 5;
-	if (id == 0x527) return 6;
-	if (id == 0x528) return 7;
+	if (id == IDC_COLOR1) return 0;
+	if (id == IDC_COLOR2) return 1;
+	if (id == IDC_COLOR3) return 2;
+	if (id == IDC_COLOR4) return 3;
+	if (id == IDC_COLOR5) return 4;
+	if (id == IDC_COLOR6) return 5;
+	if (id == IDC_COLOR7) return 6;
+	if (id == IDC_COLOR8) return 7;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E42A0
-wchar_t const * __fastcall FUN_004E42A0(int color)
+wchar_t const * __fastcall Color_Name(int color)
 {
-	if (color == -2) return StringTable::LoadString("STT:PlayerColorRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c1);
-	if (color == 0) return StringTable::LoadString("STT:PlayerColorGold", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c3);
-	if (color == 1) return StringTable::LoadString("STT:PlayerColorRed", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c5);
-	if (color == 2) return StringTable::LoadString("STT:PlayerColorBlue", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c7);
-	if (color == 3) return StringTable::LoadString("STT:PlayerColorGreen", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c9);
-	if (color == 4) return StringTable::LoadString("STT:PlayerColorOrange", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cb);
-	if (color == 5) return StringTable::LoadString("STT:PlayerColorSkyBlue", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cd);
-	if (color == 6) return StringTable::LoadString("STT:PlayerColorPurple", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cf);
-	if (color == 7) return StringTable::LoadString("STT:PlayerColorPink", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1d1);
-	if (color == 8) return StringTable::LoadString("STT:PlayerColorObserver", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1d3);
+	if (color == LOBBY_RANDOM) return StringTable::LoadString("STT:PlayerColorRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c1);
+	if (color == LOBBY_COLOR_GOLD) return StringTable::LoadString("STT:PlayerColorGold", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c3);
+	if (color == LOBBY_COLOR_RED) return StringTable::LoadString("STT:PlayerColorRed", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c5);
+	if (color == LOBBY_COLOR_BLUE) return StringTable::LoadString("STT:PlayerColorBlue", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c7);
+	if (color == LOBBY_COLOR_GREEN) return StringTable::LoadString("STT:PlayerColorGreen", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1c9);
+	if (color == LOBBY_COLOR_ORANGE) return StringTable::LoadString("STT:PlayerColorOrange", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cb);
+	if (color == LOBBY_COLOR_SKY_BLUE) return StringTable::LoadString("STT:PlayerColorSkyBlue", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cd);
+	if (color == LOBBY_COLOR_PURPLE) return StringTable::LoadString("STT:PlayerColorPurple", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1cf);
+	if (color == LOBBY_COLOR_PINK) return StringTable::LoadString("STT:PlayerColorPink", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1d1);
+	if (color == LOBBY_COLOR_OBSERVER) return StringTable::LoadString("STT:PlayerColorObserver", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1d3);
 	return NULL;
 }
 
 struct GDColorEntry { wchar_t const *Abbrev; int Value; int Owner; };
-GDColorEntry DAT_008B4038[9];
-extern COLORREF PlayerColorTable[9];
+GDColorEntry GameDialogColors[LOBBY_COLOR_COUNT];
+extern COLORREF PlayerColorTable[LOBBY_COLOR_COUNT];
 
 // FUNCTION: GAMEMD 0x004E43C0
 void Init_Color_Entries(void)
 {
-	DAT_008B4038[0].Abbrev = StringTable::LoadString("GUI:GoldAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1db);
-	DAT_008B4038[1].Abbrev = StringTable::LoadString("GUI:RedAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1dc);
-	DAT_008B4038[2].Abbrev = StringTable::LoadString("GUI:BlueAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1dd);
-	DAT_008B4038[3].Abbrev = StringTable::LoadString("GUI:GreenAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1de);
-	DAT_008B4038[4].Abbrev = StringTable::LoadString("GUI:OrangeAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1df);
-	DAT_008B4038[5].Abbrev = StringTable::LoadString("GUI:SkyBlueAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e0);
-	DAT_008B4038[6].Abbrev = StringTable::LoadString("GUI:PurpleAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e1);
-	DAT_008B4038[7].Abbrev = StringTable::LoadString("GUI:PinkAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e2);
-	DAT_008B4038[8].Abbrev = StringTable::LoadString("GUI:GrayAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e3);
-	for (int i = 0; i < 9; i++) {
-		DAT_008B4038[i].Value = PlayerColorTable[i];
-		DAT_008B4038[i].Owner = -1;
+	GameDialogColors[LOBBY_COLOR_GOLD].Abbrev = StringTable::LoadString("GUI:GoldAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1db);
+	GameDialogColors[LOBBY_COLOR_RED].Abbrev = StringTable::LoadString("GUI:RedAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1dc);
+	GameDialogColors[LOBBY_COLOR_BLUE].Abbrev = StringTable::LoadString("GUI:BlueAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1dd);
+	GameDialogColors[LOBBY_COLOR_GREEN].Abbrev = StringTable::LoadString("GUI:GreenAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1de);
+	GameDialogColors[LOBBY_COLOR_ORANGE].Abbrev = StringTable::LoadString("GUI:OrangeAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1df);
+	GameDialogColors[LOBBY_COLOR_SKY_BLUE].Abbrev = StringTable::LoadString("GUI:SkyBlueAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e0);
+	GameDialogColors[LOBBY_COLOR_PURPLE].Abbrev = StringTable::LoadString("GUI:PurpleAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e1);
+	GameDialogColors[LOBBY_COLOR_PINK].Abbrev = StringTable::LoadString("GUI:PinkAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e2);
+	GameDialogColors[LOBBY_COLOR_OBSERVER].Abbrev = StringTable::LoadString("GUI:GrayAbbrev", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x1e3);
+	for (int i = 0; i < ARRAY_SIZE(GameDialogColors); i++) {
+		GameDialogColors[i].Value = PlayerColorTable[i];
+		GameDialogColors[i].Owner = -1;
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E44E0
 int __fastcall Combo_Color(int id)
 {
-	int color = FUN_004E4230(id);
-	for (int i = 0; i < 9; i++) {
-		if (DAT_008B4038[i].Owner == color) return i;
+	int color = Color_Combo_Player(id);
+	for (int i = 0; i < ARRAY_SIZE(GameDialogColors); i++) {
+		if (GameDialogColors[i].Owner == color) return i;
 	}
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E4580
-bool __fastcall FUN_004E4580(int index)
+bool __fastcall Color_Entry_Taken(int index)
 {
-	return DAT_008B4038[index].Owner != -1;
+	return GameDialogColors[index].Owner != -1;
 }
 
 // FUNCTION: GAMEMD 0x004E45A0
-void __fastcall FUN_004E45A0(HWND dialog, int id)
+void __fastcall Fill_Color_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x20a));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
-	SendMessage(item, 0x498, index, -1);
-	int owner = FUN_004E4230(id);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x20a));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
+	SendMessage(item, OD_SETCOLOR, index, -1);
+	int owner = Color_Combo_Player(id);
 	int selected = 0;
-	for (int i = 0; i < 8; i++) {
-		bool mine = DAT_008B4038[i].Owner == owner;
-		if (mine || DAT_008B4038[i].Owner == -1) {
-			index = SendMessage(item, 0x4c2, 0, (LPARAM)"ab");
-			SendMessage(item, 0x498, index, DAT_008B4038[i].Value);
+	for (int i = 0; i < LOBBY_COLOR_OBSERVER; i++) {
+		bool mine = GameDialogColors[i].Owner == owner;
+		if (mine || GameDialogColors[i].Owner == -1) {
+			index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)"ab");
+			SendMessage(item, OD_SETCOLOR, index, GameDialogColors[i].Value);
 			SendMessage(item, CB_SETITEMDATA, index, i);
 			if (mine) {
 				selected = index;
@@ -443,7 +449,7 @@ void __fastcall FUN_004E45A0(HWND dialog, int id)
 		}
 	}
 	SendMessage(item, CB_SETCURSEL, selected, 0);
-	SendMessage(item, 0x4f1, 0, 0);
+	SendMessage(item, OD_DRAWDISABLED, 0, FALSE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
@@ -451,70 +457,70 @@ void __fastcall FUN_004E45A0(HWND dialog, int id)
 
 
 // FUNCTION: GAMEMD 0x004E4770
-void __fastcall FUN_004E4770(HWND dialog, int id)
+void __fastcall Fill_Random_Color_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x237));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
-	SendMessage(item, 0x498, index, -1);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x237));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
+	SendMessage(item, OD_SETCOLOR, index, -1);
 	SendMessage(item, CB_SETCURSEL, 0, 0);
-	SendMessage(item, 0x4f1, 0, 1);
+	SendMessage(item, OD_DRAWDISABLED, 0, TRUE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E4820
-void __fastcall FUN_004E4820(HWND dialog)
+void __fastcall Fill_Color_Combos(HWND dialog)
 {
-	for (int i = 0; i < 8; i++) {
-		int id = FUN_004E41D0(i);
-		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.SpectatorFlag == -1)) {
-			FUN_004E4770(dialog, id);
+	for (int i = 0; i < ARRAY_SIZE(Session.Slots); i++) {
+		int id = Player_Color_Combo_ID(i);
+		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER)) {
+			Fill_Random_Color_Combo(dialog, id);
 		} else {
-			FUN_004E45A0(dialog, id);
+			Fill_Color_Combo(dialog, id);
 		}
 	}
 }
 
-void __fastcall FUN_004E49A0(HWND dialog, int id, int wanted);
+void __fastcall Select_Color_Combo(HWND dialog, int id, int wanted);
 
 // FUNCTION: GAMEMD 0x004E48E0
 void __fastcall Select_Player_Color(HWND dialog, int side)
 {
 	int wanted = Session.Color;
-	if (Session.Color2 == -2) {
-		wanted = -2;
+	if (Session.Color2 == LOBBY_RANDOM) {
+		wanted = LOBBY_RANDOM;
 	}
-	int id = FUN_004E41D0(side);
+	int id = Player_Color_Combo_ID(side);
 	if (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) {
-		if (Session.Slots[side] == LobbyObserverEntry && Session.Slots[side]->Slot.SpectatorFlag == -1) {
-			wanted = 8;
+		if (Session.Slots[side] == LobbyObserverEntry && Session.Slots[side]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER) {
+			wanted = LOBBY_COLOR_OBSERVER;
 		}
 	}
-	FUN_004E49A0(dialog, id, wanted);
+	Select_Color_Combo(dialog, id, wanted);
 }
 
 // FUNCTION: GAMEMD 0x004E49A0
-void __fastcall FUN_004E49A0(HWND dialog, int id, int wanted)
+void __fastcall Select_Color_Combo(HWND dialog, int id, int wanted)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	int owned = Combo_Color(id);
 	if (owned != -1) {
-		DAT_008B4038[owned].Owner = -1;
+		GameDialogColors[owned].Owner = -1;
 	}
 	int count = SendDlgItemMessage(dialog, id, CB_GETCOUNT, 0, 0);
 	for (int i = 0; i < count; i++) {
 		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, i, 0);
 		if (data == wanted) {
 			SendDlgItemMessage(dialog, id, CB_SETCURSEL, i, 0);
-			if (data != -2) {
-				DAT_008B4038[data].Owner = FUN_004E4230(id);
+			if (data != LOBBY_RANDOM) {
+				GameDialogColors[data].Owner = Color_Combo_Player(id);
 			}
 			break;
 		}
@@ -522,27 +528,27 @@ void __fastcall FUN_004E49A0(HWND dialog, int id, int wanted)
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
-	FUN_004E4820(dialog);
+	Fill_Color_Combos(dialog);
 }
 
 // FUNCTION: GAMEMD 0x004E4C20
-void __fastcall FUN_004E4C20(HWND dialog, int id)
+void __fastcall Color_Combo_Changed(HWND dialog, int id)
 {
 	int owned = Combo_Color(id);
 	if (owned != -1) {
-		DAT_008B4038[owned].Owner = -1;
+		GameDialogColors[owned].Owner = -1;
 	}
 	int index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
 	int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
-	int color = FUN_004E4230(id);
-	if (data != -2) {
-		DAT_008B4038[data].Owner = color;
+	int color = Color_Combo_Player(id);
+	if (data != LOBBY_RANDOM) {
+		GameDialogColors[data].Owner = color;
 	}
-	FUN_004E4820(dialog);
+	Fill_Color_Combos(dialog);
 }
 
 // FUNCTION: GAMEMD 0x004E4E20
-int __fastcall FUN_004E4E20(HWND dialog, int id, int index)
+int __fastcall Color_Combo_Data(HWND dialog, int id, int index)
 {
 	if (index == -1) {
 		index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
@@ -551,164 +557,167 @@ int __fastcall FUN_004E4E20(HWND dialog, int id, int index)
 }
 
 // FUNCTION: GAMEMD 0x004E4E60
-int __fastcall FUN_004E4E60(int slot)
+int __fastcall Player_Start_Combo_ID(int slot)
 {
-	if (slot == 0) return 0x6a3;
-	if (slot == 1) return 0x6a4;
-	if (slot == 2) return 0x6a5;
-	if (slot == 3) return 0x6a6;
-	if (slot == 4) return 0x6a7;
-	if (slot == 5) return 0x6a8;
-	if (slot == 6) return 0x6aa;
-	if (slot == 7) return 0x6ab;
+	if (slot == 0) return IDC_START1;
+	if (slot == 1) return IDC_START2;
+	if (slot == 2) return IDC_START3;
+	if (slot == 3) return IDC_START4;
+	if (slot == 4) return IDC_START5;
+	if (slot == 5) return IDC_START6;
+	if (slot == 6) return IDC_START7;
+	if (slot == 7) return IDC_START8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E4EC0
-int __fastcall FUN_004E4EC0(int id)
+int __fastcall Start_Combo_Player(int id)
 {
-	if (id == 0x6a3) return 0;
-	if (id == 0x6a4) return 1;
-	if (id == 0x6a5) return 2;
-	if (id == 0x6a6) return 3;
-	if (id == 0x6a7) return 4;
-	if (id == 0x6a8) return 5;
-	if (id == 0x6aa) return 6;
-	if (id == 0x6ab) return 7;
+	if (id == IDC_START1) return 0;
+	if (id == IDC_START2) return 1;
+	if (id == IDC_START3) return 2;
+	if (id == IDC_START4) return 3;
+	if (id == IDC_START5) return 4;
+	if (id == IDC_START6) return 5;
+	if (id == IDC_START7) return 6;
+	if (id == IDC_START8) return 7;
 	return -1;
 }
 
-extern char DAT_00822B90[];
-extern char DAT_00822BA4[];
-extern char DAT_00822BA8[];
-extern char DAT_00822BAC[];
-extern char DAT_00822BB0[];
-extern char DAT_00822BB4[];
-extern char DAT_00822BB8[];
-extern char DAT_00822BBC[];
-extern char DAT_00822BC0[];
-extern char DAT_00822BC4[];
-extern char DAT_00822BC8[];
-extern char DAT_00822BD4[];
-extern char DAT_00822BE0[];
-extern char DAT_00822BEC[];
-extern char DAT_00822BF8[];
+extern char HostComboStartLabel[];
+extern char ZeroLabel[];
+extern char StartLabel8[];
+extern char StartLabel7[];
+extern char StartLabel6[];
+extern char StartLabel5[];
+extern char StartLabel4[];
+extern char StartLabel3[];
+extern char StartLabel2[];
+extern char StartLabel1[];
+extern char LetterDLabel[];
+extern char LetterCLabel[];
+extern char LetterBLabel[];
+extern char LetterALabel[];
+extern char NoneAsSymbolsLabel[];
 
 // FUNCTION: GAMEMD 0x004E4F30
-wchar_t const * __fastcall FUN_004E4F30(int)
+wchar_t const * __fastcall Start_Combo_Text(int)
 {
-	return StringTable::LoadString(DAT_00822B90, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x2eb);
+	return StringTable::LoadString(HostComboStartLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x2eb);
 }
 
 struct GDNameEntry { char const *Name; int Value; int Owner; };
-GDNameEntry DAT_008B3F30[9];
+GDNameEntry GameDialogStartEntries[MAX_PLAYERS + 1];
+
+// The blank entry shown for an observer, after the eight starting positions.
+#define START_ENTRY_OBSERVER	8
 
 // FUNCTION: GAMEMD 0x004E4F50
-void FUN_004E4F50(void)
+void Init_Start_Entries(void)
 {
-	DAT_008B3F30[0].Name = DAT_00822BC4;
-	DAT_008B3F30[1].Name = DAT_00822BC0;
-	DAT_008B3F30[2].Name = DAT_00822BBC;
-	DAT_008B3F30[3].Name = DAT_00822BB8;
-	DAT_008B3F30[4].Name = DAT_00822BB4;
-	DAT_008B3F30[5].Name = DAT_00822BB0;
-	DAT_008B3F30[6].Name = DAT_00822BAC;
-	DAT_008B3F30[7].Name = DAT_00822BA8;
-	DAT_008B3F30[8].Name = DAT_00822BA4;
-	for (int i = 0; i < 9; i++) {
-		DAT_008B3F30[i].Owner = -1;
+	GameDialogStartEntries[0].Name = StartLabel1;
+	GameDialogStartEntries[1].Name = StartLabel2;
+	GameDialogStartEntries[2].Name = StartLabel3;
+	GameDialogStartEntries[3].Name = StartLabel4;
+	GameDialogStartEntries[4].Name = StartLabel5;
+	GameDialogStartEntries[5].Name = StartLabel6;
+	GameDialogStartEntries[6].Name = StartLabel7;
+	GameDialogStartEntries[7].Name = StartLabel8;
+	GameDialogStartEntries[START_ENTRY_OBSERVER].Name = ZeroLabel;
+	for (int i = 0; i < ARRAY_SIZE(GameDialogStartEntries); i++) {
+		GameDialogStartEntries[i].Owner = -1;
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E4FC0
-void __fastcall FUN_004E4FC0(int count)
+void __fastcall Set_Start_Entry_Count(int count)
 {
 	for (int i = 0; i < count; i++) {
-		DAT_008B3F30[i].Owner = -1;
+		GameDialogStartEntries[i].Owner = -1;
 	}
-	for (int j = count; j < 9; j++) {
-		DAT_008B3F30[j].Owner = -2;
+	for (int j = count; j < ARRAY_SIZE(GameDialogStartEntries); j++) {
+		GameDialogStartEntries[j].Owner = LOBBY_RANDOM;
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E5000
-int __fastcall FUN_004E5000(int id)
+int __fastcall Combo_Start(int id)
 {
-	int slot = FUN_004E4EC0(id);
-	for (int i = 0; i < 9; i++) {
-		if (DAT_008B3F30[i].Owner == slot) return i;
+	int slot = Start_Combo_Player(id);
+	for (int i = 0; i < ARRAY_SIZE(GameDialogStartEntries); i++) {
+		if (GameDialogStartEntries[i].Owner == slot) return i;
 	}
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E50A0
-bool __fastcall FUN_004E50A0(int slot)
+bool __fastcall Start_Entry_Taken(int slot)
 {
-	return DAT_008B3F30[slot].Owner != -1;
+	return GameDialogStartEntries[slot].Owner != -1;
 }
 
 static inline int Add_Item(HWND item, char const *name, int data)
 {
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)name);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)name);
 	SendMessage(item, CB_SETITEMDATA, index, data);
 	return index;
 }
 
 // FUNCTION: GAMEMD 0x004E50C0
-void __fastcall FUN_004E50C0(HWND dialog, int id)
+void __fastcall Fill_Start_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x341));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
-	int owner = FUN_004E4EC0(id);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x341));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
+	int owner = Start_Combo_Player(id);
 	int selected = 0;
-	for (int i = 0; i < 8; i++) {
-		bool mine = DAT_008B3F30[i].Owner == owner;
-		if (mine || DAT_008B3F30[i].Owner == -1) {
-			int pos = Add_Item(item, DAT_008B3F30[i].Name, i);
+	for (int i = 0; i < MAX_PLAYERS; i++) {
+		bool mine = GameDialogStartEntries[i].Owner == owner;
+		if (mine || GameDialogStartEntries[i].Owner == -1) {
+			int pos = Add_Item(item, GameDialogStartEntries[i].Name, i);
 			if (mine) {
 				selected = pos;
 			}
 		}
 	}
 	SendMessage(item, CB_SETCURSEL, selected, 0);
-	SendMessage(item, 0x4f1, 0, 0);
+	SendMessage(item, OD_DRAWDISABLED, 0, FALSE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E5260
-void __fastcall FUN_004E5260(HWND dialog, int id)
+void __fastcall Fill_Random_Start_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x36c));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
-	SendMessage(item, 0x498, index, -1);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString("GUI:RandomAsSymbols", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x36c));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
+	SendMessage(item, OD_SETCOLOR, index, -1);
 	SendMessage(item, CB_SETCURSEL, 0, 0);
-	SendMessage(item, 0x4f1, 0, 1);
+	SendMessage(item, OD_DRAWDISABLED, 0, TRUE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E5310
-void __fastcall FUN_004E5310(HWND dialog)
+void __fastcall Fill_Start_Combos(HWND dialog)
 {
-	for (int i = 0; i < 8; i++) {
-		int id = FUN_004E4E60(i);
-		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.SpectatorFlag == -1)) {
-			FUN_004E5260(dialog, id);
+	for (int i = 0; i < ARRAY_SIZE(Session.Slots); i++) {
+		int id = Player_Start_Combo_ID(i);
+		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER)) {
+			Fill_Random_Start_Combo(dialog, id);
 		} else {
-			FUN_004E50C0(dialog, id);
+			Fill_Start_Combo(dialog, id);
 		}
 	}
 }
@@ -716,13 +725,13 @@ void __fastcall FUN_004E5310(HWND dialog)
 void __fastcall Select_Start_Combo(HWND dialog, int id, int wanted);
 
 // FUNCTION: GAMEMD 0x004E53D0
-void __fastcall FUN_004E53D0(HWND dialog, int slot)
+void __fastcall Select_Player_Start(HWND dialog, int slot)
 {
-	int wanted = -2;
-	int id = FUN_004E4E60(slot);
+	int wanted = LOBBY_RANDOM;
+	int id = Player_Start_Combo_ID(slot);
 	if (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) {
-		if (Session.Slots[slot] == LobbyObserverEntry && Session.Slots[slot]->Slot.SpectatorFlag == -1) {
-			wanted = 8;
+		if (Session.Slots[slot] == LobbyObserverEntry && Session.Slots[slot]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER) {
+			wanted = START_ENTRY_OBSERVER;
 		}
 	}
 	Select_Start_Combo(dialog, id, wanted);
@@ -733,17 +742,17 @@ void __fastcall Select_Start_Combo(HWND dialog, int id, int wanted)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
-	int owned = FUN_004E5000(id);
+	int owned = Combo_Start(id);
 	if (owned != -1) {
-		DAT_008B3F30[owned].Owner = -1;
+		GameDialogStartEntries[owned].Owner = -1;
 	}
 	int count = SendDlgItemMessage(dialog, id, CB_GETCOUNT, 0, 0);
 	for (int i = 0; i < count; i++) {
 		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, i, 0);
 		if (data == wanted) {
 			SendDlgItemMessage(dialog, id, CB_SETCURSEL, i, 0);
-			if (data != -2) {
-				DAT_008B3F30[data].Owner = FUN_004E4EC0(id);
+			if (data != LOBBY_RANDOM) {
+				GameDialogStartEntries[data].Owner = Start_Combo_Player(id);
 			}
 			break;
 		}
@@ -751,27 +760,27 @@ void __fastcall Select_Start_Combo(HWND dialog, int id, int wanted)
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
-	FUN_004E5310(dialog);
+	Fill_Start_Combos(dialog);
 }
 
 // FUNCTION: GAMEMD 0x004E5700
 void __fastcall Start_Combo_Changed(HWND dialog, int id)
 {
-	int owned = FUN_004E5000(id);
+	int owned = Combo_Start(id);
 	if (owned != -1) {
-		DAT_008B3F30[owned].Owner = -1;
+		GameDialogStartEntries[owned].Owner = -1;
 	}
 	int index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
 	int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
-	int slot = FUN_004E4EC0(id);
-	if (data != -2) {
-		DAT_008B3F30[data].Owner = slot;
+	int slot = Start_Combo_Player(id);
+	if (data != LOBBY_RANDOM) {
+		GameDialogStartEntries[data].Owner = slot;
 	}
-	FUN_004E5310(dialog);
+	Fill_Start_Combos(dialog);
 }
 
 // FUNCTION: GAMEMD 0x004E5900
-int __fastcall FUN_004E5900(HWND dialog, int id, int index)
+int __fastcall Start_Combo_Data(HWND dialog, int id, int index)
 {
 	if (index == -1) {
 		index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
@@ -780,37 +789,37 @@ int __fastcall FUN_004E5900(HWND dialog, int id, int index)
 }
 
 // FUNCTION: GAMEMD 0x004E5940
-int __fastcall FUN_004E5940(int slot)
+int __fastcall Player_Team_Combo_ID(int slot)
 {
-	if (slot == 0) return 0x76d;
-	if (slot == 1) return 0x76e;
-	if (slot == 2) return 0x76f;
-	if (slot == 3) return 0x770;
-	if (slot == 4) return 0x771;
-	if (slot == 5) return 0x772;
-	if (slot == 6) return 0x773;
-	if (slot == 7) return 0x774;
+	if (slot == 0) return IDC_TEAM1;
+	if (slot == 1) return IDC_TEAM2;
+	if (slot == 2) return IDC_TEAM3;
+	if (slot == 3) return IDC_TEAM4;
+	if (slot == 4) return IDC_TEAM5;
+	if (slot == 5) return IDC_TEAM6;
+	if (slot == 6) return IDC_TEAM7;
+	if (slot == 7) return IDC_TEAM8;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E59A0
-int __fastcall FUN_004E59A0(int id)
+int __fastcall Team_Combo_Player(int id)
 {
-	if (id == 0x76d) return 0;
-	if (id == 0x76e) return 1;
-	if (id == 0x76f) return 2;
-	if (id == 0x770) return 3;
-	if (id == 0x771) return 4;
-	if (id == 0x772) return 5;
-	if (id == 0x773) return 6;
-	if (id == 0x774) return 7;
+	if (id == IDC_TEAM1) return 0;
+	if (id == IDC_TEAM2) return 1;
+	if (id == IDC_TEAM3) return 2;
+	if (id == IDC_TEAM4) return 3;
+	if (id == IDC_TEAM5) return 4;
+	if (id == IDC_TEAM6) return 5;
+	if (id == IDC_TEAM7) return 6;
+	if (id == IDC_TEAM8) return 7;
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x004E5A10
-wchar_t const * __fastcall FUN_004E5A10(int color)
+wchar_t const * __fastcall Team_Name(int color)
 {
-	if (color == -2) return StringTable::LoadString("STT:PlayerColorRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x422);
+	if (color == LOBBY_RANDOM) return StringTable::LoadString("STT:PlayerColorRandom", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x422);
 	if (color == 0) return StringTable::LoadString("STT:PlayerColorGold", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x424);
 	if (color == 1) return StringTable::LoadString("STT:PlayerColorRed", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x426);
 	if (color == 2) return StringTable::LoadString("STT:PlayerColorBlue", NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x428);
@@ -820,53 +829,56 @@ wchar_t const * __fastcall FUN_004E5A10(int color)
 }
 
 struct GDLetterEntry { void const *Text; int Value; int Owner; };
-GDLetterEntry DAT_008B3FC0[5];
+GDLetterEntry GameDialogTeamEntries[5];
+
+// The blank entry shown for an observer, after the four teams.
+#define TEAM_ENTRY_OBSERVER	4
 
 // FUNCTION: GAMEMD 0x004E5AC0
-void FUN_004E5AC0(void)
+void Init_Team_Entries(void)
 {
-	DAT_008B3FC0[0].Text = StringTable::LoadString(DAT_00822BEC, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x437);
-	DAT_008B3FC0[1].Text = StringTable::LoadString(DAT_00822BE0, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x438);
-	DAT_008B3FC0[2].Text = StringTable::LoadString(DAT_00822BD4, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x439);
-	DAT_008B3FC0[3].Text = StringTable::LoadString(DAT_00822BC8, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x43a);
-	DAT_008B3FC0[4].Text = DAT_00822BA4;
+	GameDialogTeamEntries[0].Text = StringTable::LoadString(LetterALabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x437);
+	GameDialogTeamEntries[1].Text = StringTable::LoadString(LetterBLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x438);
+	GameDialogTeamEntries[2].Text = StringTable::LoadString(LetterCLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x439);
+	GameDialogTeamEntries[3].Text = StringTable::LoadString(LetterDLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x43a);
+	GameDialogTeamEntries[TEAM_ENTRY_OBSERVER].Text = ZeroLabel;
 }
 
 // FUNCTION: GAMEMD 0x004E5B40
-bool __fastcall FUN_004E5B40(int slot)
+bool __fastcall Team_Entry_Taken(int slot)
 {
-	return DAT_008B3FC0[slot].Owner != -1;
+	return GameDialogTeamEntries[slot].Owner != -1;
 }
 
 MultiplayerGameMode * Get_Current_Game_Mode(void);
-bool __fastcall FUN_0077D970(void);
+bool __fastcall Is_Current_Channel_Flag_8(void);
 
 // FUNCTION: GAMEMD 0x004E5B60
-void __fastcall FUN_004E5B60(HWND dialog, int id)
+void __fastcall Fill_Team_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
 	if (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) {
-		if (Session.MPGameMode && Session.MPGameMode->vt_entry_2C() < 0) {
-			Add_Item(item, (char const *)StringTable::LoadString(DAT_00822BF8, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x456), -2);
+		if (Session.MPGameMode && Session.MPGameMode->DefaultTeam() < 0) {
+			Add_Item(item, (char const *)StringTable::LoadString(NoneAsSymbolsLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x456), LOBBY_RANDOM);
 		}
 	} else {
 		MultiplayerGameMode * mode = Get_Current_Game_Mode();
-		if (mode && mode->vt_entry_2C() < 0) {
-			Add_Item(item, (char const *)StringTable::LoadString(DAT_00822BF8, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x45f), -2);
+		if (mode && mode->DefaultTeam() < 0) {
+			Add_Item(item, (char const *)StringTable::LoadString(NoneAsSymbolsLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x45f), LOBBY_RANDOM);
 		}
 	}
 	for (int i = 0; i < 4; i++) {
-		Add_Item(item, (char const *)DAT_008B3FC0[i].Text, i);
+		Add_Item(item, (char const *)GameDialogTeamEntries[i].Text, i);
 	}
 	SendMessage(item, CB_SETCURSEL, 0, 0);
-	SendMessage(item, 0x4f1, 0, 0);
-	if (Session.Type == GAME_INTERNET && FUN_0077D970()) {
+	SendMessage(item, OD_DRAWDISABLED, 0, FALSE);
+	if (Session.Type == GAME_INTERNET && Is_Current_Channel_Flag_8()) {
 		ShowWindow(item, SW_HIDE);
-		HWND other = GetDlgItem(dialog, 0x794);
+		HWND other = GetDlgItem(dialog, IDC_TEAM_LABEL);
 		ShowWindow(other, SW_HIDE);
 		return;
 	}
@@ -876,53 +888,53 @@ void __fastcall FUN_004E5B60(HWND dialog, int id)
 }
 
 // FUNCTION: GAMEMD 0x004E5CB0
-void __fastcall FUN_004E5CB0(HWND dialog, int id)
+void __fastcall Fill_Observer_Team_Combo(HWND dialog, int id)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
 	SendMessage(item, CB_RESETCONTENT, 0, 0);
-	SendMessage(item, 0x4dd, 0, 1);
-	SendMessage(item, 0x4de, 0, 9);
-	int index = SendMessage(item, 0x4c2, 0, (LPARAM)StringTable::LoadString(DAT_00822BF8, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x48d));
-	SendMessage(item, CB_SETITEMDATA, index, -2);
-	SendMessage(item, 0x498, index, -1);
+	SendMessage(item, OD_FILLITEMCOLORS, 0, TRUE);
+	SendMessage(item, OD_SETMAXDROPITEMS, 0, 9);
+	int index = SendMessage(item, OD_COMBOADDSTRINGW, 0, (LPARAM)StringTable::LoadString(NoneAsSymbolsLabel, NULL, "D:\\ra2mdpost\\GDlgSupp.cpp", 0x48d));
+	SendMessage(item, CB_SETITEMDATA, index, LOBBY_RANDOM);
+	SendMessage(item, OD_SETCOLOR, index, -1);
 	SendMessage(item, CB_SETCURSEL, 0, 0);
-	SendMessage(item, 0x4f1, 0, 1);
+	SendMessage(item, OD_DRAWDISABLED, 0, TRUE);
 	if (!was_hidden) {
 		ShowWindow(item, SW_SHOW);
 	}
 }
 
 // FUNCTION: GAMEMD 0x004E5D60
-void __fastcall FUN_004E5D60(HWND dialog)
+void __fastcall Fill_Team_Combos(HWND dialog)
 {
-	for (int i = 0; i < 8; i++) {
-		int id = FUN_004E5940(i);
-		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.SpectatorFlag == -1)) {
-			FUN_004E5CB0(dialog, id);
+	for (int i = 0; i < ARRAY_SIZE(Session.Slots); i++) {
+		int id = Player_Team_Combo_ID(i);
+		if ((Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) && (Session.Slots[i] == LobbyObserverEntry || Session.Slots[i]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER)) {
+			Fill_Observer_Team_Combo(dialog, id);
 		} else {
-			FUN_004E5B60(dialog, id);
+			Fill_Team_Combo(dialog, id);
 		}
 	}
 }
 
-void __fastcall FUN_004E5ED0(HWND dialog, int id, int wanted);
+void __fastcall Select_Team_Combo(HWND dialog, int id, int wanted);
 
 // FUNCTION: GAMEMD 0x004E5E20
-void __fastcall FUN_004E5E20(HWND dialog, int slot)
+void __fastcall Select_Player_Team(HWND dialog, int slot)
 {
 	int wanted = -1;
-	int id = FUN_004E5940(slot);
+	int id = Player_Team_Combo_ID(slot);
 	if (Session.Type == GAME_IPX || Session.Type == GAME_INTERNET) {
-		if (Session.Slots[slot] == LobbyObserverEntry && Session.Slots[slot]->Slot.SpectatorFlag == -1) {
-			wanted = 4;
+		if (Session.Slots[slot] == LobbyObserverEntry && Session.Slots[slot]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER) {
+			wanted = TEAM_ENTRY_OBSERVER;
 		}
 	}
-	FUN_004E5ED0(dialog, id, wanted);
+	Select_Team_Combo(dialog, id, wanted);
 }
 
 // FUNCTION: GAMEMD 0x004E5ED0
-void __fastcall FUN_004E5ED0(HWND dialog, int id, int wanted)
+void __fastcall Select_Team_Combo(HWND dialog, int id, int wanted)
 {
 	HWND item = GetDlgItem(dialog, id);
 	bool was_hidden = !ShowWindow(item, SW_HIDE);
@@ -931,15 +943,15 @@ void __fastcall FUN_004E5ED0(HWND dialog, int id, int wanted)
 		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, i, 0);
 		if (data == wanted) {
 			SendDlgItemMessage(dialog, id, CB_SETCURSEL, i, 0);
-			if (data != -2) {
-				DAT_008B3FC0[data].Owner = FUN_004E59A0(id);
+			if (data != LOBBY_RANDOM) {
+				GameDialogTeamEntries[data].Owner = Team_Combo_Player(id);
 			}
 			break;
 		}
 	}
-	if (Session.Type == GAME_INTERNET && FUN_0077D970()) {
+	if (Session.Type == GAME_INTERNET && Is_Current_Channel_Flag_8()) {
 		ShowWindow(item, SW_HIDE);
-		HWND other = GetDlgItem(dialog, 0x794);
+		HWND other = GetDlgItem(dialog, IDC_TEAM_LABEL);
 		ShowWindow(other, SW_HIDE);
 		return;
 	}
@@ -949,7 +961,7 @@ void __fastcall FUN_004E5ED0(HWND dialog, int id, int wanted)
 }
 
 // FUNCTION: GAMEMD 0x004E6030
-int __fastcall FUN_004E6030(HWND dialog, int id, int index)
+int __fastcall Team_Combo_Data(HWND dialog, int id, int index)
 {
 	if (index == -1) {
 		index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);

@@ -18,7 +18,6 @@
 #include "_surface.h"
 #include "aircraft.h"
 #include "anim.h"
-#include "building.h"
 #include "ccrand.h"
 #include "cell.h"
 #include "combat.h"
@@ -48,6 +47,13 @@
 #include "lightstorm.h"
 #include "chronoscreen.h"
 
+enum TimeWarpPhaseType {
+	TIME_WARP_NONE,
+	TIME_WARP_OUT,
+	TIME_WARP_WHITE,
+	TIME_WARP_IN
+};
+
 // SYNTHETIC: GAMEMD 0x00539350 SYMBOL
 // _$E2
 // SYNTHETIC: GAMEMD 0x00539380 SYMBOL
@@ -76,14 +82,8 @@
 // _$E38
 // SYNTHETIC: GAMEMD 0x00539540 SYMBOL
 // _$E47
-int DAT_00A9FA98;
-int DAT_00A9FAB0;
-void __fastcall FUN_0053AD00(int r, int g, int b, bool tint);
-void __fastcall FUN_0053C280(void);
-void __fastcall FUN_0053AC50(void);
-void __fastcall FUN_0053AF40(void);
-void __fastcall FUN_0053B560(void);
-void __fastcall FUN_0053A300(Coord);
+void __fastcall RecalcLighting(int r, int g, int b, bool tint);
+void __fastcall UpdateLighting(void);
 
 #include "revent.h"
 DynamicVectorClass<ColorScheme *> * __fastcall GetPaletteSchemesFromIterator(HashIterator * it);
@@ -91,9 +91,6 @@ int __fastcall SchemeLibrary_Count(void);
 namespace Unsorted { extern Cell CellSpreadTable[]; }
 
 #include "ionblast.h"
-
-
-
 
 Cell LightningStorm::Coords = CELL_NONE;
 Cell PsyDom::Coords = CELL_NONE;
@@ -103,24 +100,33 @@ DynamicVectorClass<AnimClass const *> LightningStorm::CloudsPresent;
 DynamicVectorClass<AnimClass const *> LightningStorm::BoltsPresent;
 
 // SYNTHETIC: GAMEMD 0x00539560 SYMBOL
-// _$E158
+// _$E150
 // SYNTHETIC: GAMEMD 0x00539570 SYMBOL
-// _$E161
+// _$E153
 // SYNTHETIC: GAMEMD 0x00539580 SYMBOL
-// _$E167
+// _$E159
 // SYNTHETIC: GAMEMD 0x005395C0 SYMBOL
-// _$E164
+// _$E156
 // SYNTHETIC: GAMEMD 0x00539620 SYMBOL
-// _$E173
+// _$E165
 // SYNTHETIC: GAMEMD 0x00539660 SYMBOL
-// _$E170
+// _$E162
 // SYNTHETIC: GAMEMD 0x005396C0 SYMBOL
-// _$E178
+// _$E170
 // SYNTHETIC: GAMEMD 0x00539700 SYMBOL
-// _$E176
+// _$E168
+#include "building.h"
 #include "dsurface.h"
+#include "audattr.h"
 
-DSurface * DAT_00A9FA9C;
+int TimeWarpTicksLeft;
+bool SuppressVisibleSurfaceUpdate = false;
+DSurface * TimeWarpSnapshot = NULL;
+float TimeWarpTwist = 0.0f;
+float TimeWarpTwistSpeed = 0.0f;
+int TimeWarpDuration = 0;
+DSurface * TimeWarpSavedSurface = NULL;
+int TimeWarpPhase = TIME_WARP_NONE;
 
 // FUNCTION: GAMEMD 0x00539760
 void IonStormClass::Init(void)
@@ -128,12 +134,12 @@ void IonStormClass::Init(void)
 	PsyDom::Coords = CELL_NONE;
 	LightningStorm::Coords = CELL_NONE;
 	LightningStorm::Active = false;
-	NukeFlash::Status = 0;
+	NukeFlash::Status = NUKEFLASH_INACTIVE;
 	LightningStorm::StartTime = -1;
 	LightningStorm::Duration = -1;
 	NukeFlash::StartTime = -1;
 	NukeFlash::Duration = -1;
-	PsyDom::Status = 0;
+	PsyDom::Status = PSYDOM_INACTIVE;
 	PsyDom::Anim = NULL;
 	PsyDom::Owner = NULL;
 	LightningStorm::Deferment = 0;
@@ -142,13 +148,13 @@ void IonStormClass::Init(void)
 	LightningStorm::CloudsPresent.Clear();
 	LightningStorm::BoltsPresent.Clear();
 	Scen->DesiredAmbientLight = Scen->AmbientLight;
-	if (DAT_00A9FA9C != NULL) {
-		delete DAT_00A9FA9C;
+	if (TimeWarpSnapshot != NULL) {
+		delete TimeWarpSnapshot;
 	}
-	DAT_00A9FA98 = 0;
-	DAT_00A9FA9C = NULL;
-	DAT_00A9FAB0 = 0;
-	FUN_0053AD00(-1, -1, -1, 0);
+	TimeWarpTicksLeft = 0;
+	TimeWarpSnapshot = NULL;
+	TimeWarpPhase = TIME_WARP_NONE;
+	RecalcLighting(-1, -1, -1, false);
 }
 
 // FUNCTION: GAMEMD 0x00539890
@@ -313,7 +319,7 @@ HRESULT IonStormClass::Load(IStream * stream)
 		Swizzle_Pointer(&LightningStorm::BoltsPresent[j3]);
 	}
 
-	DAT_00A9FA9C = NULL;
+	TimeWarpSnapshot = NULL;
 	return(hr);
 }
 
@@ -359,14 +365,14 @@ void IonStormClass::Ion_Storm_Begin(int duration, int deferment, Cell cell, Hous
 	if (PlayerPtr) {
 		PlayerPtr->RecalcRadar = true;
 	}
-	FUN_0053C280();
+	UpdateLighting();
 	if (Rule->LightningPrintText) {
 		int scheme = 3;
 		if (PlayerPtr) {
 			scheme = PlayerPtr->Scheme;
 		}
-		VocClass::PlayGlobal(Rule->StormSound, 1.0f, 0x2000);
-		Session.Messages.Add_Message(NULL, 0, StringTable::LoadString("TXT_LIGHTNING_STORM", NULL, "D:\\ra2mdpost\\Ion.cpp", 0x213), scheme, TextPrintType(0x4046), 150, false);
+		VocClass::PlayGlobal(Rule->StormSound, 1.0f, AUDIO_PAN_CENTER);
+		Session.Messages.Add_Message(NULL, 0, StringTable::LoadString("TXT_LIGHTNING_STORM", NULL, "D:\\ra2mdpost\\Ion.cpp", 0x213), scheme, TextPrintType(TPF_USE_GRAD_PAL|TPF_6PT_GRAD|TPF_FULLSHADOW), 150, false);
 	}
 	Map.Flag_To_Redraw(GS_REDRAW_TACTICAL);
 }
@@ -380,13 +386,13 @@ void IonStormClass::Ion_Storm_End(void)
 }
 
 // FUNCTION: GAMEMD 0x0053A0B0
-void FUN_0053A0B0(void)
+void LightningStorm::Stop(void)
 {
 	if (LightningStorm::Active) {
 		LightningStorm::Active = false;
 		LightningStorm::Owner = NULL;
 		LightningStorm::Coords = CELL_NONE;
-		FUN_0053C280();
+		UpdateLighting();
 	}
 }
 
@@ -406,13 +412,13 @@ bool IonStormClass::Is_Ion_Storm_Active(void)
 // FUNCTION: GAMEMD 0x0053A110
 bool NukeFlash::IsFadingIn(void)
 {
-	return NukeFlash::Status == 1;
+	return NukeFlash::Status == NUKEFLASH_FADE_IN;
 }
 
 // FUNCTION: GAMEMD 0x0053A120
-bool FUN_0053A120(void)
+bool NukeFlash::IsFadingOut(void)
 {
-	return NukeFlash::Status == 2;
+	return NukeFlash::Status == NUKEFLASH_FADE_OUT;
 }
 
 // FUNCTION: GAMEMD 0x0053A130
@@ -425,25 +431,25 @@ bool HouseClass::IonSensitivesShouldBeOffline(void) const
 void IonStormClass::Lightning_Bolt(Cell cell)
 {
 	CellClass * cellptr = &Map[cell];
-	int half = ((short const *)Rule->WeatherConBolts[0]->Get_Image_Data())[2] / 2;
+	int half = ((SHPStruct const *)Rule->WeatherConBolts[0]->Get_Image_Data())->Height / 2;
 	int zz = Tactical::Pixel_To_Z_Lepton(half);
 	int bheight = (cellptr->IsUnderBridge ? BRIDGE_LEPTON_HEIGHT : 0);
 	Coord coord(cell, zz + bheight + cellptr->Height * LEVEL_LEPTON_H);
 	if (coord != COORD_NONE) {
 		AnimTypeClass const * type = Rule->WeatherConClouds.Pick(Scen->RandomNumber);
-		AnimClass * anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(0x600), 0, false);
+		AnimClass * anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 		LightningStorm::CloudsManifesting.Add(anim);
 		LightningStorm::CloudsPresent.Add(anim);
 	}
 }
 
 // FUNCTION: GAMEMD 0x0053A300
-void __fastcall FUN_0053A300(Coord coord)
+void LightningStorm::Lightning_Strike(Coord coord)
 {
 	CellClass &cellptr = Map[coord];
 	Coord center = Coord(cellptr.Cell_Coord());
 	AnimTypeClass const *type = Rule->WeatherConBolts.Pick(Scen->RandomNumber);
-	AnimClass *bolt = new AnimClass(type, center, 0, 1, ShapeFlags_Type(0x600), 0, false);
+	AnimClass *bolt = new AnimClass(type, center, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 	LightningStorm::BoltsPresent.Add(bolt);
 
 	Cell cell = cellptr.CellID;
@@ -459,7 +465,7 @@ void __fastcall FUN_0053A300(Coord coord)
 	LandType land = cellptr.Land_Type();
 	int damage = Rule->LightningDamage;
 	AnimTypeClass const *anim = Combat_Anim(damage, Rule->LightningWarhead, land, where);
-	new AnimClass(anim, where, 0, 1, ShapeFlags_Type(0x2600), Get_Explosion_Z(where), false);
+	new AnimClass(anim, where, 0, 1, ShapeFlags_Type(SHAPE_ZGRAD|SHAPE_WIN_REL|SHAPE_CENTER), Get_Explosion_Z(where), false);
 
 	bool changed = false;
 	BuildingClass *building = cellptr.Cell_Building();
@@ -485,7 +491,7 @@ void __fastcall FUN_0053A300(Coord coord)
 		int count = Random_Pick(2, 4);
 		for (int index = 0; index < count; index++) {
 			new AnimClass(Rule->MetallicDebris[Random_Pick(0, Rule->MetallicDebris.Count() - 1)], where, 0, 1,
-			              ShapeFlags_Type(0x600), 0, false);
+			              ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 		}
 	}
 }
@@ -494,23 +500,23 @@ void __fastcall FUN_0053A300(Coord coord)
 void IonStormClass::AI(void)
 {
 	int i;
-	if (NukeFlash::Status == 1) {
+	if (NukeFlash::Status == NUKEFLASH_FADE_IN) {
 		if (NukeFlash::Duration != -1 && NukeFlash::StartTime + NukeFlash::Duration < ::Frame) {
-			FUN_0053AC50();
+			NukeFlash::FadeOut();
 		}
-	} else if (NukeFlash::Status == 2) {
+	} else if (NukeFlash::Status == NUKEFLASH_FADE_OUT) {
 		if (NukeFlash::Duration != -1 && NukeFlash::StartTime + NukeFlash::Duration < ::Frame) {
-			NukeFlash::Status = 0;
+			NukeFlash::Status = NUKEFLASH_INACTIVE;
 		}
 	}
 
-	FUN_0053AF40();
-	FUN_0053B560();
+	PsyDom::Update();
+	ChronoScreenEffect::Update();
 
 	if (LightningStorm::BoltsPresent.Count() > 0) {
 		for (i = LightningStorm::BoltsPresent.Count() - 1; i >= 0; i--) {
 			AnimClass const * anim = LightningStorm::BoltsPresent[i];
-			if (anim->Fetch_Stage() >= ((short const *)anim->Class_Of()->Get_Image_Data())[3] / 2) {
+			if (anim->Fetch_Stage() >= ((SHPStruct const *)anim->Class_Of()->Get_Image_Data())->Count / 2) {
 				LightningStorm::BoltsPresent.Delete_Index(i);
 			}
 		}
@@ -518,8 +524,8 @@ void IonStormClass::AI(void)
 
 	for (i = LightningStorm::CloudsManifesting.Count() - 1; i >= 0; i--) {
 		AnimClass const * anim = LightningStorm::CloudsManifesting[i];
-		if (anim->Fetch_Stage() > ((short const *)anim->Class_Of()->Get_Image_Data())[3] / 2) {
-			FUN_0053A300(anim->Center_Coord());
+		if (anim->Fetch_Stage() > ((SHPStruct const *)anim->Class_Of()->Get_Image_Data())->Count / 2) {
+			LightningStorm::Lightning_Strike(anim->Center_Coord());
 			LightningStorm::CloudsManifesting.Delete_Index(i);
 		}
 	}
@@ -527,12 +533,12 @@ void IonStormClass::AI(void)
 	if (LightningStorm::CloudsPresent.Count() > 0) {
 		for (i = LightningStorm::CloudsPresent.Count() - 1; i >= 0; i--) {
 			AnimClass const * anim = LightningStorm::CloudsPresent[i];
-			if (anim->Fetch_Stage() >= ((short const *)anim->Class_Of()->Get_Image_Data())[3] - 1) {
+			if (anim->Fetch_Stage() >= ((SHPStruct const *)anim->Class_Of()->Get_Image_Data())->Count - 1) {
 				LightningStorm::CloudsPresent.Delete_Index(i);
 			}
 		}
 	} else if (LightningStorm::TimeToEnd) {
-		FUN_0053A0B0();
+		LightningStorm::Stop();
 		LightningStorm::TimeToEnd = false;
 	}
 
@@ -578,13 +584,13 @@ void IonStormClass::AI(void)
 		LightningStorm::Deferment--;
 		if (LightningStorm::Deferment == 0) {
 			IonStormClass::Ion_Storm_Begin(LightningStorm::Duration, 0, LightningStorm::Coords, LightningStorm::Owner);
-		} else if (LightningStorm::Deferment % 225 == 0 && Rule->LightningPrintText) {
+		} else if (LightningStorm::Deferment % (TICKS_PER_SECOND * 15) == 0 && Rule->LightningPrintText) {
 			int scheme = 3;
 			if (PlayerPtr) {
 				scheme = PlayerPtr->Scheme;
 			}
 			VoxClass::Play("EVA_LightningStormCreated", -1, -1);
-			Session.Messages.Add_Message(NULL, 0, StringTable::LoadString("TXT_LIGHTNING_STORM_APPROACHING", NULL, "D:\\ra2mdpost\\Ion.cpp", 0x3ce), scheme, TextPrintType(0x46), 150, false);
+			Session.Messages.Add_Message(NULL, 0, StringTable::LoadString("TXT_LIGHTNING_STORM_APPROACHING", NULL, "D:\\ra2mdpost\\Ion.cpp", 0x3ce), scheme, TextPrintType(TPF_6PT_GRAD|TPF_FULLSHADOW), 150, false);
 		}
 	}
 }
@@ -592,29 +598,29 @@ void IonStormClass::AI(void)
 // FUNCTION: GAMEMD 0x0053AB50
 void IonStormClass::Apply_Secondary_Effect(void)
 {
-	FUN_0053C280();
+	UpdateLighting();
 	PlayerPtr->RecalcRadar = true;
 }
 
 // FUNCTION: GAMEMD 0x0053AB70
-void FUN_0053AB70(void)
+void NukeFlash::FadeIn(void)
 {
-	NukeFlash::Status = 1;
+	NukeFlash::Status = NUKEFLASH_FADE_IN;
 	NukeFlash::Duration = 30;
 	NukeFlash::StartTime = Frame;
 	Scen->AmbientChangeTimer = 1;
 	Scen->DesiredAmbientLight = Scen->NukeAmbient;
-	FUN_0053AD00(NORMAL_LIGHT * Scen->NukeLighting.RedTint / 100, NORMAL_LIGHT * Scen->NukeLighting.GreenTint / 100, NORMAL_LIGHT * Scen->NukeLighting.BlueTint / 100, 1);
+	RecalcLighting(NORMAL_LIGHT * Scen->NukeLighting.RedTint / 100, NORMAL_LIGHT * Scen->NukeLighting.GreenTint / 100, NORMAL_LIGHT * Scen->NukeLighting.BlueTint / 100, true);
 	Map.Flag_To_Redraw(GS_REDRAW_TACTICAL);
 }
 
 // FUNCTION: GAMEMD 0x0053AC50
-void FUN_0053AC50(void)
+void NukeFlash::FadeOut(void)
 {
-	NukeFlash::Status = 2;
+	NukeFlash::Status = NUKEFLASH_FADE_OUT;
 	NukeFlash::Duration = 15;
 	NukeFlash::StartTime = ::Frame;
-	FUN_0053C280();
+	UpdateLighting();
 	Map.Flag_To_Redraw(GS_REDRAW_TACTICAL);
 }
 
@@ -632,7 +638,7 @@ void __fastcall UpdateHashPalLighting(int r, int g, int b, bool tint)
 }
 
 // FUNCTION: GAMEMD 0x0053AD00
-void __fastcall FUN_0053AD00(int r, int g, int b, bool tint)
+void __fastcall RecalcLighting(int r, int g, int b, bool tint)
 {
 	int i;
 	for (i = 0; i < TileDrawers.Count(); i++) {
@@ -657,11 +663,11 @@ void LightningStorm::PrintMessage(void)
 	if (PlayerPtr) {
 		scheme = PlayerPtr->Scheme;
 	}
-	Session.Messages.Add_Message(NULL, 0, text, scheme, TextPrintType(0x4046), 150, false);
+	Session.Messages.Add_Message(NULL, 0, text, scheme, TextPrintType(TPF_USE_GRAD_PAL|TPF_6PT_GRAD|TPF_FULLSHADOW), 150, false);
 }
 
 // FUNCTION: GAMEMD 0x0053AE50
-void __fastcall FUN_0053AE50(HouseClass * owner, Cell cell)
+void PsyDom::Start(HouseClass * owner, Cell cell)
 {
 	if (Rule->DominatorFirstAnim == NULL || Rule->DominatorSecondAnim == NULL) {
 		return;
@@ -671,75 +677,73 @@ void __fastcall FUN_0053AE50(HouseClass * owner, Cell cell)
 	AnimTypeClass const * type = Rule->DominatorFirstAnim;
 	Coord coord = Map[PsyDom::Coords].Center_Coord();
 	coord.Z += 750;
-	PsyDom::Anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(0x600), 0, false);
-	PsyDom::Status = 1;
+	PsyDom::Anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
+	PsyDom::Status = PSYDOM_FIRST_ANIM;
 	Scen->AmbientChangeTimer = 1;
-	FUN_0053C280();
+	UpdateLighting();
 }
 
-void FUN_0053B080(void);
 
 // FUNCTION: GAMEMD 0x0053AF40
-void FUN_0053AF40(void)
+void PsyDom::Update(void)
 {
 	AnimClass * anim;
 	AnimTypeClass * type;
 	switch (PsyDom::Status) {
-		case 0:
-			goto done;
+		case PSYDOM_INACTIVE:
+			return;
 
-		case 1:
-			PsyDom::Status = 2;
+		case PSYDOM_FIRST_ANIM:
+			PsyDom::Status = PSYDOM_FIRE;
 			break;
 
-		case 2:
+		case PSYDOM_FIRE:
 			{
 			anim = PsyDom::Anim;
 			float ratio = (float)anim->Fetch_Stage() / ((SHPStruct const *)PsyDom::Anim->Type->Get_Image_Data())->Get_Count();
 			if (ratio >= Rule->DominatorFireAtPercentage * 0.01) {
-				PsyDom::Status = 3;
-				FUN_0053B080();
+				PsyDom::Status = PSYDOM_SECOND_ANIM;
+				PsyDom::Fire();
 			}
 			}
 			break;
 
-		case 3:
+		case PSYDOM_SECOND_ANIM:
 			anim = PsyDom::Anim;
 			type = anim->Type;
 			if (((SHPStruct const *)type->Get_Image_Data())->Count - anim->Fetch_Stage() <= 10) {
-				PsyDom::Status = 4;
+				PsyDom::Status = PSYDOM_RESET;
 			}
 			break;
 
-		case 4:
+		case PSYDOM_RESET:
 			anim = PsyDom::Anim;
 			type = anim->Type;
 			if (((SHPStruct const *)type->Get_Image_Data())->Count - anim->Fetch_Stage() <= 1) {
-				PsyDom::Status = 5;
+				PsyDom::Status = PSYDOM_OVER;
 				PsyDom::Coords = CELL_NONE;
 				PsyDom::Anim = NULL;
-				FUN_0053C280();
+				UpdateLighting();
 			}
 			break;
 
-		case 5:
+		case PSYDOM_OVER:
 			if (Scen->DesiredAmbientLight == Scen->CurrentAmbientLight) {
-				PsyDom::Status = 0;
+				PsyDom::Status = PSYDOM_INACTIVE;
 			}
 			break;
 	}
-done:;
 }
 
 
 // FUNCTION: GAMEMD 0x0053B080
-void FUN_0053B080(void)
+void PsyDom::Fire(void)
 {
 	IonBlastClass * blast = new IonBlastClass(Map[PsyDom::Coords].Center_Coord());
-	blast->DisableIonBeam = 1;
+	blast->DisableIonBeam = TRUE;
 	AnimTypeClass const * type = Rule->DominatorSecondAnim;
 	Coord coord = Map[PsyDom::Coords].Center_Coord();
-	PsyDom::Anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(0x600), 0, false);
+	PsyDom::Anim = new AnimClass(type, coord, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 	Explosion_Damage(coord, Rule->DominatorDamage, NULL, Rule->DominatorWarhead, true, LightningStorm::Owner);
 	int count = MapClass::RadiusCount[Rule->DominatorCaptureRange < 10 ? Rule->DominatorCaptureRange : 10];
 	DynamicVectorClass<TechnoClass *> victims;
@@ -756,7 +760,7 @@ void FUN_0053B080(void)
 				techno->MindControlledByAUnit = true;
 				int ring = techno->Techno_Type_Class()->MindControlRingOffset;
 				Coord center = techno->Center_Coord() + Coord(0, 0, ring);
-				AnimClass * anim = new AnimClass(Rule->PermaControlledAnimationType, center, 0, 1, ShapeFlags_Type(0x600), 0, false);
+				AnimClass * anim = new AnimClass(Rule->PermaControlledAnimationType, center, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 				techno->MindControlRingAnim = anim;
 				if (anim != NULL) {
 					anim->Attach_To(techno);
@@ -795,27 +799,18 @@ void PsyDom::PrintMessage(void)
 	if (PlayerPtr) {
 		scheme = PlayerPtr->Scheme;
 	}
-	Session.Messages.Add_Message(NULL, 0, text, scheme, TextPrintType(0x4046), 150, false);
+	Session.Messages.Add_Message(NULL, 0, text, scheme, TextPrintType(TPF_USE_GRAD_PAL|TPF_6PT_GRAD|TPF_FULLSHADOW), 150, false);
 }
 
-#include "dsurface.h"
-
-
-float DAT_00A9FAA0;
-float DAT_00A9FAA4;
-
-bool DAT_00A9FA94;
-DSurface * DAT_00A9FAAC;
-int DAT_00A9FAA8;
-bool DAT_00A9FAD1;
-AudioController DAT_00A9F9B8;
+extern bool TimeWarpWasInputLocked;
+AudioController TimeWarpAudio;
 void __fastcall Hold_Scenario(int seconds);
 void Release_Scenario(void);
-void __fastcall FUN_007518C0(bool enabled);
+void __fastcall Set_Sounds_Enabled(bool enabled);
 void __fastcall Remove_Speech_Hold(void);
-void __fastcall FUN_0053BBA0(bool forward);
-void FUN_0053BAF0(void);
-void FUN_0053BB80(void);
+void __fastcall Draw_Time_Warp(bool forward);
+void Create_Time_Warp_Snapshot(void);
+void Delete_Time_Warp_Snapshot(void);
 
 void Audio_Stop_Events(void);
 void __fastcall Speech_Stop(bool);
@@ -823,99 +818,98 @@ void Lock_Scenario_Input(void);
 int Add_Speech_Hold(void);
 
 // FUNCTION: GAMEMD 0x0053B460
-void __fastcall FUN_0053B460(int duration)
+void ChronoScreenEffect::Start(int duration)
 {
 	if (duration > 0) {
-		FUN_0053BAF0();
-		DAT_00A9FA98 = duration;
-		DAT_00A9FAA8 = duration;
-		DAT_00A9FAB0 = 1;
+		Create_Time_Warp_Snapshot();
+		TimeWarpTicksLeft = duration;
+		TimeWarpDuration = duration;
+		TimeWarpPhase = TIME_WARP_OUT;
 		Audio_Stop_Events();
 		Speech_Stop(true);
-		DAT_00A9F9B8.Init();
-		VocClass::PlayGlobal(Rule->LetsDoTheTimeWarpOutAgain, 1.0f, 0x2000, &DAT_00A9F9B8);
-		FUN_007518C0(false);
-		DAT_00A9FAD1 = Scen->IsInputLocked;
+		TimeWarpAudio.Init();
+		VocClass::PlayGlobal(Rule->LetsDoTheTimeWarpOutAgain, 1.0f, AUDIO_PAN_CENTER, &TimeWarpAudio);
+		Set_Sounds_Enabled(false);
+		TimeWarpWasInputLocked = Scen->IsInputLocked;
 		Lock_Scenario_Input();
 		Add_Speech_Hold();
 	}
 }
 
 // FUNCTION: GAMEMD 0x0053B560
-void FUN_0053B560(void)
+void ChronoScreenEffect::Update(void)
 {
-	switch (DAT_00A9FAB0) {
-	case 0:
-		goto done;
-	case 1:
-		FUN_0053BBA0(false);
-		if (--DAT_00A9FA98 == 0) {
-			DAT_00A9FAB0 = 2;
-			DAT_00A9FA98 = 45;
+	switch (TimeWarpPhase) {
+	case TIME_WARP_NONE:
+		return;
+	case TIME_WARP_OUT:
+		Draw_Time_Warp(false);
+		if (--TimeWarpTicksLeft == 0) {
+			TimeWarpPhase = TIME_WARP_WHITE;
+			TimeWarpTicksLeft = 45;
 		}
 		break;
-	case 2:
+	case TIME_WARP_WHITE:
 		CompositeSurface->Fill_Rect(TacticalRect, TacticalRect, DSurface::Build_Hicolor_Pixel(255, 255, 255));
-		DAT_00A9FA98--;
-		if (DAT_00A9FA98 == 1) {
+		TimeWarpTicksLeft--;
+		if (TimeWarpTicksLeft == 1) {
 			Hold_Scenario(0);
 		}
-		if (DAT_00A9FA98 == 0) {
+		if (TimeWarpTicksLeft == 0) {
 			Map.Flag_To_Redraw(GS_REDRAW_ALL);
-			DAT_00A9FA9C->Fill(0);
-			DAT_00A9FAAC = CompositeSurface;
-			CompositeSurface = DAT_00A9FA9C;
-			DAT_00A9FAB0 = 0;
-			DAT_00A9FA94 = true;
+			TimeWarpSnapshot->Fill(0);
+			TimeWarpSavedSurface = CompositeSurface;
+			CompositeSurface = TimeWarpSnapshot;
+			TimeWarpPhase = TIME_WARP_NONE;
+			SuppressVisibleSurfaceUpdate = true;
 			Map.Render();
-			DAT_00A9FA94 = false;
-			CompositeSurface = DAT_00A9FAAC;
-			DAT_00A9FA98 = DAT_00A9FAA8;
-			DAT_00A9FAB0 = 3;
-			FUN_007518C0(true);
-			DAT_00A9F9B8.EndLooping();
-			VocClass::PlayGlobal(Rule->LetsDoTheTimeWarpInAgain, 1.0f, 0x2000, &DAT_00A9F9B8);
-			FUN_007518C0(false);
+			SuppressVisibleSurfaceUpdate = false;
+			CompositeSurface = TimeWarpSavedSurface;
+			TimeWarpTicksLeft = TimeWarpDuration;
+			TimeWarpPhase = TIME_WARP_IN;
+			Set_Sounds_Enabled(true);
+			TimeWarpAudio.EndLooping();
+			VocClass::PlayGlobal(Rule->LetsDoTheTimeWarpInAgain, 1.0f, AUDIO_PAN_CENTER, &TimeWarpAudio);
+			Set_Sounds_Enabled(false);
 		}
 		break;
-	case 3:
-		FUN_0053BBA0(true);
-		if (--DAT_00A9FA98 == 0) {
+	case TIME_WARP_IN:
+		Draw_Time_Warp(true);
+		if (--TimeWarpTicksLeft == 0) {
 			Release_Scenario();
-			DAT_00A9F9B8.EndLooping();
-			DAT_00A9F9B8.SetEvent(NULL, NULL);
-			DAT_00A9F9B8.FUN_00405C00();
-			FUN_007518C0(true);
+			TimeWarpAudio.EndLooping();
+			TimeWarpAudio.SetEvent(NULL, NULL);
+			TimeWarpAudio.ReleaseSound();
+			Set_Sounds_Enabled(true);
 			Remove_Speech_Hold();
-			if (!DAT_00A9FAD1) {
+			if (!TimeWarpWasInputLocked) {
 				Unlock_Scenario_Input();
 			}
-			DAT_00A9FAB0 = 0;
-			CompositeSurface->Blit_From(*DAT_00A9FA9C, false, true);
-			FUN_0053BB80();
+			TimeWarpPhase = TIME_WARP_NONE;
+			CompositeSurface->Blit_From(*TimeWarpSnapshot, false, true);
+			Delete_Time_Warp_Snapshot();
 			Map.Flag_To_Redraw(GS_REDRAW_ALL);
 		}
 		break;
 	}
-done:;
 }
 
-extern const int DAT_007F5BFC;
+extern const int TabBarHeight;
 
 // FUNCTION: GAMEMD 0x0053B780
-void __fastcall FUN_0053B780(DSurface * surface)
+void __fastcall Time_Warp_Fade_From_White(DSurface * surface)
 {
-	if (DAT_00A9FAB0 != 3) {
+	if (TimeWarpPhase != TIME_WARP_IN) {
 		return;
 	}
 	int width = surface->Get_Width();
 	int height = surface->Get_Height();
 	int pad = (surface->Stride() - width * 2) / 2;
-	height -= DAT_007F5BFC;
+	height -= TabBarHeight;
 	void * buffer = surface->Lock(Point2D(0, 0));
-	unsigned short alpha = DAT_00A9FA98 * 255 / DAT_00A9FAA8;
+	unsigned short alpha = TimeWarpTicksLeft * 255 / TimeWarpDuration;
 	switch (DSurface::Get_Primary_Color_Mode()) {
-	case 1: {
+	case COLORMODE_556: {
 		int row;
 		int col;
 		unsigned short * dest = (unsigned short *)buffer;
@@ -937,7 +931,7 @@ void __fastcall FUN_0053B780(DSurface * surface)
 		}
 		break;
 	}
-	case 2: {
+	case COLORMODE_565: {
 		int row;
 		int col;
 		unsigned short * dest = (unsigned short *)buffer;
@@ -988,71 +982,71 @@ void __fastcall FUN_0053B780(DSurface * surface)
 // FUNCTION: GAMEMD 0x0053BAD0
 bool ChronoScreenEffect::Active(void)
 {
-	return DAT_00A9FAB0 != 0;
+	return TimeWarpPhase != TIME_WARP_NONE;
 }
 
 // FUNCTION: GAMEMD 0x0053BAE0
-bool FUN_0053BAE0(void)
+bool ChronoScreenEffect::Is_Running(void)
 {
-	return DAT_00A9FAB0 != 0;
+	return TimeWarpPhase != TIME_WARP_NONE;
 }
 
 
 
 // FUNCTION: GAMEMD 0x0053BAF0
-void FUN_0053BAF0(void)
+void Create_Time_Warp_Snapshot(void)
 {
-	if (DAT_00A9FA9C != NULL) {
-		delete DAT_00A9FA9C;
-		DAT_00A9FA9C = NULL;
+	if (TimeWarpSnapshot != NULL) {
+		delete TimeWarpSnapshot;
+		TimeWarpSnapshot = NULL;
 	}
-	DAT_00A9FA9C = new DSurface(CompositeSurface->Get_Width(), CompositeSurface->Get_Height(), true, false);
-	DAT_00A9FA9C->Blit_From(*CompositeSurface, false, true);
-	DAT_00A9FAA0 = 0;
-	DAT_00A9FAA4 = 0;
+	TimeWarpSnapshot = new DSurface(CompositeSurface->Get_Width(), CompositeSurface->Get_Height(), true, false);
+	TimeWarpSnapshot->Blit_From(*CompositeSurface, false, true);
+	TimeWarpTwist = 0;
+	TimeWarpTwistSpeed = 0;
 }
 
 // FUNCTION: GAMEMD 0x0053BB80
-void FUN_0053BB80(void)
+void Delete_Time_Warp_Snapshot(void)
 {
-	if (DAT_00A9FA9C != NULL) {
-		delete DAT_00A9FA9C;
+	if (TimeWarpSnapshot != NULL) {
+		delete TimeWarpSnapshot;
 	}
-	DAT_00A9FA9C = NULL;
+	TimeWarpSnapshot = NULL;
 }
 
-void __fastcall FUN_0053C0A0(unsigned short * dest, unsigned short const * source,
+void __fastcall Draw_Time_Warp_565(unsigned short * dest, unsigned short const * source,
 	unsigned short alpha, int width, int height, int dest_pad, int source_stride);
 
 // FUNCTION: GAMEMD 0x0053BBA0
-void __fastcall FUN_0053BBA0(bool forward)
+void __fastcall Draw_Time_Warp(bool forward)
 {
-	int width = DAT_00A9FA9C->Get_Width();
-	int height = DAT_00A9FA9C->Get_Height() - DAT_007F5BFC;
-	int bytes_per_pixel = DAT_00A9FA9C->Bytes_Per_Pixel();
-	int source_stride = DAT_00A9FA9C->Stride() / bytes_per_pixel;
+	int width = TimeWarpSnapshot->Get_Width();
+	int height = TimeWarpSnapshot->Get_Height() - TabBarHeight;
+	int bytes_per_pixel = TimeWarpSnapshot->Bytes_Per_Pixel();
+	int source_stride = TimeWarpSnapshot->Stride() / bytes_per_pixel;
 	int dest_pad = (CompositeSurface->Stride() - width * bytes_per_pixel) / bytes_per_pixel;
 	unsigned short * dest = (unsigned short *)CompositeSurface->Lock(Point2D(0, 0));
-	unsigned short const * source = (unsigned short const *)DAT_00A9FA9C->Lock(Point2D(0, 0));
+	unsigned short const * source = (unsigned short const *)TimeWarpSnapshot->Lock(Point2D(0, 0));
 
 	if (dest != NULL && source != NULL) {
-		DAT_00A9FAA4 = 0.0f;
-		DAT_00A9FAA0 = 0.0f;
+		TimeWarpTwistSpeed = 0.0f;
+		TimeWarpTwist = 0.0f;
 		int step;
 		if (!forward) {
-			step = DAT_00A9FAA8 - DAT_00A9FA98;
+			step = TimeWarpDuration - TimeWarpTicksLeft;
 		} else {
-			step = DAT_00A9FA98;
+			step = TimeWarpTicksLeft;
 		}
 		for (int i = 0; i < step; i++) {
-			DAT_00A9FAA4 += 0.002;
-			DAT_00A9FAA0 += DAT_00A9FAA4;
+			TimeWarpTwistSpeed += 0.002;
+			TimeWarpTwist += TimeWarpTwistSpeed;
 		}
-		unsigned short alpha = step * 255 / DAT_00A9FAA8;
+		unsigned short alpha = step * 255 / TimeWarpDuration;
 
 		switch (DSurface::Get_Primary_Color_Mode()) {
 		case COLORMODE_565:
-			FUN_0053C0A0(dest, source, alpha, width, height, dest_pad, source_stride);
+			Draw_Time_Warp_565(dest, source, alpha, width, height, dest_pad, source_stride);
 			break;
 
 		case COLORMODE_556:
@@ -1067,7 +1061,7 @@ void __fastcall FUN_0053BBA0(bool forward)
 				for (int col = width; col > 0; col--) {
 					float falloff = (1.0f - (x * x + y * y) / radius_squared) * 5.0f;
 					float angle = falloff * falloff;
-					angle *= DAT_00A9FAA0;
+					angle *= TimeWarpTwist;
 					float cosine = fastmath::cosf(angle);
 					float sine = fastmath::sinf(angle);
 					int source_x = WWMath::Float_To_Long(cosine * x + sine * y + center_x);
@@ -1112,7 +1106,7 @@ void __fastcall FUN_0053BBA0(bool forward)
 				for (int col = width; col > 0; col--) {
 					float falloff = (1.0f - (x * x + y * y) / radius_squared) * 5.0f;
 					float angle = falloff * falloff;
-					angle *= DAT_00A9FAA0;
+					angle *= TimeWarpTwist;
 					float cosine = fastmath::cosf(angle);
 					float sine = fastmath::sinf(angle);
 					int source_x = WWMath::Float_To_Long(cosine * x + sine * y + center_x);
@@ -1147,12 +1141,12 @@ void __fastcall FUN_0053BBA0(bool forward)
 		}
 	}
 
-	DAT_00A9FA9C->Unlock();
+	TimeWarpSnapshot->Unlock();
 	CompositeSurface->Unlock();
 }
 
 // FUNCTION: GAMEMD 0x0053C0A0
-void __fastcall FUN_0053C0A0(unsigned short * dest, unsigned short const * source,
+void __fastcall Draw_Time_Warp_565(unsigned short * dest, unsigned short const * source,
 	unsigned short alpha, int width, int height, int dest_pad, int source_stride)
 {
 	float center_x = float(width / 2);
@@ -1164,7 +1158,7 @@ void __fastcall FUN_0053C0A0(unsigned short * dest, unsigned short const * sourc
 		float x = -center_x;
 		for (int col = width; col > 0; col--) {
 			float falloff = (1.0f - (x * x + y * y) / radius_squared) * 5.0f;
-			float angle = DAT_00A9FAA0 * falloff * falloff;
+			float angle = TimeWarpTwist * falloff * falloff;
 			float cosine = fastmath::cosf(angle);
 			float sine = fastmath::sinf(angle);
 			int source_x = WWMath::Float_To_Long(cosine * x + sine * y + center_x);
@@ -1197,22 +1191,22 @@ void __fastcall FUN_0053C0A0(unsigned short * dest, unsigned short const * sourc
 }
 
 // FUNCTION: GAMEMD 0x0053C280
-void __fastcall FUN_0053C280(void)
+void __fastcall UpdateLighting(void)
 {
-	if (NukeFlash::Status != 1 && DAT_00A9FAB0 == 0) {
+	if (NukeFlash::Status != NUKEFLASH_FADE_IN && TimeWarpPhase == TIME_WARP_NONE) {
 		if (LightningStorm::Active) {
 			Scen->DesiredAmbientLight = Scen->IonAmbientLight;
-			FUN_0053AD00(Scen->IonLighting.RedTint * 1000 / 100, Scen->IonLighting.GreenTint * 1000 / 100, Scen->IonLighting.BlueTint * 1000 / 100, true);
-		} else if (PsyDom::Status != 0 && PsyDom::Status != 5) {
+			RecalcLighting(NORMAL_LIGHT * Scen->IonLighting.RedTint / 100, NORMAL_LIGHT * Scen->IonLighting.GreenTint / 100, NORMAL_LIGHT * Scen->IonLighting.BlueTint / 100, true);
+		} else if (PsyDom::Status != PSYDOM_INACTIVE && PsyDom::Status != PSYDOM_OVER) {
 			Scen->DesiredAmbientLight = Scen->DominatorAmbient;
-			FUN_0053AD00(Scen->DominatorLighting.RedTint * 1000 / 100, Scen->DominatorLighting.GreenTint * 1000 / 100, Scen->DominatorLighting.BlueTint * 1000 / 100, true);
+			RecalcLighting(NORMAL_LIGHT * Scen->DominatorLighting.RedTint / 100, NORMAL_LIGHT * Scen->DominatorLighting.GreenTint / 100, NORMAL_LIGHT * Scen->DominatorLighting.BlueTint / 100, true);
 		} else {
 			Scen->DesiredAmbientLight = Scen->AmbientLight;
-			FUN_0053AD00(-1, -1, -1, false);
+			RecalcLighting(-1, -1, -1, false);
 		}
 	} else {
 		Scen->DesiredAmbientLight = Scen->NukeAmbient;
-		FUN_0053AD00(Scen->NukeLighting.RedTint * 1000 / 100, Scen->NukeLighting.GreenTint * 1000 / 100, Scen->NukeLighting.BlueTint * 1000 / 100, true);
+		RecalcLighting(NORMAL_LIGHT * Scen->NukeLighting.RedTint / 100, NORMAL_LIGHT * Scen->NukeLighting.GreenTint / 100, NORMAL_LIGHT * Scen->NukeLighting.BlueTint / 100, true);
 	}
 }
 
@@ -1267,15 +1261,16 @@ bool TechnoClass::CanBePermaMindControlled(void) const
 
 int LightningStorm::StartTime = -1;
 int LightningStorm::Duration = -1;
-bool LightningStorm::Active;
-int LightningStorm::Deferment;
-HouseClass * LightningStorm::Owner;
-bool LightningStorm::TimeToEnd;
+bool LightningStorm::Active = false;
+int LightningStorm::Deferment = 0;
 
-int PsyDom::Status;
-AnimClass * PsyDom::Anim;
-HouseClass * PsyDom::Owner;
-
-int NukeFlash::Status;
 int NukeFlash::StartTime = -1;
 int NukeFlash::Duration = -1;
+int NukeFlash::Status = NUKEFLASH_INACTIVE;
+
+int PsyDom::Status = PSYDOM_INACTIVE;
+AnimClass * PsyDom::Anim = NULL;
+HouseClass * PsyDom::Owner = NULL;
+HouseClass * LightningStorm::Owner = NULL;
+bool LightningStorm::TimeToEnd = false;
+bool TimeWarpWasInputLocked = false;

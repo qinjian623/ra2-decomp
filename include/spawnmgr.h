@@ -21,6 +21,12 @@ enum SpawnNodeStatus {
 	SPAWN_DEAD = 7
 };
 
+enum SpawnManagerStatus {
+	SPAWNMGR_IDLE,
+	SPAWNMGR_LAUNCHING,
+	SPAWNMGR_COOLDOWN
+};
+
 class SpawnManagerClass : public AbstractClass
 {
 		typedef AbstractClass BASECLASS;
@@ -70,4 +76,4 @@ class SpawnManagerClass : public AbstractClass
 		int CountDockedSpawns(void);
 };
 
-extern DynamicVectorClass<SpawnManagerClass *> SpawnManagers;
+extern DynamicVectorClass<SpawnManagerClass *> SpawnManagerList;

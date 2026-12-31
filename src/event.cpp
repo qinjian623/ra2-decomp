@@ -38,6 +38,9 @@
 #include "techtype.h"
 #include "unit.h"
 #include "unittype.h"
+#include "absflags.hh"
+#include "ramp.hh"
+#include "planevt.hh"
 
 extern int WestwoodOnline_Tournament;
 
@@ -71,12 +74,53 @@ extern int WestwoodOnline_Tournament;
 // _$E41
 
 unsigned char EventClass::EventLength[LAST_EVENT] = {
-	0, 5, 5, 4, 23, 24, 5, 5,
-	0, 5, 5, 16, 0, 4, 12, 12,
-	12, 5, 8, 0, 16, 5, 5, 4,
-	4, 0, 0, 1, 7, 0, 10, 4,
-	5, 2, 0, 4, 4, 104, 64, 0,
-	4, 5, 10, 0, 5, 4, 12,
+	0,
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.General),
+	size_of(EventClass, Data.MegaMission),
+	size_of(EventClass, Data.MegaMission_F),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Target),
+	0,
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Place),
+	0,
+	size_of(EventClass, Data.General),
+	size_of(EventClass, Data.Specific),
+	size_of(EventClass, Data.Specific),
+	size_of(EventClass, Data.Specific),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Special),
+	0,
+	size_of(EventClass, Data.Anim),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.Target),
+	size_of(EventClass, Data.SellCell),
+	size_of(EventClass, Data.Options),
+	0,
+	0,
+	size_of(EventClass, Data.FrameInfo.Delay),
+	size_of(EventClass, Data.FrameInfo),
+	0,
+	size_of(EventClass, Data.NavCom),
+	size_of(EventClass, Data.Variable.Size),
+	size_of(EventClass, Data.Timing),
+	size_of(EventClass, Data.ProcessTime),
+	0,
+	size_of(EventClass, Data.General),
+	size_of(EventClass, Data.General),
+	104,
+	64,
+	0,
+	size_of(EventClass, Data.General),
+	size_of(EventClass, Data.Address),
+	size_of(EventClass, Data.NavCom),
+	0,
+	size_of(EventClass, Data.Target),
+	4,
+	size_of(EventClass, Data.Specific),
 };
 
 char const * EventClass::EventNames[LAST_EVENT] = {
@@ -92,16 +136,16 @@ char const * EventClass::EventNames[LAST_EVENT] = {
 	"ALLCHEER", "ABANDON_ALL",
 };
 
-int DAT_008209D8 = -1;
-unsigned char DAT_008A39FC;
+int LastEventNumberFrame = -1;
+unsigned char EventNumberThisFrame;
 
 // FUNCTION: GAMEMD 0x004C6570
-unsigned char FUN_004C6570(void)
+unsigned char Next_Frame_Event_Number(void)
 {
-	if (Frame != DAT_008209D8) {
-		DAT_008A39FC = 0;
+	if (Frame != LastEventNumberFrame) {
+		EventNumberThisFrame = 0;
 	}
-	return DAT_008A39FC++;
+	return EventNumberThisFrame++;
 }
 
 // FUNCTION: GAMEMD 0x004C65A0
@@ -222,7 +266,7 @@ EventClass::EventClass(int index, TargetClass src, MissionType mission, TargetCl
 	if (index >= 0) {
 		ID = index;
 		Type = MEGAMISSION;
-		Data.MegaMission.IsPlanningEvent = false;
+		Data.MegaMission.IsPlanningEvent = PLANNING_EVENT_NONE;
 		Data.MegaMission.Whom = src;
 		Data.MegaMission.Mission = mission;
 		Data.MegaMission.Target = target;
@@ -284,7 +328,7 @@ EventClass::EventClass(int index, unsigned char type, RTTIType object, Cell cons
 		Type = type;
 		Data.Place.Type = object;
 		Data.Place.ID = -1;
-		Data.Place.IsNaval = 0;
+		Data.Place.IsNaval = FALSE;
 		Data.Place.Where = cell;
 		Frame = ::Frame;
 	} else {
@@ -303,7 +347,7 @@ EventClass::EventClass(int index, unsigned char type, RTTIType object, int id, C
 		Type = type;
 		Data.Place.Type = object;
 		Data.Place.ID = id;
-		Data.Place.IsNaval = 0;
+		Data.Place.IsNaval = FALSE;
 		Data.Place.Where = cell;
 		Frame = ::Frame;
 	} else {
@@ -539,7 +583,7 @@ void EventClass::Execute(void)
 		case MEGAMISSION_F:
 		case MEGAMISSION:
 			techno = Data.MegaMission.Whom.As_Techno();
-			if (Data.MegaMission.IsPlanningEvent == true) {
+			if (Data.MegaMission.IsPlanningEvent == PLANNING_EVENT_ADD) {
 				Planning_Execute(this);
 				break;
 			}
@@ -563,7 +607,7 @@ void EventClass::Execute(void)
 
 				if (Data.MegaMission.Mission == MISSION_ENTER && techno->CurrentMission == MISSION_ENTER && techno->Is_Foot()) {
 					AbstractClass * target = Data.MegaMission.Destination.As_Abstract();
-					if (target != NULL && target->Fetch_RTTI() == RTTI_BUILDING && techno->FUN_0065AD30(0) == target) {
+					if (target != NULL && target->Fetch_RTTI() == RTTI_BUILDING && techno->Radio_Link(0) == target) {
 						break;
 					}
 				}
@@ -571,7 +615,7 @@ void EventClass::Execute(void)
 				if (!techno->IsTethered) {
 					techno->Transmit_Message(RADIO_OVER_OUT);
 				} else {
-					TechnoClass * radio = techno->FUN_0065AD30(0);
+					TechnoClass * radio = techno->Radio_Link(0);
 					if (radio != NULL && radio->IsActive && radio->Fetch_RTTI() == RTTI_BUILDING && ((BuildingClass *)radio)->Class->IsDockUnload) {
 						techno->Transmit_Message(RADIO_OVER_OUT);
 						techno->IsTethered = false;
@@ -596,7 +640,7 @@ void EventClass::Execute(void)
 				techno->QueueMission(mission, false);
 
 				FootClass * foot;
-				if (techno->AbstractFlags & 4) {
+				if (techno->AbstractFlags & ABSTRACT_FOOT) {
 					foot = (FootClass *)techno;
 				} else {
 					foot = NULL;
@@ -626,7 +670,7 @@ void EventClass::Execute(void)
 						techno->SetTargetForPassengers(target);
 					}
 					if (Data.MegaMission.Follow.Is_Valid()) {
-						techno->vt_entry_47C(Data.MegaMission.Follow.As_Abstract());
+						techno->Set_Follow_Target(Data.MegaMission.Follow.As_Abstract());
 					}
 				}
 			}
@@ -641,7 +685,7 @@ void EventClass::Execute(void)
 					break;
 				}
 
-				if (!techno->IsOnBridge && Map[(Coord const &)techno->PositionCoord].Ramp == 0 && techno->Is_On_Elevation()) {
+				if (!techno->IsOnBridge && Map[(Coord const &)techno->PositionCoord].Ramp == RAMP_NONE && techno->Is_On_Elevation()) {
 					break;
 				}
 
@@ -681,10 +725,10 @@ void EventClass::Execute(void)
 		case DEPLOY:
 			techno = Data.Target.Whom.As_Techno();
 			Planning_Clear_Techno(techno, NULL);
-			if (techno != NULL && techno->IsActive && !techno->IsInLimbo && !techno->IsTethered && techno->EMPLockRemaining == 0) {
+			if (techno != NULL && techno->IsActive && !techno->IsInLimbo && !techno->IsTethered && techno->StunDuration == 0) {
 
 				if (!techno->IsOnBridge) {
-					if (Map[(Coord const &)techno->PositionCoord].Ramp == 0 && techno->Is_On_Elevation()) {
+					if (Map[(Coord const &)techno->PositionCoord].Ramp == RAMP_NONE && techno->Is_On_Elevation()) {
 						break;
 					}
 				}
@@ -772,7 +816,7 @@ void EventClass::Execute(void)
 
 				WWMessageBox().Process(StringTable::LoadString("TXT_SAVING_GAME", NULL, "D:\\ra2mdpost\\Event.CPP", 1460), StringTable::LoadString("TXT_NONE", NULL, "D:\\ra2mdpost\\Event.CPP", 1460), NULL, NULL);
 
-				Save_Game("SAVEGAME.NET", StringTable::LoadString("TXT_MULTIPLAYER_GAME", NULL, "D:\\ra2mdpost\\Event.CPP", 1462));
+				Save_Game(NET_SAVE_FILE_NAME, StringTable::LoadString("TXT_MULTIPLAYER_GAME", NULL, "D:\\ra2mdpost\\Event.CPP", 1462));
 
 				while (timer > 0) {
 					Call_Back();
@@ -782,7 +826,7 @@ void EventClass::Execute(void)
 				Map.Flag_To_Redraw(GS_REDRAW_ALL);
 				Map.Render();
 			} else {
-				Save_Game("SAVEGAME.NET", StringTable::LoadString("TXT_MULTIPLAYER_GAME", NULL, "D:\\ra2mdpost\\Event.CPP", 1473));
+				Save_Game(NET_SAVE_FILE_NAME, StringTable::LoadString("TXT_MULTIPLAYER_GAME", NULL, "D:\\ra2mdpost\\Event.CPP", 1473));
 			}
 			break;
 
@@ -838,9 +882,9 @@ void EventClass::Execute(void)
 			DebugString("Processing ABOUTTOEXIT event on frame %d\n", ::Frame);
 			if (Session.Am_I_Master()) {
 				OutList.Add(EventClass(PlayerPtr->HeapID, EXIT));
-				Session.unknown_3078 = true;
+				Session.IsExitQueued = true;
 			}
-			Session.unknown_3098 = true;
+			Session.IsChangingMaster = true;
 			index = OwnerTalk.Update_Master();
 			if (index != -1) {
 				hptr = Houses[index];
@@ -871,12 +915,12 @@ void EventClass::Execute(void)
 						OwnerTalk.Send_Player_List();
 					}
 				}
-				Session.unknown_30A0 = ::Frame;
-				Session.unknown_30A8 = index;
+				Session.MasterChangeFrame = ::Frame;
+				Session.ExitEventPlayer = index;
 				Session.FallbackHost = -1;
-				Session.unknown_30A4 = ((Session.MaxAhead + ::Frame + 10) / 10) * 10;
+				Session.ExitEventFrame = ((Session.MaxAhead + ::Frame + 10) / 10) * 10;
 			}
-			Session.unknown_3098 = false;
+			Session.IsChangingMaster = false;
 			break;
 		}
 

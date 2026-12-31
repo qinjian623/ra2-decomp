@@ -32,14 +32,14 @@ class MultiplayerSiege : public MultiplayerGameMode
 {
 	public:
 		MultiplayerSiege(NoInitClass const & x) : MultiplayerGameMode(x) {}
-		MultiplayerSiege(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool aiallowed, int modeindex);
+		MultiplayerSiege(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool randommapsallowed, int modeindex);
 		virtual ~MultiplayerSiege(void);
-		virtual bool vt_entry_10(void) override;
-		virtual bool vt_entry_14(WideWstring * message) override;
-		virtual bool vt_entry_18(void) override;
-		virtual bool IsAIAllowed(void) override;
+		virtual bool ApplyModeDefaults(void) override;
+		virtual bool CheckStartConditions(WideWstring * message) override;
+		virtual bool ApplyMapSelection(void) override;
+		virtual bool AreRandomMapsAllowed(void) override;
 		virtual bool UnfixAlliances(void) override;
-		virtual bool StartingPositionsToHouseBaseCells2(bool arg) override;
+		virtual bool Assign_Start_Positions(bool official) override;
 		virtual void CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * teams) override;
 		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused) override;
 };

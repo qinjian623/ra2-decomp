@@ -30,20 +30,20 @@
 #undef ComboBox_GetLBText
 #undef ComboBox_AddString
 #undef ComboBox_FindString
-#define Edit_SetText(h, s) ((int)SendMessage((h), 0x4b4, 0, (LPARAM)(s)))
-#define Edit_GetText(h, s, n) ((int)SendMessage((h), 0x4b5, (n), (LPARAM)(s)))
-#define ListBox_GetText(h, i, s) ((int)SendMessage((h), 0x4b7, (i), (LPARAM)(s)))
-#define ListBox_AddString(h, s) ((int)SendMessage((h), 0x4c8, 0, (LPARAM)(s)))
-#define ListBox_FindString(h, i, s) ((int)SendMessage((h), 0x4c4, (i), (LPARAM)(s)))
-#define ComboBox_GetLBText(h, i, s) ((int)SendMessage((h), 0x4bd, (i), (LPARAM)(s)))
+#define Edit_SetText(h, s) ((int)SendMessage((h), OD_SETTEXT, 0, (LPARAM)(s)))
+#define Edit_GetText(h, s, n) ((int)SendMessage((h), OD_GETTEXT, (n), (LPARAM)(s)))
+#define ListBox_GetText(h, i, s) ((int)SendMessage((h), OD_GETITEMTEXT, (i), (LPARAM)(s)))
+#define ListBox_AddString(h, s) ((int)SendMessage((h), OD_ADDSTRING, 0, (LPARAM)(s)))
+#define ListBox_FindString(h, i, s) ((int)SendMessage((h), OD_FINDSTRING, (i), (LPARAM)(s)))
+#define ComboBox_GetLBText(h, i, s) ((int)SendMessage((h), OD_COMBOGETTEXT, (i), (LPARAM)(s)))
 
-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
+namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
 
 // SYNTHETIC: GAMEMD 0x006954C0 SYMBOL
 // _$E9
-static inline int ComboBox_AddString(HWND h, const void *s) { return (int)SendMessage(h, 0x4c2, 0, (LPARAM)s); }
-#define ComboBox_FindString(h, i, s) ((int)SendMessage((h), 0x4b8, (i), (LPARAM)(s)))
-static inline int ComboBox_AddStringA(HWND h, const void *s) { return (int)SendMessage(h, 0x4bc, 0, (LPARAM)s); }
+static inline int ComboBox_AddString(HWND h, const void *s) { return (int)SendMessage(h, OD_COMBOADDSTRINGW, 0, (LPARAM)s); }
+#define ComboBox_FindString(h, i, s) ((int)SendMessage((h), OD_COMBOFINDSTRING, (i), (LPARAM)(s)))
+static inline int ComboBox_AddStringA(HWND h, const void *s) { return (int)SendMessage(h, OD_COMBOADDSTRING, 0, (LPARAM)s); }
 #define LS(name, line) StringTable::LoadString(name, NULL, "D:\\ra2mdpost\\SerialEd.cpp", line)
 static const char *portname[] = {
 	"TXT_COM1",
@@ -93,7 +93,7 @@ BOOL CALLBACK Com_Settings_Dialog_Proc(HWND window, UINT message, WPARAM wparam,
 bool SerialEdit::Dialog(SerialSettingsType *settings)
 {
 	RC = -1;
-	_Dialog = UI::BeginDialog(IDD_SERIAL_SETTINGS, (DLGPROC)Com_Settings_Dialog_Proc, 0);
+	_Dialog = OwnerDraw::Begin_Dialog(IDD_SERIAL_SETTINGS, (DLGPROC)Com_Settings_Dialog_Proc, 0);
 	if (_Dialog) {
 
 		SetWindowLong(_Dialog, DWL_USER, (LONG)this);
@@ -103,13 +103,13 @@ bool SerialEdit::Dialog(SerialSettingsType *settings)
 		OwnerDraw::Display_Dialog(_Dialog);
 
 		while (RC < 0) {
-			if (UI::Updated() == true) {
+			if (OwnerDraw::Dialog_Message_Handler() == true) {
 				break;
 			}
 			Title_Screen_Restore();
 		}
 
-		UI::EndDialog(_Dialog);
+		OwnerDraw::End_Dialog(_Dialog);
 
 		if (RC == 1) {
 			memcpy(settings, &TempSettings, sizeof(SerialSettingsType));
@@ -124,7 +124,7 @@ bool SerialEdit::Dialog(SerialSettingsType *settings)
 // FUNCTION: GAMEMD 0x00695760
 BOOL CALLBACK Com_Settings_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 	if (rc != 0) {
 		return(rc);
 	}

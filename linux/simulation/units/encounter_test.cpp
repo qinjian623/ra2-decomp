@@ -20,6 +20,7 @@
 #include "isun.h"
 #include "logic.h"
 #include "object.h"
+#include "ra2enums.h"
 #include "rules.h"
 #include "saveload.h"
 #include "savever.h"

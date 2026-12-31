@@ -241,7 +241,7 @@ def install(root, players=2, *, title="", air=False):
     setup_rules(root, players)
     maps(root, players, bool(title))
     # Mode 1 is the engine's preferred Battle ID. Only offer a mode with
-    # playable maps: the picker lists FreeForAll even with AIAllowed=false.
+    # playable maps: the picker lists FreeForAll even with RandomMapsAllowed=false.
     (root / "MPMODESMD.INI").write_bytes(to_ini(
         "[Battle]\n1=TRIAL:Battle,TRIAL:BattleTip,trialmp.ini,standard,true\n"))
     (root / "trialmp.ini").write_bytes(to_ini("[MultiplayerDialogSettings]\nAlliesAllowed=yes\nMustAlly=no\n"))

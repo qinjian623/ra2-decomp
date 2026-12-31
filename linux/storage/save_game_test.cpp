@@ -39,14 +39,14 @@
 
 void Clean_Up_RMCache();
 bool RegisterClasses();
-int FUN_00406B10(int);
-void FUN_007510D0(INIClass&);
+int Audio_Init(int);
+void Init_Vocs(INIClass&);
 void Audio_Shutdown();
 HRESULT Load_Vector(IStream*);
 bool Load_Saved_Objects(IStream*);
 _COM_SMARTPTR_TYPEDEF(ILinkStream, __uuidof(ILinkStream));
 extern DynamicVectorClass<DWORD> RegisteredClasses;
-extern DWORD DAT_00B0BCEC;
+extern DWORD dwRegisterTiberianSun;
 
 #define CHECK(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); \
@@ -301,9 +301,9 @@ int main(int argc, char** argv)
     }
     ra2::EngineComponents components;
     CHECK(components && !RegisterClasses());
-    CHECK(FUN_00406B10(0));
+    CHECK(Audio_Init(0));
     INIClass audio;
-    FUN_007510D0(audio);
+    Init_Vocs(audio);
     Rule = new RulesClass;
     Scen = new ScenarioClass;
     TacticalMap = new Tactical;
@@ -322,7 +322,7 @@ int main(int argc, char** argv)
     for (int i = 0; i < RegisteredClasses.Count(); ++i)
         CHECK(CoRevokeClassObject(RegisteredClasses[i]) == S_OK);
     RegisteredClasses.Clear();
-    CHECK(RevokeActiveObject(DAT_00B0BCEC, nullptr) == S_OK);
+    CHECK(RevokeActiveObject(dwRegisterTiberianSun, nullptr) == S_OK);
     Audio_Shutdown();
     OleUninitialize();
 }

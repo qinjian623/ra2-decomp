@@ -56,7 +56,7 @@ bool active()
 bool live(const TechnoClass* object)
 {
     if (!object || !object->House || !object->IsActive || object->IsInLimbo || object->Transporter ||
-        object->Strength <= 0 || object->IsSinking || object->IsCrashing) return false;
+        object->Strength <= 0 || object->IsSinking || object->IsRocking) return false;
     const auto type = object->Fetch_RTTI();
     return (type == RTTI_UNIT || type == RTTI_INFANTRY || type == RTTI_AIRCRAFT || type == RTTI_BUILDING)
         && Map.In_Radar(object->Center_Coord());
@@ -122,7 +122,7 @@ bool deployed(const TechnoClass* unit)
 bool can_deploy(const TechnoClass* unit)
 {
     // Mirror the no-op cases in EventClass::DEPLOY at the time of the click.
-    if (unit->Fetch_RTTI() == RTTI_AIRCRAFT || unit->IsTethered || unit->EMPLockRemaining ||
+    if (unit->Fetch_RTTI() == RTTI_AIRCRAFT || unit->IsTethered || unit->StunDuration ||
         unit->Get_Mission() == MISSION_CONSTRUCTION || unit->Get_Mission() == MISSION_DECONSTRUCTION ||
         unit->Get_Mission() == MISSION_UNLOAD || !unit->Can_Attack_Now() || !unit->Can_Deploy_Now())
         return false;

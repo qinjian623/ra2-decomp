@@ -26,34 +26,31 @@
 #include "planning.h"
 #include "techno.h"
 #include "foot.h"
-#include "tactical.h"
 #include "event.h"
 #undef LoadString
 #include "voc.h"
 #include "_rules.h"
 #include "rules.h"
-#include "queue.h"
 #include "fastmath.h"
 #include "mission.h"
 
 void __fastcall Planning_Draw_Node(PlanningNodeClass * node);
 void __fastcall Planning_Draw_Filled_Node(PlanningNodeClass * node);
 static inline PlanningNodeClass * Hover_Node_At(Point2D point);
-PlanningNodeClass * __fastcall FUN_0063AD40(void);
-void __fastcall FUN_0063AD30(PlanningNodeClass * node);
+PlanningNodeClass * __fastcall Planning_Get_Selected_Node(void);
+void __fastcall Planning_Set_Selected_Node(PlanningNodeClass * node);
 void __fastcall Planning_Connect_Selection(void);
 
 extern Rect __fastcall Get_Title_Screen_Area(void);
 Coord __fastcall Planning_Event_Coord(EventClass const & event);
-void __fastcall FUN_00652230(EventClass * event);
+void __fastcall Schedule_Event_Next_Frame(EventClass * event);
 extern ConvertClass * MouseDrawer;
 #include "mouse.h"
 
 static inline void Shrink_Rect(Rect & r)
 {
-	if (r.Width <= -2) goto none;
-	if (r.Height <= -2) {
-none:
+	bool empty = r.Width <= -2 || r.Height <= -2;
+	if (empty) {
 		r.Set(0, 0, 0, 0);
 	} else {
 		r.X += 1;
@@ -63,7 +60,7 @@ none:
 	}
 }
 
-bool PlanningNodeClass::PlanningModeActive;
+bool PlanningNodeClass::PlanningModeActive = false;
 
 // SYNTHETIC: GAMEMD 0x006333D0 SYMBOL
 // _$E2
@@ -94,35 +91,47 @@ bool PlanningNodeClass::PlanningModeActive;
 // SYNTHETIC: GAMEMD 0x006335C0 SYMBOL
 // _$E42
 // SYNTHETIC: GAMEMD 0x006335E0 SYMBOL
-// _$E141
-// SYNTHETIC: GAMEMD 0x00633620 SYMBOL
 // _$E138
+// SYNTHETIC: GAMEMD 0x00633620 SYMBOL
+// _$E135
 // SYNTHETIC: GAMEMD 0x00633680 SYMBOL
-// _$E147
-// SYNTHETIC: GAMEMD 0x006336C0 SYMBOL
 // _$E144
+// SYNTHETIC: GAMEMD 0x006336C0 SYMBOL
+// _$E141
 // SYNTHETIC: GAMEMD 0x00633720 SYMBOL
-// _$E153
-// SYNTHETIC: GAMEMD 0x00633760 SYMBOL
 // _$E150
+// SYNTHETIC: GAMEMD 0x00633760 SYMBOL
+// _$E147
 // SYNTHETIC: GAMEMD 0x006337C0 SYMBOL
-// _$E159
-// SYNTHETIC: GAMEMD 0x00633800 SYMBOL
 // _$E156
+// SYNTHETIC: GAMEMD 0x00633800 SYMBOL
+// _$E153
 // SYNTHETIC: GAMEMD 0x00633860 SYMBOL
-// _$E164
+// _$E161
 // SYNTHETIC: GAMEMD 0x006338A0 SYMBOL
-// _$E162
+// _$E159
 // SYNTHETIC: GAMEMD 0x00633900 SYMBOL
-// _$E169
+// _$E166
 // SYNTHETIC: GAMEMD 0x00633940 SYMBOL
-// _$E167
-DynamicVectorClass<EventClass *> PlanningTokenClass::Events;
-DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::Unknown3;
+// _$E164
+DynamicVectorClass<EventClass *> PlanningTokenClass::OwnedEventVector;
+DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::NodeRebuildQueue;
 DynamicVectorClass<TechnoClass *> PlanningTokenClass::Technos;
-DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::Unknown1;
-DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::Unknown2;
-DynamicVectorClass<PlanningTokenClass *> PlanningTokenClass::Array;
+DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::PlanNodeArray;
+DynamicVectorClass<PlanningNodeClass *> PlanningNodeClass::DrawnNodeArray;
+DynamicVectorClass<PlanningTokenClass *> PlanningTokenClass::Tokens;
+
+#include "tactical.h"
+#include "noticeid.hh"
+#include "audpan.hh"
+#include "planevt.hh"
+
+enum PlanningOrderType {
+	PLANNING_ORDER_ACCEPTED = -1,
+	PLANNING_ORDER_REFUSED,
+	PLANNING_ORDER_AFTER_TERMINATING,
+	PLANNING_ORDER_AFTER_CONTINUAL
+};
 
 // SYNTHETIC: GAMEMD 0x006339A0 SYMBOL
 // _$E172
@@ -150,7 +159,7 @@ Point2D __fastcall Planning_Coord_Pixel(Coord const & coord)
 }
 
 // FUNCTION: GAMEMD 0x00633A20
-PlanningMemberClass::PlanningMemberClass(void) : Owner(0), Packet(0), Branch(-1), Active(false)
+PlanningMemberClass::PlanningMemberClass(void) : Owner(NULL), Packet(NULL), Branch(-1), Active(false)
 {
 }
 
@@ -250,12 +259,12 @@ void __fastcall Planning_Draw_Midpoint_Shape(Point2D a, Point2D b, int outline, 
 // ??_G?$VectorClass@PAVEventClass@@@@UAEPAXI@Z
 
 
-INoticeSink * DAT_00AC4B80;
-PlanningNodeClass * DAT_00AC4CCC;
-PlanningNodeClass * DAT_00AC4C38;
-PlanningNodeClass * DAT_00AC4BF0;
-bool DAT_00AC4CF5;
-int DAT_00AC4B84[24];
+INoticeSink * PlanningNoticeListener;
+PlanningNodeClass * PlanningHoverNode;
+PlanningNodeClass * PlanningSelectedNode;
+PlanningNodeClass * PlanningHighlightedNode;
+bool PlanningClearingTokens = false;
+int PlanningPerHouseCounts[24];
 
 void __fastcall Planning_Uncount(int slot);
 void __fastcall Planning_Queue_Node(PlanningNodeClass * node);
@@ -386,16 +395,16 @@ int PlanningNodeClass::Get_Count(void)
 // FUNCTION: GAMEMD 0x00633E70
 int PlanningNodeClass::Index_In(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	return token->PlanningNodes.ID(this);
 }
 
 // FUNCTION: GAMEMD 0x00633EA0
 PlanningNodeClass * PlanningNodeClass::Prev_Node(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	int index = token->PlanningNodes.ID(this);
-	if (index == -1) return 0;
+	if (index == -1) return NULL;
 	int count = token->PlanningNodes.Count();
 	if (count == 1) return this;
 	index--;
@@ -406,9 +415,9 @@ PlanningNodeClass * PlanningNodeClass::Prev_Node(TechnoClass * techno)
 // FUNCTION: GAMEMD 0x00633F20
 PlanningNodeClass * PlanningNodeClass::Next_Node(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	int index = token->PlanningNodes.ID(this);
-	if (index == -1) return 0;
+	if (index == -1) return NULL;
 	int count = token->PlanningNodes.Count();
 	if (count == 1) return this;
 	index++;
@@ -425,7 +434,7 @@ void PlanningNodeClass::Add_Member(TechnoClass * techno, EventClass const * even
 	*packet = *event;
 	member->Set_Packet(packet);
 	PlanningMembers.Add(member);
-	techno->FUN_00705D20()->Add_Node(this);
+	techno->Get_Planning_Token()->Add_Node(this);
 	Assign_Branch(member);
 }
 
@@ -545,7 +554,7 @@ Rect PlanningNodeClass::Lead_Rect(void)
 bool PlanningNodeClass::Is_Past_Start(void)
 {
 	if (PlanningMembers.Count() == 0) return false;
-	PlanningTokenClass * token = PlanningMembers[0]->Owner->FUN_00705D20();
+	PlanningTokenClass * token = PlanningMembers[0]->Owner->Get_Planning_Token();
 	int index = token->PlanningNodes.ID(this);
 	int start = token->StepsToClosedLoop;
 	return start != -1 && index >= start;
@@ -557,7 +566,7 @@ void PlanningNodeClass::Promote_Events(void)
 	int count = PlanningMembers.Count();
 	for (int i = 0; i < count; i++) {
 		EventClass * packet = PlanningMembers[i]->Packet;
-		if (packet->Data.MegaMission.Mission == 2) packet->Data.MegaMission.Mission = 0x1d;
+		if (packet->Data.MegaMission.Mission == MISSION_MOVE) packet->Data.MegaMission.Mission = MISSION_ATTACK_MOVE;
 	}
 }
 
@@ -598,7 +607,7 @@ TechnoClass * PlanningNodeClass::Owner_At_Branch(int branch)
 		PlanningMemberClass * m = PlanningMembers[i];
 		if (m->Branch == branch) return m->Owner;
 	}
-	return 0;
+	return NULL;
 }
 
 // FUNCTION: GAMEMD 0x00634770
@@ -609,7 +618,7 @@ TechnoClass * PlanningNodeClass::Active_Owner(void)
 		PlanningMemberClass * m = PlanningMembers[i];
 		if (m->Active) return m->Owner;
 	}
-	return 0;
+	return NULL;
 }
 
 // FUNCTION: GAMEMD 0x006347A0
@@ -623,7 +632,7 @@ PlanningBranchClass * PlanningNodeClass::Branch_Of(TechnoClass * techno)
 {
 	PlanningMemberClass * member = Get_Member(techno);
 	int branch = member->Branch;
-	PlanningBranchClass * result = 0;
+	PlanningBranchClass * result = NULL;
 	if (branch != -1) result = PlanningBranches[branch];
 	return result;
 }
@@ -694,7 +703,7 @@ void PlanningNodeClass::Update_Active(void)
 		if (Is_Loop_Start(owner)) {
 			member->Active = true;
 			if (LoopBranch.Inc_Count() == 1) {
-				LoopBranch.Set_Event(owner->FUN_00705D20()->Last_Node()->Get_Event_For(owner));
+				LoopBranch.Set_Event(owner->Get_Planning_Token()->Last_Node()->Get_Event_For(owner));
 			}
 		}
 	}
@@ -721,7 +730,7 @@ void PlanningNodeClass::Update_Active(void)
 extern void __cdecl DebugString(char const * format, ...);
 
 // FUNCTION: GAMEMD 0x00634B20
-void __fastcall FUN_00634B20(PlanningNodeClass * node)
+void __fastcall Planning_Dump_Node(PlanningNodeClass * node)
 {
 	int branch_count = node->PlanningBranches.Count();
 	for (int branch_index = 0; branch_index < branch_count; ++branch_index) {
@@ -765,7 +774,7 @@ void __fastcall FUN_00634B20(PlanningNodeClass * node)
 int PlanningNodeClass::Find_Branch(TechnoClass * techno)
 {
 	PlanningNodeClass * prev = Prev_Node(techno);
-	if (prev == techno->FUN_00705D20()->Last_Node()) return -1;
+	if (prev == techno->Get_Planning_Token()->Last_Node()) return -1;
 	EventClass event = prev->Get_Event_For(techno);
 	int count = PlanningBranches.Count();
 	if (count == 0) return -1;
@@ -806,7 +815,7 @@ int PlanningNodeClass::Assign_Branch(PlanningMemberClass * member)
 	int index = Find_Branch(owner);
 	if (index == -1) {
 		PlanningNodeClass * previous = Prev_Node(owner);
-		PlanningNodeClass * last = owner->FUN_00705D20()->Last_Node();
+		PlanningNodeClass * last = owner->Get_Planning_Token()->Last_Node();
 		if (previous == last) {
 			member->Set_Branch(-1);
 			return -1;
@@ -871,7 +880,7 @@ void PlanningNodeClass::Clear(void)
 // FUNCTION: GAMEMD 0x006351A0
 bool PlanningNodeClass::Is_Loop_Start(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	return token->PlanningNodes.ID(this) == token->StepsToClosedLoop;
 }
 
@@ -914,7 +923,7 @@ void PlanningNodeClass::Unselect_All(void)
 	}
 }
 
-void __fastcall FUN_00638A20(PlanningNodeClass * node);
+void __fastcall Planning_Add_To_Drawn(PlanningNodeClass * node);
 
 // FUNCTION: GAMEMD 0x00635350
 void PlanningNodeClass::Draw_Lead_Box(int color)
@@ -923,7 +932,7 @@ void PlanningNodeClass::Draw_Lead_Box(int color)
 	Rect const & rect = Lead_Rect();
 	CompositeSurface->Draw_Rect(clip, rect, color);
 	if (clip.Is_Overlapping(rect)) {
-		FUN_00638A20(this);
+		Planning_Add_To_Drawn(this);
 	}
 }
 
@@ -1003,10 +1012,10 @@ int PlanningNodeClass::Node_Color(void)
 		int count = PlanningBranches.Count();
 		for (int i = 0; i < count; i++) {
 			if (PlanningBranches[i]->Get_Color() == result)
-				goto done;
+				return result;
 		}
 		if (count == 0) {
-			PlanningTokenClass * token = owner->FUN_00705D20();
+			PlanningTokenClass * token = owner->Get_Planning_Token();
 			bool past = token->Reached(token->Node_Index(this));
 			if (past) {
 				Color = Unit_Path_Tint(owner, WAYPOINT_BRIGHT);
@@ -1016,7 +1025,6 @@ int PlanningNodeClass::Node_Color(void)
 		}
 		result = Color;
 	}
-done:
 	return result;
 }
 
@@ -1031,7 +1039,7 @@ int PlanningNodeClass::Branch_Color(int index)
 		PlanningMemberClass * member = PlanningMembers[i];
 		if (member->Branch == index) {
 			TechnoClass * owner = member->Owner;
-			PlanningTokenClass * token = owner->FUN_00705D20();
+			PlanningTokenClass * token = owner->Get_Planning_Token();
 			if (!token->Reached(token->Node_Index(this))) {
 				int slot = Planning_House(owner);
 				return branch->Color = Planning_Adjusted_Pixel(Houses[slot]->RemapColorRGB, BlackColor, 0x50);
@@ -1054,8 +1062,8 @@ int PlanningNodeClass::Loop_Color(void)
 		PlanningMemberClass * member = PlanningMembers[i];
 		if (member->Active) {
 			TechnoClass * owner = member->Owner;
-			PlanningTokenClass * token = owner->FUN_00705D20();
-			if (!token->Get_F98()) {
+			PlanningTokenClass * token = owner->Get_Planning_Token();
+			if (!token->Is_Loop_New()) {
 				int slot = Planning_House(owner);
 				return LoopBranch.Color = Planning_Adjusted_Pixel(Houses[slot]->RemapColorRGB, BlackColor, 0x50);
 			}
@@ -1099,7 +1107,7 @@ Rect PlanningNodeClass::Lead_Box_Rect2(void)
 }
 
 // FUNCTION: GAMEMD 0x00635F20
-PlanningTokenClass::PlanningTokenClass(TechnoClass * owner) : F1C(false), F8C(-1), ClosedLoopNodeCount(-1), StepsToClosedLoop(-1), F98(false), F99(false)
+PlanningTokenClass::PlanningTokenClass(TechnoClass * owner) : EventPending(false), FirstNewIndex(-1), ClosedLoopNodeCount(-1), StepsToClosedLoop(-1), LoopIsNew(false), HasLooped(false)
 {
 	OwnerUnit = owner;
 }
@@ -1108,7 +1116,7 @@ PlanningTokenClass::PlanningTokenClass(TechnoClass * owner) : F1C(false), F8C(-1
 PlanningTokenClass::~PlanningTokenClass()
 {
 	if (OwnerUnit) {
-		OwnerUnit->FUN_00705D10(0);
+		OwnerUnit->Set_Planning_Token(NULL);
 	}
 	Planning_Unlist_Token(this);
 	Cancel_Owner();
@@ -1133,49 +1141,49 @@ void PlanningTokenClass::Cancel_Owner(void)
 		Planning_Unlist_Techno(OwnerUnit);
 	}
 	PlanningNodes.Clear();
-	F8C = -1;
+	FirstNewIndex = -1;
 	ClosedLoopNodeCount = -1;
 	StepsToClosedLoop = -1;
-	F98 = false;
-	F99 = false;
+	LoopIsNew = false;
+	HasLooped = false;
 }
 
 // FUNCTION: GAMEMD 0x00636310
 void PlanningTokenClass::Destroy(void)
 {
 	Cancel_Owner();
-	OwnerUnit = 0;
+	OwnerUnit = NULL;
 	delete this;
 }
 
 // FUNCTION: GAMEMD 0x00636520
-void PlanningTokenClass::Set_F1C(void)
+void PlanningTokenClass::Set_Event_Pending(void)
 {
-	F1C = true;
+	EventPending = true;
 }
 
 // FUNCTION: GAMEMD 0x00636530
-void PlanningTokenClass::Clear_F1C(void)
+void PlanningTokenClass::Clear_Event_Pending(void)
 {
-	F1C = false;
+	EventPending = false;
 }
 
 // FUNCTION: GAMEMD 0x00636540
-bool PlanningTokenClass::Get_F1C(void)
+bool PlanningTokenClass::Is_Event_Pending(void)
 {
-	return F1C;
+	return EventPending;
 }
 
 // FUNCTION: GAMEMD 0x00636550
 bool PlanningTokenClass::Owner_Is_Mission(void)
 {
-	return OwnerUnit->CurrentMission == 0x1c || OwnerUnit->MissionQueue == 0x1c;
+	return OwnerUnit->CurrentMission == MISSION_WAIT || OwnerUnit->MissionQueue == MISSION_WAIT;
 }
 
 // FUNCTION: GAMEMD 0x00636570
 bool PlanningTokenClass::Has_Started(void)
 {
-	return PlanningNodes.Count() > 0 && (F8C == -1 || F8C > 0);
+	return PlanningNodes.Count() > 0 && (FirstNewIndex == -1 || FirstNewIndex > 0);
 }
 
 // FUNCTION: GAMEMD 0x00636590
@@ -1186,7 +1194,7 @@ EventClass PlanningTokenClass::Pop_Front(void)
 	Popped = packet;
 	PlanningNodes.Delete_Index(0);
 	if (Loop_Start_Zero()) {
-		F99 = true;
+		HasLooped = true;
 		PlanningNodes.Add(node);
 		Planning_Queue_Node(node);
 	} else {
@@ -1195,7 +1203,7 @@ EventClass PlanningTokenClass::Pop_Front(void)
 			Dec_Loop_Start();
 		}
 	}
-	F8C = max(-1, F8C - 1);
+	FirstNewIndex = max(-1, FirstNewIndex - 1);
 	if (Node_Count() == 0) {
 		Planning_Unlist_Techno(Get_Owner());
 	}
@@ -1205,7 +1213,7 @@ EventClass PlanningTokenClass::Pop_Front(void)
 // FUNCTION: GAMEMD 0x006367B0
 void PlanningTokenClass::Share_Range(TechnoClass * techno, int start, int count)
 {
-	if (techno->FUN_00705D20()) {
+	if (techno->Get_Planning_Token()) {
 		for (int i = start; i < count + start; i++) {
 			PlanningNodeClass * node = PlanningNodes[i];
 			EventClass event = node->Get_Event_For(OwnerUnit);
@@ -1226,9 +1234,9 @@ void PlanningTokenClass::Share_From(TechnoClass * techno, int start)
 void PlanningTokenClass::Remove_Node_At(int index)
 {
 	if (PlanningNodes.Count() == 1) {
-		F8C = -1;
-	} else if (F8C > 0 && index < F8C) {
-		F8C--;
+		FirstNewIndex = -1;
+	} else if (FirstNewIndex > 0 && index < FirstNewIndex) {
+		FirstNewIndex--;
 	}
 	if (StepsToClosedLoop >= 0) {
 		if (index < StepsToClosedLoop) {
@@ -1250,32 +1258,32 @@ void PlanningTokenClass::Remove_Node_At(int index)
 // FUNCTION: GAMEMD 0x00636CE0
 void PlanningTokenClass::Reset_Node_Colors(void)
 {
-	if (F98) {
+	if (LoopIsNew) {
 		PlanningNodeClass * node = Loop_Node();
 		if (node != NULL) node->Reset_Colors(true);
-		F98 = false;
+		LoopIsNew = false;
 	}
-	int start = F8C == -1 ? 0 : F8C;
+	int start = FirstNewIndex == -1 ? 0 : FirstNewIndex;
 	int count = PlanningNodes.Count();
 	for (int index = start; index < count; index++) {
 		PlanningNodeClass * node = PlanningNodes[index];
 		if (node != NULL) node->Reset_Colors(true);
 	}
-	F8C = -1;
+	FirstNewIndex = -1;
 }
 
 
 // FUNCTION: GAMEMD 0x00636D90
-int PlanningTokenClass::Get_F8C(void)
+int PlanningTokenClass::Get_First_New_Index(void)
 {
-	return F8C;
+	return FirstNewIndex;
 }
 
 // FUNCTION: GAMEMD 0x00636DA0
 bool PlanningTokenClass::Reached(int index)
 {
-	if (F8C == -1) return false;
-	return index >= F8C;
+	if (FirstNewIndex == -1) return false;
+	return index >= FirstNewIndex;
 }
 
 // FUNCTION: GAMEMD 0x00636DC0
@@ -1287,23 +1295,23 @@ int PlanningTokenClass::Node_Count(void)
 // FUNCTION: GAMEMD 0x00636DD0
 int PlanningTokenClass::Current_Or_Count(void)
 {
-	if (F8C == -1) return PlanningNodes.Count();
-	return F8C;
+	if (FirstNewIndex == -1) return PlanningNodes.Count();
+	return FirstNewIndex;
 }
 
 // FUNCTION: GAMEMD 0x00636DE0
 int PlanningTokenClass::Remaining(void)
 {
-	if (F8C == -1) return 0;
-	return PlanningNodes.Count() - F8C;
+	if (FirstNewIndex == -1) return 0;
+	return PlanningNodes.Count() - FirstNewIndex;
 }
 
 // FUNCTION: GAMEMD 0x00636E00
 void PlanningTokenClass::Add_Node(PlanningNodeClass * node)
 {
 	PlanningNodes.Add(node);
-	if (F8C == -1) {
-		F8C = PlanningNodes.Count() - 1;
+	if (FirstNewIndex == -1) {
+		FirstNewIndex = PlanningNodes.Count() - 1;
 	}
 }
 
@@ -1311,16 +1319,16 @@ void PlanningTokenClass::Add_Node(PlanningNodeClass * node)
 PlanningNodeClass * PlanningTokenClass::Node_At(int index)
 {
 	int count = PlanningNodes.Count();
-	if (count == 0) return 0;
+	if (count == 0) return NULL;
 	if (index >= count) {
 		int start = StepsToClosedLoop;
 		if (Loop_Start_Valid()) {
 			index = (index - start) % ClosedLoopNodeCount + start;
 		} else {
-			return 0;
+			return NULL;
 		}
 	}
-	if (index < 0 || index >= count) return 0;
+	if (index < 0 || index >= count) return NULL;
 	return PlanningNodes[index];
 }
 
@@ -1328,7 +1336,7 @@ PlanningNodeClass * PlanningTokenClass::Node_At(int index)
 PlanningNodeClass * PlanningTokenClass::Last_Node(void)
 {
 	int index = PlanningNodes.Count() - 1;
-	if (index < 0) return 0;
+	if (index < 0) return NULL;
 	return PlanningNodes[index];
 }
 
@@ -1361,7 +1369,7 @@ EventClass PlanningTokenClass::Last_Popped(void)
 // FUNCTION: GAMEMD 0x00636F80
 PlanningNodeClass * PlanningTokenClass::Loop_Node(void)
 {
-	if (StepsToClosedLoop == -1) return 0;
+	if (StepsToClosedLoop == -1) return NULL;
 	return PlanningNodes[StepsToClosedLoop];
 }
 
@@ -1370,7 +1378,7 @@ void PlanningTokenClass::Set_Loop(int count, int start)
 {
 	ClosedLoopNodeCount = count;
 	StepsToClosedLoop = start;
-	F98 = true;
+	LoopIsNew = true;
 }
 
 // FUNCTION: GAMEMD 0x00636FC0
@@ -1404,15 +1412,15 @@ bool PlanningTokenClass::Loop_Start_Zero(void)
 }
 
 // FUNCTION: GAMEMD 0x00637020
-bool PlanningTokenClass::Get_F98(void)
+bool PlanningTokenClass::Is_Loop_New(void)
 {
-	return F98;
+	return LoopIsNew;
 }
 
 // FUNCTION: GAMEMD 0x00637030
-bool PlanningTokenClass::Get_F99(void)
+bool PlanningTokenClass::Has_Looped(void)
 {
-	return F99;
+	return HasLooped;
 }
 
 // FUNCTION: GAMEMD 0x00637040
@@ -1422,24 +1430,24 @@ void PlanningTokenClass::Dec_Loop_Start(void)
 	StepsToClosedLoop = (StepsToClosedLoop <= 0) ? 0 : StepsToClosedLoop;
 }
 
-bool DAT_00AC4CB0;
+bool PlanningMouseIsDown;
 
 // FUNCTION: GAMEMD 0x00637060
-void __fastcall FUN_00637060(INoticeSink * value)
+void __fastcall Planning_Set_Sink(INoticeSink * sink)
 {
-	DAT_00AC4B80 = value;
+	PlanningNoticeListener = sink;
 }
 
 // FUNCTION: GAMEMD 0x00637070
 void __fastcall Planning_Reset(void)
 {
 	PlanningNodeClass::PlanningModeActive = false;
-	DAT_00AC4CF5 = false;
-	DAT_00AC4CCC = 0;
-	DAT_00AC4C38 = 0;
-	DAT_00AC4BF0 = 0;
+	PlanningClearingTokens = false;
+	PlanningHoverNode = NULL;
+	PlanningSelectedNode = NULL;
+	PlanningHighlightedNode = NULL;
 	PlanningMouseDown = Point2D(0, 0);
-	DAT_00AC4CB0 = false;
+	PlanningMouseIsDown = false;
 }
 
 void __fastcall Planning_Reset_State(void);
@@ -1450,44 +1458,52 @@ void __fastcall Planning_Shutdown(void)
 	Planning_Reset_State();
 }
 
-bool DAT_00AC4CF6;
-int DAT_00AC4BF4[5];
-bool DAT_00AC4CD0;
-bool DAT_00AC4CC8;
-int DAT_00AC4C3C;
-bool DAT_00AC4C08;
-void __fastcall FUN_006DA740(Tactical * tactical);
-int DAT_00AC4C90;
+bool PlanningSelectingMembers = false;
+int PlanningHintDisplayCounts[5];
+bool PlanningSelectionHandled;
+bool PlanningLoopSelectionHandled;
+int PlanningRejectedHoverAddress;
+bool PlanningRefusalMessageShown;
+void __fastcall Unselect_All_Objects(Tactical * tactical);
+int PlanningPendingRefusal;
 
 static inline void Reset_Planning_Command_Flags(void)
 {
-	DAT_00AC4CD0 = false;
-	DAT_00AC4CC8 = false;
+	PlanningSelectionHandled = false;
+	PlanningLoopSelectionHandled = false;
 }
+
+// Why the last order in planning mode was refused.
+#define PLANNING_REFUSAL_NONE			-1
+#define PLANNING_REFUSAL_TERMINATING	0
+#define PLANNING_REFUSAL_CONTINUAL		1
+#define PLANNING_REFUSAL_NODE_MAXIMUM	2
+
+#define MAX_PLANNING_NODES	16
 
 // FUNCTION: GAMEMD 0x006370B0
 void __fastcall Planning_Reset_State(void)
 {
-	int count = PlanningTokenClass::Array.Count();
-	DAT_00AC4CF5 = true;
+	int count = PlanningTokenClass::Tokens.Count();
+	PlanningClearingTokens = true;
 	PlanningNodeClass::PlanningModeActive = false;
-	DAT_00AC4CF6 = false;
+	PlanningSelectingMembers = false;
 	for (int i = 0; i < count; i++) {
-		PlanningTokenClass * token = PlanningTokenClass::Array[i];
+		PlanningTokenClass * token = PlanningTokenClass::Tokens[i];
 		delete token;
 	}
-	memset(DAT_00AC4B84, 0, sizeof(DAT_00AC4B84));
+	memset(PlanningPerHouseCounts, 0, sizeof(PlanningPerHouseCounts));
 	PlanningTokenClass::Technos.Clear();
-	PlanningTokenClass::Array.Clear();
-	PlanningNodeClass::Unknown1.Clear();
-	PlanningNodeClass::Unknown2.Clear();
-	DAT_00AC4CCC = 0;
+	PlanningTokenClass::Tokens.Clear();
+	PlanningNodeClass::PlanNodeArray.Clear();
+	PlanningNodeClass::DrawnNodeArray.Clear();
+	PlanningHoverNode = NULL;
 	Reset_Planning_Command_Flags();
-	DAT_00AC4C3C = 0;
-	DAT_00AC4C08 = false;
-	DAT_00AC4CF5 = false;
-	DAT_00AC4C90 = -1;
-	memset(DAT_00AC4BF4, 0, sizeof(DAT_00AC4BF4));
+	PlanningRejectedHoverAddress = 0;
+	PlanningRefusalMessageShown = false;
+	PlanningClearingTokens = false;
+	PlanningPendingRefusal = PLANNING_REFUSAL_NONE;
+	memset(PlanningHintDisplayCounts, 0, sizeof(PlanningHintDisplayCounts));
 }
 
 void __fastcall Planning_Hover(void);
@@ -1498,21 +1514,21 @@ void __fastcall Planning_Refuse_Command(int kind);
 void __fastcall Planning_Update(void)
 {
 	Planning_Hover();
-	if (DAT_00AC4BF0 && CurrentObject.Count() > 0) {
-		DAT_00AC4BF0 = 0;
+	if (PlanningHighlightedNode && CurrentObject.Count() > 0) {
+		PlanningHighlightedNode = NULL;
 	}
-	int count = PlanningTokenClass::Array.Count();
+	int count = PlanningTokenClass::Tokens.Count();
 	for (int i = 0; i < count; ++i) {
-		PlanningTokenClass * token = PlanningTokenClass::Array[i];
+		PlanningTokenClass * token = PlanningTokenClass::Tokens[i];
 		TechnoClass * owner = token->OwnerUnit;
 		for (int j = token->PlanningNodes.Count() - 1; j >= 0; --j) {
 			EventClass event = token->Event_At(j);
 			bool remove = true;
 			if (event.Type == EventClass::MEGAMISSION) {
 				if (event.Data.MegaMission.Target.Is_Valid()) {
-					remove = event.Data.MegaMission.Target.As_Abstract() == 0;
+					remove = event.Data.MegaMission.Target.As_Abstract() == NULL;
 				} else if (event.Data.MegaMission.Destination.Is_Valid()) {
-					remove = event.Data.MegaMission.Destination.As_Abstract() == 0;
+					remove = event.Data.MegaMission.Destination.As_Abstract() == NULL;
 				}
 			}
 			if (!remove) {
@@ -1525,22 +1541,22 @@ void __fastcall Planning_Update(void)
 		}
 	}
 	Planning_Process_Queue();
-	int refusal = DAT_00AC4C90;
-	if (refusal != -1) {
+	int refusal = PlanningPendingRefusal;
+	if (refusal != PLANNING_REFUSAL_NONE) {
 		Planning_Refuse_Command(refusal);
-		DAT_00AC4C90 = -1;
+		PlanningPendingRefusal = PLANNING_REFUSAL_NONE;
 	}
 	Reset_Planning_Command_Flags();
-	DAT_00AC4C08 = false;
+	PlanningRefusalMessageShown = false;
 }
 
 // FUNCTION: GAMEMD 0x00637550
 void __fastcall Planning_Free_Nodes(void)
 {
-	for (int i = PlanningTokenClass::Events.Count() - 1; i >= 0; i--) {
-		EventClass * event = PlanningTokenClass::Events[i];
-		FUN_00652230(event);
-		PlanningTokenClass::Events.Delete_Index(i);
+	for (int i = PlanningTokenClass::OwnedEventVector.Count() - 1; i >= 0; i--) {
+		EventClass * event = PlanningTokenClass::OwnedEventVector[i];
+		Schedule_Event_Next_Frame(event);
+		PlanningTokenClass::OwnedEventVector.Delete_Index(i);
 		delete event;
 	}
 }
@@ -1551,33 +1567,33 @@ void __fastcall Planning_Store_Event(EventClass const & source)
 	EventClass * event = new EventClass;
 	*event = source;
 	if (event->Type == EventClass::MEGAMISSION) {
-		event->Data.MegaMission.IsPlanningEvent = 2;
+		event->Data.MegaMission.IsPlanningEvent = PLANNING_EVENT_REPLAY;
 	}
-	PlanningTokenClass::Events.Add(event);
+	PlanningTokenClass::OwnedEventVector.Add(event);
 }
 
 // FUNCTION: GAMEMD 0x00637640
 void PlanningNodeClass::Planning_Unlist_Node(PlanningNodeClass * node)
 {
-	Unknown3.Delete(node);
-	Unknown1.Delete(node);
-	Unknown2.Delete(node);
-	if (DAT_00AC4CCC == node) {
-		DAT_00AC4CCC = 0;
+	NodeRebuildQueue.Delete(node);
+	PlanNodeArray.Delete(node);
+	DrawnNodeArray.Delete(node);
+	if (PlanningHoverNode == node) {
+		PlanningHoverNode = NULL;
 	}
-	if (DAT_00AC4C38 == node) {
-		DAT_00AC4C38 = 0;
+	if (PlanningSelectedNode == node) {
+		PlanningSelectedNode = NULL;
 	}
-	if (DAT_00AC4BF0 == node) {
-		DAT_00AC4BF0 = 0;
+	if (PlanningHighlightedNode == node) {
+		PlanningHighlightedNode = NULL;
 	}
 }
 
 // FUNCTION: GAMEMD 0x00637750
 void __fastcall Planning_Unlist_Token(PlanningTokenClass * token)
 {
-	if (!DAT_00AC4CF5) {
-		PlanningTokenClass::Array.Delete(token);
+	if (!PlanningClearingTokens) {
+		PlanningTokenClass::Tokens.Delete(token);
 	}
 }
 
@@ -1590,12 +1606,12 @@ void __fastcall Planning_Unlist_Techno(TechnoClass * techno)
 }
 
 // FUNCTION: GAMEMD 0x00637840
-void __fastcall FUN_00637840(TechnoClass * techno)
+void __fastcall Planning_Select_Members(TechnoClass * techno)
 {
-	if (!DAT_00AC4CF6) {
-		DAT_00AC4CF6 = true;
+	if (!PlanningSelectingMembers) {
+		PlanningSelectingMembers = true;
 		if (PlanningNodeClass::PlanningModeActive) {
-			PlanningTokenClass * token = techno->FUN_00705D20();
+			PlanningTokenClass * token = techno->Get_Planning_Token();
 			if (token) {
 				PlanningNodeClass * node = token->Last_Node();
 				if (node) {
@@ -1609,7 +1625,7 @@ void __fastcall FUN_00637840(TechnoClass * techno)
 				}
 			}
 		}
-		DAT_00AC4CF6 = false;
+		PlanningSelectingMembers = false;
 	}
 }
 
@@ -1618,22 +1634,22 @@ void __fastcall Planning_Queue_Node(PlanningNodeClass * node)
 {
 	if (node && !node->Get_Queued()) {
 		node->Set_Queued();
-		PlanningNodeClass::Unknown3.Add(node);
+		PlanningNodeClass::NodeRebuildQueue.Add(node);
 	}
 }
 
 
-bool __fastcall FUN_006521C0(EventClass event);
+bool __fastcall Add_Outgoing_Event(EventClass event);
 
 // FUNCTION: GAMEMD 0x00637920
 void __fastcall Planning_Process_Queue(void)
 {
-	int count = PlanningNodeClass::Unknown3.Count();
+	int count = PlanningNodeClass::NodeRebuildQueue.Count();
 	for (int i = 0; i < count; i++) {
-		PlanningNodeClass * node = PlanningNodeClass::Unknown3[i];
+		PlanningNodeClass * node = PlanningNodeClass::NodeRebuildQueue[i];
 		node->Rebuild();
 	}
-	PlanningNodeClass::Unknown3.Clear();
+	PlanningNodeClass::NodeRebuildQueue.Clear();
 }
 
 // FUNCTION: GAMEMD 0x006379C0
@@ -1641,9 +1657,9 @@ void __fastcall Planning_Begin(void)
 {
 	if (!PlanningNodeClass::PlanningModeActive) {
 		PlanningNodeClass::PlanningModeActive = true;
-		VocClass::PlayGlobal(Rule->StartPlanningModeSound, 1.0f, 0x2000);
-		if (DAT_00AC4B80) {
-			DAT_00AC4B80->INoticeSink_Unknown(0x11c7, 0);
+		VocClass::PlayGlobal(Rule->StartPlanningModeSound, 1.0f, AUDIO_PAN_CENTER);
+		if (PlanningNoticeListener) {
+			PlanningNoticeListener->Handle_Notification(NOTICE_PLANNING_BEGIN, 0);
 		}
 	}
 }
@@ -1653,14 +1669,14 @@ void __fastcall Planning_End(void)
 {
 	if (PlanningNodeClass::PlanningModeActive) {
 		EventClass event(PlayerPtr->HeapID, EventClass::PLAN_COMMIT);
-		FUN_006521C0(event);
-		DAT_00AC4CCC = 0;
-		DAT_00AC4C38 = 0;
-		DAT_00AC4BF0 = 0;
+		Add_Outgoing_Event(event);
+		PlanningHoverNode = NULL;
+		PlanningSelectedNode = NULL;
+		PlanningHighlightedNode = NULL;
 		PlanningNodeClass::PlanningModeActive = false;
-		VocClass::PlayGlobal(Rule->EndPlanningModeSound, 1.0f, 0x2000);
-		if (DAT_00AC4B80) {
-			DAT_00AC4B80->INoticeSink_Unknown(0x11c8, 0);
+		VocClass::PlayGlobal(Rule->EndPlanningModeSound, 1.0f, AUDIO_PAN_CENTER);
+		if (PlanningNoticeListener) {
+			PlanningNoticeListener->Handle_Notification(NOTICE_PLANNING_END, 0);
 		}
 	}
 }
@@ -1680,7 +1696,7 @@ void __fastcall Commit_Plans(int house)
 	for (int i = 0; i < count; i++) {
 		TechnoClass * techno = Technos[i];
 		if (house == Planning_House(techno)) {
-			PlanningTokenClass * token = techno->FUN_00705D20();
+			PlanningTokenClass * token = techno->Get_Planning_Token();
 			if (token != NULL) {
 				bool started = token->Has_Started();
 				token->Reset_Node_Colors();
@@ -1694,7 +1710,7 @@ void __fastcall Commit_Plans(int house)
 }
 
 // FUNCTION: GAMEMD 0x00637D00
-void __fastcall FUN_00637D00(PlanningNodeClass * node)
+void __fastcall Planning_Send_Delete_Event(PlanningNodeClass * node)
 {
 	EventClass event = *node->PlanningMembers[0]->Packet;
 	xTargetClass * target;
@@ -1710,14 +1726,14 @@ void __fastcall FUN_00637D00(PlanningNodeClass * node)
 	AbstractClass * object = target->As_Abstract();
 	if (object) {
 		EventClass remove(PlayerPtr->HeapID, EventClass::PLAN_NODE_DELETE, TargetClass(object));
-		FUN_006521C0(remove);
+		Add_Outgoing_Event(remove);
 	}
 }
 
 // FUNCTION: GAMEMD 0x00637DB0
 bool __fastcall Planning_Allows_Event_Type(int type)
 {
-	if (PlanningNodeClass::PlanningModeActive && type == 4) {
+	if (PlanningNodeClass::PlanningModeActive && type == ACTION_SELF) {
 		return false;
 	}
 	return true;
@@ -1727,8 +1743,8 @@ bool __fastcall Planning_Allows_Event_Type(int type)
 void __fastcall Planning_Send_Event(EventClass event)
 {
 	if (event.Type == EventClass::MEGAMISSION) {
-		event.Data.MegaMission.IsPlanningEvent = true;
-		FUN_006521C0(event);
+		event.Data.MegaMission.IsPlanningEvent = PLANNING_EVENT_ADD;
+		Add_Outgoing_Event(event);
 	}
 }
 
@@ -1736,14 +1752,14 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event);
 PlanningNodeClass * __fastcall Planning_Find_Node(int house, Coord coord, int id);
 void __fastcall Planning_Path_Add(TechnoClass * techno, PlanningNodeClass * node);
 void __fastcall Planning_Remove_Node(PlanningNodeClass * node);
-void __fastcall FUN_0063B080(PlanningNodeClass * node);
+void __fastcall Planning_Set_Highlighted_Node(PlanningNodeClass * node);
 int __fastcall Planning_Order_Kind(TechnoClass * techno, EventClass const & event);
 void __fastcall Planning_Refuse_Order(EventClass const & event);
 void __fastcall Planning_Refuse(char const * name);
 PlanningTokenClass * __fastcall Planning_New_Token(TechnoClass * techno);
 int __fastcall Planning_Event_Result(PlanningTokenClass * token, EventClass const & event);
-void __fastcall FUN_0063A4A0(int value);
-void __fastcall FUN_00639F60(int slot);
+void __fastcall Planning_Set_Pending_Refusal(int value);
+void __fastcall Planning_Raise_Count(int slot);
 void __fastcall Planning_Copy_Members(PlanningNodeClass * node, PlanningNodeClass * last, EventClass event);
 
 // FUNCTION: GAMEMD 0x00637E00
@@ -1772,11 +1788,11 @@ void __fastcall Planning_Execute(EventClass * event)
 			if (node) {
 				TechnoClass * owner = node->Member_Owner(0);
 				int index = node->Index_In(owner);
-				PlanningTokenClass * token = owner->FUN_00705D20();
+				PlanningTokenClass * token = owner->Get_Planning_Token();
 				PlanningNodeClass * next = token->Node_At(index + 1);
 				Planning_Remove_Node(node);
 				if (next && house == PlayerPtr->HeapID) {
-					FUN_0063B080(next);
+					Planning_Set_Highlighted_Node(next);
 				}
 			}
 		}
@@ -1796,26 +1812,26 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event)
 	PlanningNodeClass * node = Planning_Find_Node(event->ID, where, event->Frame);
 	if (node && node->Has_Member(techno)) return true;
 	int status = Planning_Order_Kind(techno, *event);
-	if (status != -1) {
+	if (status != PLANNING_ORDER_ACCEPTED) {
 		if (mine) {
-			if (status == 0) {
+			if (status == PLANNING_ORDER_REFUSED) {
 				Planning_Refuse_Order(*event);
-			} else if (status == 1) {
+			} else if (status == PLANNING_ORDER_AFTER_TERMINATING) {
 				Planning_Refuse("MSG:PostTerminatingCommand");
-			} else if (status == 2) {
+			} else if (status == PLANNING_ORDER_AFTER_CONTINUAL) {
 				Planning_Refuse("MSG:PostContinualCommand");
 			}
 		}
 		return false;
 	}
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	if (!token) {
 		token = Planning_New_Token(techno);
 	}
 	if (mine) {
 		int refusal = Planning_Event_Result(token, *event);
-		if (refusal != -1) {
-			FUN_0063A4A0(refusal);
+		if (refusal != PLANNING_REFUSAL_NONE) {
+			Planning_Set_Pending_Refusal(refusal);
 		}
 	}
 	if (token->Loop_Start_Valid()) {
@@ -1827,8 +1843,8 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event)
 	int count = token->Node_Count();
 	if (count == 0) {
 		PlanningTokenClass::Technos.Add(techno);
-		FUN_00639F60(event->ID);
-	} else if (count == 16) {
+		Planning_Raise_Count(event->ID);
+	} else if (count == MAX_PLANNING_NODES) {
 		if (mine) {
 			Planning_Refuse("MSG:NodeMaximum");
 		}
@@ -1836,7 +1852,7 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event)
 	}
 	if (!node) {
 		node = new PlanningNodeClass(event->Frame);
-		PlanningNodeClass::Unknown1.Add(node);
+		PlanningNodeClass::PlanNodeArray.Add(node);
 	}
 	PlanningNodeClass * last = token->Last_Node();
 	if (last) {
@@ -1845,7 +1861,7 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event)
 		node->Add_Member(techno, event);
 	}
 	if (mine) {
-		VocClass::PlayGlobal(Rule->AddPlanningModeCommandSound, 1.0f, 0x2000);
+		VocClass::PlayGlobal(Rule->AddPlanningModeCommandSound, 1.0f, AUDIO_PAN_CENTER);
 	}
 	return true;
 }
@@ -1853,12 +1869,12 @@ bool __fastcall Planning_Add_Order(TechnoClass * techno, EventClass * event)
 // FUNCTION: GAMEMD 0x006385C0
 bool TechnoClass::TryNextPlanningTokenNode(void)
 {
-	PlanningTokenClass * token = FUN_00705D20();
-	if (token && token->PlanningNodes.Count() > 0 && (token->F8C == -1 || token->F8C > 0) && !token->F1C) {
+	PlanningTokenClass * token = Get_Planning_Token();
+	if (token && token->PlanningNodes.Count() > 0 && (token->FirstNewIndex == -1 || token->FirstNewIndex > 0) && !token->EventPending) {
 		QueueMission(MISSION_WAIT, true);
 		EventClass popped = token->Pop_Front();
 		Planning_Store_Event(popped);
-		token->Set_F1C();
+		token->Set_Event_Pending();
 		return true;
 	}
 	return false;
@@ -1870,13 +1886,13 @@ void __fastcall Planning_Cancel_Token(TechnoClass * techno);
 void __fastcall Planning_Clear_Techno(TechnoClass * techno, EventClass * event)
 {
 	if (techno != NULL) {
-		PlanningTokenClass * token = techno->FUN_00705D20();
+		PlanningTokenClass * token = techno->Get_Planning_Token();
 		if (token != NULL) {
-			int flag = event != NULL ? event->Data.MegaMission.IsPlanningEvent : 0;
-			if (flag == 0 && token->Node_Count() > 0) {
+			int flag = event != NULL ? event->Data.MegaMission.IsPlanningEvent : PLANNING_EVENT_NONE;
+			if (flag == PLANNING_EVENT_NONE && token->Node_Count() > 0) {
 				Planning_Cancel_Token(techno);
 			}
-			token->Clear_F1C();
+			token->Clear_Event_Pending();
 		}
 	}
 }
@@ -1884,31 +1900,31 @@ void __fastcall Planning_Clear_Techno(TechnoClass * techno, EventClass * event)
 // FUNCTION: GAMEMD 0x00638840
 void __fastcall Planning_Cancel_Token(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	if (token != NULL) {
 		token->Cancel_Owner();
 	}
 }
 
 // FUNCTION: GAMEMD 0x00638A20
-void __fastcall FUN_00638A20(PlanningNodeClass * node)
+void __fastcall Planning_Add_To_Drawn(PlanningNodeClass * node)
 {
-	PlanningNodeClass::Unknown2.Add(node);
+	PlanningNodeClass::DrawnNodeArray.Add(node);
 }
 
 // FUNCTION: GAMEMD 0x00638A80
 PlanningTokenClass * __fastcall Planning_New_Token(TechnoClass * techno)
 {
 	PlanningTokenClass * token = new PlanningTokenClass(techno);
-	PlanningTokenClass::Array.Add(token);
-	techno->FUN_00705D10(token);
+	PlanningTokenClass::Tokens.Add(token);
+	techno->Set_Planning_Token(token);
 	return token;
 }
 
 // FUNCTION: GAMEMD 0x00638B50
 bool __fastcall Planning_Stop_Type(char type)
 {
-	return type == 9 || type == 6 || type == 7;
+	return type == EventClass::DEPLOY || type == EventClass::IDLE || type == EventClass::SCATTER;
 }
 
 #include "cell.h"
@@ -1917,7 +1933,7 @@ bool __fastcall Planning_Stop_Type(char type)
 // FUNCTION: GAMEMD 0x00638B70
 bool __fastcall Planning_Order_Stays_Put(TechnoClass * techno, int mission, TargetClass target)
 {
-	if (mission == 0xb) {
+	if (mission == MISSION_GUARD_AREA) {
 		if (!target.Is_Valid()) {
 			return true;
 		}
@@ -1944,17 +1960,17 @@ bool __fastcall Planning_Order_Stays_Put(TechnoClass * techno, int mission, Targ
 // FUNCTION: GAMEMD 0x00638C20
 bool __fastcall Planning_Terminal_Mission(int mission)
 {
-	return mission == 7 || mission == 8 || mission == 9;
+	return mission == MISSION_ENTER || mission == MISSION_CAPTURE || mission == MISSION_EATEN;
 }
 
 // FUNCTION: GAMEMD 0x00638C40
 bool __fastcall Planning_Cell_Mission(int mission, xTargetClass target)
 {
-	if (mission == 1 || mission == 0xb) {
+	if (mission == MISSION_ATTACK || mission == MISSION_GUARD_AREA) {
 		if ((RTTIType)target == RTTI_CELL) {
 			return true;
 		}
-		if (mission == 0xb && (RTTIType)target == RTTI_NONE) {
+		if (mission == MISSION_GUARD_AREA && (RTTIType)target == RTTI_NONE) {
 			return true;
 		}
 	}
@@ -1963,10 +1979,9 @@ bool __fastcall Planning_Cell_Mission(int mission, xTargetClass target)
 
 static inline bool Mission_Fits(int mission, xTargetClass target)
 {
-	if (mission == 1 || mission == 0xb) {
-		if ((RTTIType)target == RTTI_CELL) goto fits;
-		if (mission == 0xb && (RTTIType)target == RTTI_NONE) {
-fits:
+	if (mission == MISSION_ATTACK || mission == MISSION_GUARD_AREA) {
+		bool fits = (RTTIType)target == RTTI_CELL || (mission == MISSION_GUARD_AREA && (RTTIType)target == RTTI_NONE);
+		if (fits) {
 			return true;
 		}
 	}
@@ -1978,7 +1993,7 @@ bool __fastcall Planning_Mission_Allows(TechnoClass * techno)
 {
 	if (techno) {
 		int mission = techno->Get_Mission();
-		if (mission == 5) {
+		if (mission == MISSION_GUARD) {
 			return true;
 		}
 		return Mission_Fits(mission, TargetClass(techno->TarCom));
@@ -1997,48 +2012,48 @@ static inline TargetClass Planning_Target(xTargetClass const & packed)
 int __fastcall Planning_Order_Kind(TechnoClass * techno, EventClass const & event)
 {
 	if (Planning_Stop_Type(event.Type)) {
-		return 0;
+		return PLANNING_ORDER_REFUSED;
 	}
 	int mission = event.Data.MegaMission.Mission;
 	xTargetClass const & target = event.Data.MegaMission.Target;
 	if (Planning_Order_Stays_Put(techno, mission, Planning_Target(target))) {
-		return 0;
+		return PLANNING_ORDER_REFUSED;
 	}
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	if (token == NULL) {
-		return -1;
+		return PLANNING_ORDER_ACCEPTED;
 	}
 	int count = token->Node_Count();
 	if (count > 0) {
 		EventClass const & previous = token->Event_At(count - 1);
 		int last = previous.Data.MegaMission.Mission;
 		if (Planning_Terminal_Mission(last)) {
-			return 1;
+			return PLANNING_ORDER_AFTER_TERMINATING;
 		}
 		if (Mission_Fits(last, Planning_Target(previous.Data.MegaMission.Target))) {
-			return 2;
+			return PLANNING_ORDER_AFTER_CONTINUAL;
 		}
 	}
-	return -1;
+	return PLANNING_ORDER_ACCEPTED;
 }
 
 // FUNCTION: GAMEMD 0x00638DC0
-void __fastcall FUN_00638DC0(PlanningNodeClass * node)
+void __fastcall Planning_Add_To_Nodes(PlanningNodeClass * node)
 {
-	PlanningNodeClass::Unknown1.Add(node);
+	PlanningNodeClass::PlanNodeArray.Add(node);
 }
 
 // FUNCTION: GAMEMD 0x00638E20
 void __fastcall Planning_Clear_Drawn(void)
 {
-	PlanningNodeClass::Unknown2.Clear();
+	PlanningNodeClass::DrawnNodeArray.Clear();
 }
 
-extern bool DAT_00AC4CB0;
-extern int DAT_00AC4C3C;
-extern bool DAT_00AC4C08;
+extern bool PlanningMouseIsDown;
+extern int PlanningRejectedHoverAddress;
+extern bool PlanningRefusalMessageShown;
 int __fastcall Planning_Selection_Node_State(PlanningNodeClass * node);
-void __fastcall FUN_00634B20(PlanningNodeClass * node);
+void __fastcall Planning_Dump_Node(PlanningNodeClass * node);
 
 static inline PlanningNodeClass * Find_Node_At(DynamicVectorClass<PlanningNodeClass *> const & nodes, Point2D const & point)
 {
@@ -2053,24 +2068,24 @@ static inline PlanningNodeClass * Find_Node_At(DynamicVectorClass<PlanningNodeCl
 // FUNCTION: GAMEMD 0x00638E60
 void __fastcall Planning_Hover(void)
 {
-	if (!DAT_00AC4CB0) {
+	if (!PlanningMouseIsDown) {
 		int x = MouseCursor->Get_Mouse_X();
 		int y = MouseCursor->Get_Mouse_Y();
-		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::Unknown2, Point2D(x, y));
-		if (node != DAT_00AC4CCC) {
-			DAT_00AC4C3C = 0;
+		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::DrawnNodeArray, Point2D(x, y));
+		if (node != PlanningHoverNode) {
+			PlanningRejectedHoverAddress = 0;
 			if (node) {
 				if (node->PlanningMembers[0]->Owner->House == PlayerPtr
-					&& (DAT_00AC4C38 == 0 || DAT_00AC4C38 == node)
+					&& (PlanningSelectedNode == NULL || PlanningSelectedNode == node)
 					&& Planning_Selection_Node_State(node) == -1) {
 				} else {
-					DAT_00AC4C3C = (int)node;
-					node = 0;
+					PlanningRejectedHoverAddress = (int)node;
+					node = NULL;
 				}
 			}
-			DAT_00AC4CCC = node;
+			PlanningHoverNode = node;
 			if (node) {
-				FUN_00634B20(node);
+				Planning_Dump_Node(node);
 			}
 		}
 	}
@@ -2089,7 +2104,7 @@ PlanningNodeClass * __fastcall Planning_Node_At(Point2D point)
 
 
 bool __fastcall Planning_Same_Last_Node(PlanningTokenClass * a, PlanningTokenClass * b);
-void __fastcall FUN_00730A90(wchar_t const * text, int timeout);
+void __fastcall Show_Command_Message(wchar_t const * text, int timeout);
 void __fastcall Planning_Refuse(char const * name);
 
 // FUNCTION: GAMEMD 0x00639040
@@ -2106,24 +2121,30 @@ bool __fastcall Is_Planning_Selection_Valid(void)
 	for (i = 0; i < count; i++) {
 		ObjectClass * object = CurrentObject[i];
 		if (object->Is_Techno()) {
-			PlanningTokenClass * first = ((TechnoClass *)object)->FUN_00705D20();
+			PlanningTokenClass * first = ((TechnoClass *)object)->Get_Planning_Token();
 			for (i = 0; i < count; i++) {
 				ObjectClass * other = CurrentObject[i];
-				if (!other->Is_Techno()) goto fail;
-				PlanningTokenClass * t = ((TechnoClass *)other)->FUN_00705D20();
-				if (!Planning_Same_Last_Node(first, t)) goto fail;
+				PlanningTokenClass * t = NULL;
+				bool same = false;
+				if (other->Is_Techno()) {
+					t = ((TechnoClass *)other)->Get_Planning_Token();
+					same = Planning_Same_Last_Node(first, t);
+				}
+				if (!same) {
+					Planning_Refuse("MSG:PlanningModeHeteroSel");
+					return false;
+				}
 			}
 			return true;
 		}
 	}
 	return false;
-fail:
-	Planning_Refuse("MSG:PlanningModeHeteroSel");
-	return false;
 }
 
 int __fastcall Planning_Count(int slot);
 AbstractClass * __fastcall First_Target_Object(EventClass * event);
+
+#define MAX_PLANNING_UNITS	128
 
 // FUNCTION: GAMEMD 0x00639130
 bool __fastcall Planning_Can_Add(void)
@@ -2135,7 +2156,7 @@ bool __fastcall Planning_Can_Add(void)
 		for (int i = 0; i < count; i++) {
 			ObjectClass * object = CurrentObject[i];
 			if (object->Is_Techno()) {
-				PlanningTokenClass * token = ((TechnoClass *)object)->FUN_00705D20();
+				PlanningTokenClass * token = ((TechnoClass *)object)->Get_Planning_Token();
 				if (!token) {
 					fresh++;
 				} else if (token->PlanningNodes.Count() == 0) {
@@ -2143,12 +2164,12 @@ bool __fastcall Planning_Can_Add(void)
 				}
 			}
 		}
-		if (used + fresh > 128) {
-			if (!DAT_00AC4C08) {
-				DAT_00AC4C08 = true;
+		if (used + fresh > MAX_PLANNING_UNITS) {
+			if (!PlanningRefusalMessageShown) {
+				PlanningRefusalMessageShown = true;
 				wchar_t const * text = StringTable::LoadString("MSG:PlannerMaximum", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-				FUN_00730A90(text, 0x1e0);
-				VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+				Show_Command_Message(text, 0x1e0);
+				VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 			}
 			return false;
 		}
@@ -2159,41 +2180,41 @@ bool __fastcall Planning_Can_Add(void)
 // FUNCTION: GAMEMD 0x00639210
 PlanningNodeClass * __fastcall Planning_Find_Node(int house, Coord coord, int id)
 {
-	int count = PlanningNodeClass::Unknown1.Count();
+	int count = PlanningNodeClass::PlanNodeArray.Count();
 	for (int i = 0; i < count; i++) {
-		PlanningNodeClass * node = PlanningNodeClass::Unknown1[i];
+		PlanningNodeClass * node = PlanningNodeClass::PlanNodeArray[i];
 		if (node->Lead_At(coord)) {
 			if (id == -1 || id == node->Get_Id()) {
 				int owner = Planning_House(node->Member_Owner(0));
-				if (house == -1 || house == owner) {
+				if (house == HOUSE_NONE || house == owner) {
 					return node;
 				}
 			}
 		}
 	}
-	return 0;
+	return NULL;
 }
 
 // FUNCTION: GAMEMD 0x006392D0
-PlanningNodeClass * __fastcall FUN_006392D0(Point2D point)
+PlanningNodeClass * __fastcall Planning_Pick_Node(Point2D point)
 {
-	return Find_Node_At(PlanningNodeClass::Unknown1, point);
+	return Find_Node_At(PlanningNodeClass::PlanNodeArray, point);
 }
 
 // FUNCTION: GAMEMD 0x006393A0
-PlanningNodeClass * __fastcall FUN_006393A0(Point2D point)
+PlanningNodeClass * __fastcall Planning_Pick_Drawn(Point2D point)
 {
-	return Find_Node_At(PlanningNodeClass::Unknown2, point);
+	return Find_Node_At(PlanningNodeClass::DrawnNodeArray, point);
 }
 
 // FUNCTION: GAMEMD 0x00639470
 PlanningNodeClass * __fastcall Planning_Find_Drawn(Coord coord)
 {
-	int count = PlanningNodeClass::Unknown2.Count();
+	int count = PlanningNodeClass::DrawnNodeArray.Count();
 	int i = 0;
 	if (count > 0) {
 		do {
-			PlanningNodeClass * node = PlanningNodeClass::Unknown2[i];
+			PlanningNodeClass * node = PlanningNodeClass::DrawnNodeArray[i];
 			Coord at = Planning_Event_Coord(*node->PlanningMembers[0]->Packet);
 			if (at.X == coord.X && at.Y == coord.Y && at.Z == coord.Z) {
 				return node;
@@ -2201,7 +2222,7 @@ PlanningNodeClass * __fastcall Planning_Find_Drawn(Coord coord)
 			i++;
 		} while (i < count);
 	}
-	return 0;
+	return NULL;
 }
 
 // FUNCTION: GAMEMD 0x006394E0
@@ -2211,19 +2232,19 @@ void __fastcall Planning_Send_Pair(AbstractClass * source, PlanningNodeClass * n
 	AbstractClass * object = First_Target_Object(&event);
 	if (object) {
 		EventClass connect(PlayerPtr->HeapID, EventClass::PLAN_CONNECT, TargetClass(source), TargetClass(object));
-		FUN_006521C0(connect);
+		Add_Outgoing_Event(connect);
 	}
 }
 
 void __fastcall Planning_Path_Append(TechnoClass * techno, PlanningNodeClass * node);
-extern bool DAT_00AC4CD0;
+extern bool PlanningSelectionHandled;
 static void __fastcall Planning_Close_Loop(TechnoClass * techno, PlanningNodeClass * node);
 void __fastcall Planning_Convert_Loop_Moves(TechnoClass * techno);
 
 // FUNCTION: GAMEMD 0x006395B0
 void __fastcall Planning_Path_Add(TechnoClass * techno, PlanningNodeClass * node)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	if (!token)
 		token = Planning_New_Token(techno);
 	if (token->Has_Node(node)) {
@@ -2236,13 +2257,13 @@ void __fastcall Planning_Path_Add(TechnoClass * techno, PlanningNodeClass * node
 // FUNCTION: GAMEMD 0x00639740
 static void __fastcall Planning_Close_Loop(TechnoClass * techno, PlanningNodeClass * node)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	int index = token->Node_Index(node);
-	token = techno->FUN_00705D20();
+	token = techno->Get_Planning_Token();
 	token->Set_Loop(token->Node_Count() - index, index);
-	if (!DAT_00AC4CC8) {
+	if (!PlanningLoopSelectionHandled) {
 		if (techno->House->Is_Player_Control()) {
-			DAT_00AC4CC8 = true;
+			PlanningLoopSelectionHandled = true;
 			PlanningNodeClass * last = token->Last_Node();
 			int count = last->Get_Count();
 			for (int i = 0; i < count; i++) {
@@ -2262,15 +2283,15 @@ static void __fastcall Planning_Close_Loop(TechnoClass * techno, PlanningNodeCla
 void __fastcall Planning_Path_Append(TechnoClass * techno, PlanningNodeClass * node)
 {
 	TechnoClass * owner = node->Member_Owner(0);
-	PlanningTokenClass * initial = owner->FUN_00705D20();
+	PlanningTokenClass * initial = owner->Get_Planning_Token();
 	int from = initial->Node_Index(node);
-	PlanningTokenClass * source = owner->FUN_00705D20();
+	PlanningTokenClass * source = owner->Get_Planning_Token();
 	source->Share_From(techno, from);
 
 	int start = -1;
 	int loop_count = -1;
 	PlanningNodeClass * update = NULL;
-	PlanningTokenClass * target = techno->FUN_00705D20();
+	PlanningTokenClass * target = techno->Get_Planning_Token();
 	if (source->Loop_Start_Valid()) {
 		int const source_loop_count = source->Get_Loop_Count();
 		int step = source->Get_Loop_Start();
@@ -2290,8 +2311,8 @@ void __fastcall Planning_Path_Append(TechnoClass * techno, PlanningNodeClass * n
 		update->Update_Active();
 	}
 
-	if (!DAT_00AC4CD0 && techno->House->Is_Player_Control()) {
-		DAT_00AC4CD0 = true;
+	if (!PlanningSelectionHandled && techno->House->Is_Player_Control()) {
+		PlanningSelectionHandled = true;
 		PlanningNodeClass * last = target->Last_Node();
 		if (!update) {
 			last->Select_All();
@@ -2319,7 +2340,7 @@ void __fastcall Planning_Remove_Node(PlanningNodeClass * node)
 		PlanningNodeClass * next = node->Next_Node(node->Member_Owner(0));
 		for (int i = node->PlanningMembers.Count() - 1; i >= 0; i--) {
 			TechnoClass * owner = node->Member_Owner(i);
-			PlanningTokenClass * token = owner->FUN_00705D20();
+			PlanningTokenClass * token = owner->Get_Planning_Token();
 			token->Remove_Node_At(token->Node_Index(node));
 		}
 		if (next && next != node) {
@@ -2331,7 +2352,7 @@ void __fastcall Planning_Remove_Node(PlanningNodeClass * node)
 // FUNCTION: GAMEMD 0x00639CB0
 void __fastcall Planning_Convert_Loop_Moves(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	int count = token->Node_Count();
 	int start = token->Get_Loop_Start();
 	PlanningNodeClass * first = token->Node_At(0);
@@ -2349,24 +2370,31 @@ void __fastcall Planning_Convert_Loop_Moves(TechnoClass * techno)
 	}
 }
 
+enum PlanningSelectionType {
+	PLANNING_SELECTION_VALID = -1,
+	PLANNING_SELECTION_AIRCRAFT,
+	PLANNING_SELECTION_BUILDINGS,
+	PLANNING_SELECTION_UNKNOWNS
+};
+
 // FUNCTION: GAMEMD 0x00639DA0
 int Planning_Selection_Kind(void)
 {
-	int type = -1;
+	int type = PLANNING_SELECTION_VALID;
 	int count = CurrentObject.Count();
 	for (int i = 0; i < count; i++) {
 		ObjectClass * object = CurrentObject[i];
 		if (!object->Is_Techno()) {
-			type = 2;
+			type = PLANNING_SELECTION_UNKNOWNS;
 			break;
 		}
 		if (!((TechnoClass *)object)->CanUseWaypoint()) {
 			if (object != NULL && object->Fetch_RTTI() == RTTI_AIRCRAFT) {
-				type = 0;
+				type = PLANNING_SELECTION_AIRCRAFT;
 			} else if (object != NULL && object->Fetch_RTTI() == RTTI_BUILDING) {
-				type = 1;
+				type = PLANNING_SELECTION_BUILDINGS;
 			} else {
-				type = 2;
+				type = PLANNING_SELECTION_UNKNOWNS;
 			}
 			break;
 		}
@@ -2410,22 +2438,22 @@ bool __fastcall Planning_Same_Last_Node(PlanningTokenClass * a, PlanningTokenCla
 void __fastcall Planning_Message(char const * name);
 
 // FUNCTION: GAMEMD 0x00639F60
-void __fastcall FUN_00639F60(int slot)
+void __fastcall Planning_Raise_Count(int slot)
 {
-	if (slot >= 0 && slot < 24) {
-		DAT_00AC4B84[slot] = DAT_00AC4B84[slot] + 1;
+	if (slot >= 0 && slot < ARRAY_SIZE(PlanningPerHouseCounts)) {
+		PlanningPerHouseCounts[slot] = PlanningPerHouseCounts[slot] + 1;
 	}
 }
 
 // FUNCTION: GAMEMD 0x00639F80
 void __fastcall Planning_Uncount(int slot)
 {
-	if (slot >= 0 && slot < 24) {
-		int value = DAT_00AC4B84[slot] - 1;
+	if (slot >= 0 && slot < ARRAY_SIZE(PlanningPerHouseCounts)) {
+		int value = PlanningPerHouseCounts[slot] - 1;
 		if (value < 0) {
-			DAT_00AC4B84[slot] = 0;
+			PlanningPerHouseCounts[slot] = 0;
 		} else {
-			DAT_00AC4B84[slot] = value;
+			PlanningPerHouseCounts[slot] = value;
 		}
 	}
 }
@@ -2433,10 +2461,10 @@ void __fastcall Planning_Uncount(int slot)
 // FUNCTION: GAMEMD 0x00639FB0
 int __fastcall Planning_Count(int slot)
 {
-	bool valid = slot >= 0 && slot < 24;
+	bool valid = slot >= 0 && slot < ARRAY_SIZE(PlanningPerHouseCounts);
 	int value = 0;
 	if (valid) {
-		value = DAT_00AC4B84[slot];
+		value = PlanningPerHouseCounts[slot];
 	}
 	return value;
 }
@@ -2445,28 +2473,28 @@ int __fastcall Planning_Count(int slot)
 void __fastcall Planning_Refuse_Event(EventClass * event)
 {
 	if (event->Type == EventClass::DEPLOY) {
-		if (!DAT_00AC4C08) {
-			DAT_00AC4C08 = true;
+		if (!PlanningRefusalMessageShown) {
+			PlanningRefusalMessageShown = true;
 			wchar_t const * text = StringTable::LoadString("MSG:PlanningModeNoDeploy", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-			FUN_00730A90(text, 0x1e0);
-			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+			Show_Command_Message(text, 0x1e0);
+			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 		}
 	} else if (event->Type == EventClass::IDLE) {
-		if (!DAT_00AC4C08) {
-			DAT_00AC4C08 = true;
+		if (!PlanningRefusalMessageShown) {
+			PlanningRefusalMessageShown = true;
 			wchar_t const * text = StringTable::LoadString("MSG:PlanningModeNoStop", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-			FUN_00730A90(text, 0x1e0);
-			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+			Show_Command_Message(text, 0x1e0);
+			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 		}
 	} else if (event->Type == EventClass::SCATTER) {
-		if (!DAT_00AC4C08) {
-			DAT_00AC4C08 = true;
+		if (!PlanningRefusalMessageShown) {
+			PlanningRefusalMessageShown = true;
 			wchar_t const * text = StringTable::LoadString("MSG:PlanningModeNoScatter", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-			FUN_00730A90(text, 0x1e0);
-			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+			Show_Command_Message(text, 0x1e0);
+			VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 		}
 	}
-	VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+	VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 }
 
 // FUNCTION: GAMEMD 0x0063A0D0
@@ -2478,9 +2506,9 @@ void __fastcall Planning_Refuse_No_Guard_Area(void)
 // FUNCTION: GAMEMD 0x0063A120
 void __fastcall Planning_Intro(bool button, bool intro)
 {
-	int slot = intro ? (button == 0) : 2;
-	int limit = button ? DAT_00AC4BF4[slot] + 1 : 1;
-	if (DAT_00AC4BF4[slot] < limit) {
+	int slot = intro ? (button == false) : 2;
+	int limit = button ? PlanningHintDisplayCounts[slot] + 1 : 1;
+	if (PlanningHintDisplayCounts[slot] < limit) {
 		if (intro) {
 			if (button) {
 				Planning_Message("MSG:PlanningModeIntro1Button");
@@ -2490,22 +2518,25 @@ void __fastcall Planning_Intro(bool button, bool intro)
 		} else {
 			Planning_Message("MSG:PlanningModeIntro3");
 		}
-		DAT_00AC4BF4[slot]++;
+		PlanningHintDisplayCounts[slot]++;
 	}
 }
+
+#define PLANNING_HELP_LOOP		3
+#define PLANNING_HELP_DELETE	4
 
 // FUNCTION: GAMEMD 0x0063A1B0
 void __fastcall Planning_Help(int slot)
 {
-	if (DAT_00AC4BF4[slot] < 1) {
-		if (slot == 3) {
+	if (PlanningHintDisplayCounts[slot] < 1) {
+		if (slot == PLANNING_HELP_LOOP) {
 			wchar_t const * text = StringTable::LoadString("MSG:PlanningModeLoopHelp", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-			FUN_00730A90(text, 0x1e0);
-		} else if (slot == 4) {
+			Show_Command_Message(text, 0x1e0);
+		} else if (slot == PLANNING_HELP_DELETE) {
 			wchar_t const * text = StringTable::LoadString("MSG:PlanningModeDeleteHelp", NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-			FUN_00730A90(text, 0x1e0);
+			Show_Command_Message(text, 0x1e0);
 		}
-		DAT_00AC4BF4[slot]++;
+		PlanningHintDisplayCounts[slot]++;
 	}
 }
 
@@ -2513,16 +2544,16 @@ void __fastcall Planning_Help(int slot)
 void __fastcall Planning_Message(char const * name)
 {
 	wchar_t const * text = StringTable::LoadString(name, NULL, "D:\\ra2mdpost\\PlanMgr.cpp", 0xca1);
-	FUN_00730A90(text, 0x1e0);
+	Show_Command_Message(text, 0x1e0);
 }
 
 // FUNCTION: GAMEMD 0x0063A230
 void __fastcall Planning_Refuse(char const * name)
 {
-	if (!DAT_00AC4C08) {
-		DAT_00AC4C08 = true;
+	if (!PlanningRefusalMessageShown) {
+		PlanningRefusalMessageShown = true;
 		Planning_Message(name);
-		VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+		VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 	}
 }
 
@@ -2541,11 +2572,11 @@ void __fastcall Planning_Refuse_Order(EventClass const & event)
 // FUNCTION: GAMEMD 0x0063A360
 void __fastcall Planning_Refuse_Selection(int kind)
 {
-	if (kind == 0) {
+	if (kind == PLANNING_SELECTION_AIRCRAFT) {
 		Planning_Refuse("MSG:PlanningModeNoAircraft");
-	} else if (kind == 1) {
+	} else if (kind == PLANNING_SELECTION_BUILDINGS) {
 		Planning_Refuse("MSG:PlanningModeNoBuildings");
-	} else if (kind == 2) {
+	} else if (kind == PLANNING_SELECTION_UNKNOWNS) {
 		Planning_Refuse("MSG:PlanningModeNoUnknowns");
 	}
 }
@@ -2556,32 +2587,32 @@ int __fastcall Planning_Event_Result(PlanningTokenClass * token, EventClass cons
 	int mission = event.Data.MegaMission.Mission;
 	xTargetClass const & target = event.Data.MegaMission.Target;
 	if (Planning_Terminal_Mission(mission)) {
-		return 0;
+		return PLANNING_REFUSAL_TERMINATING;
 	}
 	if (Planning_Cell_Mission(mission, target)) {
-		return 0;
+		return PLANNING_REFUSAL_TERMINATING;
 	}
-	if (token->Node_Count() == 15) {
-		return 2;
+	if (token->Node_Count() == MAX_PLANNING_NODES - 1) {
+		return PLANNING_REFUSAL_NODE_MAXIMUM;
 	}
-	return -1;
+	return PLANNING_REFUSAL_NONE;
 }
 
 // FUNCTION: GAMEMD 0x0063A4A0
-void __fastcall FUN_0063A4A0(int value)
+void __fastcall Planning_Set_Pending_Refusal(int value)
 {
-	DAT_00AC4C90 = value;
+	PlanningPendingRefusal = value;
 }
 
 // FUNCTION: GAMEMD 0x0063A4B0
 void __fastcall Planning_Refuse_Command(int kind)
 {
-	FUN_006DA740(TacticalMap);
-	if (kind == 0) {
+	Unselect_All_Objects(TacticalMap);
+	if (kind == PLANNING_REFUSAL_TERMINATING) {
 		Planning_Refuse("MSG:PostTerminatingCommand");
-	} else if (kind == 1) {
+	} else if (kind == PLANNING_REFUSAL_CONTINUAL) {
 		Planning_Refuse("MSG:PostContinualCommand");
-	} else if (kind == 2) {
+	} else if (kind == PLANNING_REFUSAL_NODE_MAXIMUM) {
 		Planning_Refuse("MSG:NodeMaximum");
 	}
 }
@@ -2591,13 +2622,13 @@ bool __fastcall Planning_Left_Press(Point2D xy)
 {
 	if (!Planning_Active()) return false;
 
-	PlanningNodeClass * selected = FUN_0063AD40();
+	PlanningNodeClass * selected = Planning_Get_Selected_Node();
 	PlanningNodeClass * hit = Hover_Node_At(xy);
 	if (hit && hit != selected) {
 		Map.Set_Default_Mouse(MOUSE_NORMAL, true);
-		FUN_0063AD30(hit);
+		Planning_Set_Selected_Node(hit);
 	} else {
-		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::Unknown1, xy);
+		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::PlanNodeArray, xy);
 		if (node) {
 			if (Planning_Selection_Node_State(node) != -1) {
 				Planning_Refuse("MSG:PlanningModeInvalidNodeX");
@@ -2619,16 +2650,16 @@ bool __stdcall Planning_Left_Up(Point2D point)
 {
 	if (!Planning_Active()) return false;
 
-	PlanningNodeClass * selected = FUN_0063AD40();
+	PlanningNodeClass * selected = Planning_Get_Selected_Node();
 	PlanningNodeClass * hit = Hover_Node_At(point);
 
 	if (hit && hit == selected) {
 		Map.Set_Default_Mouse(MOUSE_NORMAL, true);
 		Planning_Connect_Selection();
 	} else {
-		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::Unknown1, point);
+		PlanningNodeClass * node = Find_Node_At(PlanningNodeClass::PlanNodeArray, point);
 		if (node && Planning_Selection_Node_State(node) != -1) return true;
-		FUN_0063AD30(NULL);
+		Planning_Set_Selected_Node(NULL);
 	}
 	return selected || hit;
 }
@@ -2636,7 +2667,7 @@ bool __stdcall Planning_Left_Up(Point2D point)
 // FUNCTION: GAMEMD 0x0063AAC0
 void __stdcall Planning_Mouse_Down(Point2D xy)
 {
-	DAT_00AC4CB0 = true;
+	PlanningMouseIsDown = true;
 	PlanningMouseDown = Point2D(-1, -1);
 	if (PlanningNodeClass::PlanningModeActive && CurrentObject.Count() <= 0) {
 		PlanningMouseDown = xy;
@@ -2644,12 +2675,12 @@ void __stdcall Planning_Mouse_Down(Point2D xy)
 }
 
 // FUNCTION: GAMEMD 0x0063AB00
-void __stdcall FUN_0063AB00(Point2D xy)
+void __stdcall Planning_Mouse_Up(Point2D xy)
 {
-	DAT_00AC4CB0 = false;
-	if (PlanningNodeClass::PlanningModeActive && CurrentObject.Count() <= 0 && DAT_00AC4BF0 != 0
+	PlanningMouseIsDown = false;
+	if (PlanningNodeClass::PlanningModeActive && CurrentObject.Count() <= 0 && PlanningHighlightedNode != NULL
 		&& abs(xy.X - PlanningMouseDown.X) <= 3 && abs(xy.Y - PlanningMouseDown.Y) <= 3) {
-		DAT_00AC4BF0 = 0;
+		PlanningHighlightedNode = NULL;
 	}
 }
 
@@ -2659,10 +2690,10 @@ bool __stdcall Planning_Mouse_Move(int x, int y)
 	if (!PlanningNodeClass::PlanningModeActive) {
 		return false;
 	}
-	if (DAT_00AC4CB0) {
+	if (PlanningMouseIsDown) {
 		return false;
 	}
-	PlanningNodeClass * sel = DAT_00AC4C38;
+	PlanningNodeClass * sel = PlanningSelectedNode;
 	PlanningNodeClass * hit = Planning_Node_At(Point2D(x, y));
 	if (sel == NULL) {
 		if (hit == NULL) {
@@ -2678,9 +2709,9 @@ bool __stdcall Planning_Mouse_Move(int x, int y)
 }
 
 // FUNCTION: GAMEMD 0x0063AC60
-PlanningNodeClass * __fastcall FUN_0063AC60(void)
+PlanningNodeClass * __fastcall Planning_Get_Highlighted_Node(void)
 {
-	return DAT_00AC4BF0;
+	return PlanningHighlightedNode;
 }
 
 
@@ -2692,7 +2723,7 @@ int __fastcall Planning_Selection_Node_State(PlanningNodeClass * node)
 		ObjectClass * object = CurrentObject[i];
 		if (object && object->Is_Techno()) {
 			TechnoClass * techno = (TechnoClass *)object;
-			PlanningTokenClass * token = techno->FUN_00705D20();
+			PlanningTokenClass * token = techno->Get_Planning_Token();
 			if (token) {
 				if (token->Loop_Start_Valid()) {
 					return 1;
@@ -2716,26 +2747,26 @@ int __fastcall Planning_Selection_Node_State(PlanningNodeClass * node)
 }
 
 // FUNCTION: GAMEMD 0x0063AD30
-void __fastcall FUN_0063AD30(PlanningNodeClass * node)
+void __fastcall Planning_Set_Selected_Node(PlanningNodeClass * node)
 {
-	DAT_00AC4C38 = node;
+	PlanningSelectedNode = node;
 }
 
 // FUNCTION: GAMEMD 0x0063AD40
-PlanningNodeClass * __fastcall FUN_0063AD40(void)
+PlanningNodeClass * __fastcall Planning_Get_Selected_Node(void)
 {
-	return DAT_00AC4C38;
+	return PlanningSelectedNode;
 }
 
 static inline PlanningNodeClass * Hover_Node_At(Point2D point)
 {
-	PlanningNodeClass * hover = DAT_00AC4CCC;
+	PlanningNodeClass * hover = PlanningHoverNode;
 	PlanningNodeClass * hit;
 	if (!hover) {
 		hit = NULL;
 	} else {
 		if (hover->Hit_Test(point.X, point.Y)) {
-			hit = DAT_00AC4CCC;
+			hit = PlanningHoverNode;
 		} else {
 			hit = NULL;
 		}
@@ -2747,8 +2778,8 @@ static inline PlanningNodeClass * Hover_Node_At(Point2D point)
 // FUNCTION: GAMEMD 0x0063AD50
 void __fastcall Planning_Connect_Selection(void)
 {
-	PlanningNodeClass * selected = FUN_0063AD40();
-	FUN_0063AD30(NULL);
+	PlanningNodeClass * selected = Planning_Get_Selected_Node();
+	Planning_Set_Selected_Node(NULL);
 	int count = CurrentObject.Count();
 	if (count > 0) {
 		DynamicVectorClass<TechnoClass *> units;
@@ -2756,7 +2787,7 @@ void __fastcall Planning_Connect_Selection(void)
 			ObjectClass * object = CurrentObject[i];
 			if (object->Is_Techno()) {
 				TechnoClass * techno = (TechnoClass *)object;
-				PlanningTokenClass * token = techno->FUN_00705D20();
+				PlanningTokenClass * token = techno->Get_Planning_Token();
 				if (token) {
 					PlanningNodeClass * last = token->Last_Node();
 					if (!last) {
@@ -2777,17 +2808,17 @@ void __fastcall Planning_Connect_Selection(void)
 		for (int j = 0; j < total; ++j) {
 			Planning_Send_Pair(units[j], selected);
 		}
-		if (total > 0) Planning_Help(3);
+		if (total > 0) Planning_Help(PLANNING_HELP_LOOP);
 	} else {
-		DAT_00AC4BF0 = selected;
-		Planning_Help(4);
+		PlanningHighlightedNode = selected;
+		Planning_Help(PLANNING_HELP_DELETE);
 	}
 }
 
 // FUNCTION: GAMEMD 0x0063B050
 AbstractClass * __fastcall First_Target_Object(EventClass * event)
 {
-	AbstractClass * result = 0;
+	AbstractClass * result = NULL;
 	if (event->Data.MegaMission.Target.Is_Valid()) {
 		result = event->Data.MegaMission.Target.As_Abstract();
 	} else if (event->Data.MegaMission.Follow.Is_Valid()) {
@@ -2799,15 +2830,15 @@ AbstractClass * __fastcall First_Target_Object(EventClass * event)
 }
 
 // FUNCTION: GAMEMD 0x0063B080
-void __fastcall FUN_0063B080(PlanningNodeClass * node)
+void __fastcall Planning_Set_Highlighted_Node(PlanningNodeClass * node)
 {
-	DAT_00AC4BF0 = node;
+	PlanningHighlightedNode = node;
 }
 
 // FUNCTION: GAMEMD 0x0063B090
-void __fastcall FUN_0063B090(void)
+void __fastcall Planning_Clear_Highlighted_Node(void)
 {
-	DAT_00AC4BF0 = 0;
+	PlanningHighlightedNode = NULL;
 }
 
 void __fastcall Planning_Draw_Techno(TechnoClass * techno);
@@ -2815,10 +2846,10 @@ void __fastcall Planning_Draw_Techno(TechnoClass * techno);
 // FUNCTION: GAMEMD 0x0063B0A0
 void __fastcall Planning_Redraw(void)
 {
-	PlanningNodeClass::Unknown2.Clear();
-	int nodes = PlanningNodeClass::Unknown1.Count();
+	PlanningNodeClass::DrawnNodeArray.Clear();
+	int nodes = PlanningNodeClass::PlanNodeArray.Count();
 	for (int i = 0; i < nodes; i++) {
-		PlanningNodeClass * node = PlanningNodeClass::Unknown1[i];
+		PlanningNodeClass * node = PlanningNodeClass::PlanNodeArray[i];
 		HouseClass * house = node->PlanningMembers[0]->Owner->House;
 		if (house->Is_Ally(PlayerPtr)) {
 			Planning_Draw_Node(node);
@@ -2839,16 +2870,16 @@ void __fastcall Draw_Filled_Unit_Waypoints(TechnoClass * techno);
 // FUNCTION: GAMEMD 0x0063B150
 void __fastcall Planning_Draw_All(void)
 {
-	int nodes = PlanningNodeClass::Unknown1.Count();
+	int nodes = PlanningNodeClass::PlanNodeArray.Count();
 	for (int i = 0; i < nodes; i++) {
-		PlanningNodeClass * node = PlanningNodeClass::Unknown1[i];
+		PlanningNodeClass * node = PlanningNodeClass::PlanNodeArray[i];
 		HouseClass * house = node->PlanningMembers[0]->Owner->House;
 		if (house->Is_Ally(PlayerPtr)) {
 			Planning_Draw_Filled_Node(node);
 		}
 	}
 	for (int j = 0; j < nodes; j++) {
-		PlanningNodeClass * node = PlanningNodeClass::Unknown1[j];
+		PlanningNodeClass * node = PlanningNodeClass::PlanNodeArray[j];
 		HouseClass * house = node->PlanningMembers[0]->Owner->House;
 		if (house->Is_Ally(PlayerPtr)) {
 			node->Fill_Lead_Box(node->Node_Color());
@@ -2868,21 +2899,21 @@ void __fastcall Planning_Draw_All(void)
 void __fastcall Planning_Draw_Remembered(void)
 {
 	int color = DSurface::Build_Hicolor_Pixel(WhiteColor);
-	if (DAT_00AC4CCC) DAT_00AC4CCC->Frame_Lead_Box(color);
-	if (DAT_00AC4BF0) DAT_00AC4BF0->Frame_Lead_Box_Outer(color);
+	if (PlanningHoverNode) PlanningHoverNode->Frame_Lead_Box(color);
+	if (PlanningHighlightedNode) PlanningHighlightedNode->Frame_Lead_Box_Outer(color);
 }
 
 bool __fastcall Planning_Idle_Mover(TechnoClass * techno);
 Coord __fastcall Planning_Event_Or_Object_Coord(EventClass const & event, TechnoClass * owner);
 int __fastcall Planning_Techno_Color(TechnoClass * techno);
 void __fastcall Planning_Fill_Dot(Point2D p, int color);
-int __fastcall FUN_0063D520(TechnoClass * techno);
+int __fastcall Planning_Mega_Frame(TechnoClass * techno);
 int __fastcall Get_Event_Frame(EventClass const & event);
 void __fastcall Planning_Draw_Line(Point2D from, Point2D to, int spread, int color, bool dashed);
 void __fastcall Planning_Draw_Dashed_Thick_Line(Point2D from, Point2D to, int width, int color);
 Point2D __fastcall Planning_Event_Pixel(EventClass const * event, TechnoClass * owner);
-extern int FUN_00731CE0(void);
-extern int FUN_00731CD0(void);
+extern int Guard_Area_Mouse_Frame(void);
+extern int Attack_Move_Mouse_Frame(void);
 
 static inline bool Has_Planned_Nodes(PlanningTokenClass * token)
 {
@@ -2901,8 +2932,8 @@ static inline bool Should_Draw_Active_Action(TechnoClass * techno, bool has_node
 static inline int Active_Waypoint_Frame(TechnoClass * techno, bool mega_mission, bool attack_move)
 {
 	int frame;
-	if (mega_mission && !attack_move) frame = FUN_0063D520(techno);
-	else frame = techno->Get_Mission() == MISSION_GUARD_AREA ? FUN_00731CE0() : -1;
+	if (mega_mission && !attack_move) frame = Planning_Mega_Frame(techno);
+	else frame = techno->Get_Mission() == MISSION_GUARD_AREA ? Guard_Area_Mouse_Frame() : -1;
 	return frame;
 }
 
@@ -2913,7 +2944,7 @@ void __fastcall Planning_Draw_Thick_Line(Point2D p1, Point2D p2, int width, int 
 // FUNCTION: GAMEMD 0x0063B550
 void __fastcall Planning_Draw_Techno(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	Coord origin = techno->As_Coord();
 	Point2D center = Planning_Coord_Pixel(origin);
 	Point2D source;
@@ -2954,7 +2985,7 @@ void __fastcall Planning_Draw_Techno(TechnoClass * techno)
 			Coord attack_coord = techno->GetAttackMoveCoords();
 			Point2D dest = Planning_Coord_Pixel(attack_coord);
 			Planning_Draw_Thick_Line(action, dest, 3, color);
-			frame = FUN_0063D520(techno);
+			frame = Planning_Mega_Frame(techno);
 			if (frame != -1) Planning_Draw_Midpoint(action, dest, color);
 			Planning_Draw_Dot(dest, color);
 			return;
@@ -2987,7 +3018,7 @@ bool __fastcall Planning_Idle_Mover(TechnoClass * techno)
 	if (techno->Get_Mission() == MISSION_GUARD_AREA) {
 		if (techno->Is_Foot()) {
 			FootClass * foot = (FootClass *)techno;
-			if (foot->NavCom != 0 || foot->TarCom != 0) {
+			if (foot->NavCom != NULL || foot->TarCom != NULL) {
 				return false;
 			}
 		}
@@ -2999,7 +3030,7 @@ bool __fastcall Planning_Idle_Mover(TechnoClass * techno)
 // FUNCTION: GAMEMD 0x0063BE60
 void __fastcall Draw_Filled_Unit_Waypoints(TechnoClass * techno)
 {
-	PlanningTokenClass * token = techno->FUN_00705D20();
+	PlanningTokenClass * token = techno->Get_Planning_Token();
 	Coord origin = techno->As_Coord();
 	Point2D center = Planning_Coord_Pixel(origin);
 	Point2D source;
@@ -3041,7 +3072,7 @@ void __fastcall Draw_Filled_Unit_Waypoints(TechnoClass * techno)
 			Coord attack_coord = techno->GetAttackMoveCoords();
 			Point2D dest = Planning_Coord_Pixel(attack_coord);
 			Planning_Draw_Line(action, dest, 0, color, true);
-			frame = techno->GetMegaMission() == MISSION_ATTACK_MOVE ? FUN_00731CD0() : -1;
+			frame = techno->GetMegaMission() == MISSION_ATTACK_MOVE ? Attack_Move_Mouse_Frame() : -1;
 			if (frame != -1) Planning_Draw_Midpoint_Shape(action, dest, color, fill, frame);
 			Planning_Fill_Dot(dest, color);
 			return;
@@ -3168,7 +3199,7 @@ void __fastcall Planning_Fill_Node(PlanningNodeClass * node)
 }
 
 // FUNCTION: GAMEMD 0x0063CF10
-int __fastcall FUN_0063CF10(TechnoClass * techno)
+int __fastcall Planning_Dim_Color(TechnoClass * techno)
 {
 	int slot = Planning_House(techno);
 	RGBClass mixed = Houses[slot]->RemapColorRGB;
@@ -3177,7 +3208,7 @@ int __fastcall FUN_0063CF10(TechnoClass * techno)
 
 
 extern "C" __declspec(dllimport) unsigned long __stdcall timeGetTime(void);
-bool DAT_00836880[16] = {
+bool PlanningDashPattern[16] = {
 	true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false,
 };
 
@@ -3206,8 +3237,8 @@ int __fastcall Planning_Techno_Color(TechnoClass * techno)
 	int result;
 	if (techno) {
 		int highlight = DSurface::Build_Hicolor_Pixel(WhiteColor);
-		if (DAT_00AC4BF0) {
-			if (DAT_00AC4BF0->Has_Member(techno)) result = highlight;
+		if (PlanningHighlightedNode) {
+			if (PlanningHighlightedNode->Has_Member(techno)) result = highlight;
 			else result = normal;
 		} else if (techno->IsSelected) {
 			result = highlight;
@@ -3256,19 +3287,19 @@ void __fastcall Planning_Fill_Dot(Point2D p, int color)
 }
 
 // FUNCTION: GAMEMD 0x0063D500
-int __fastcall FUN_0063D500(TechnoClass * techno)
+int __fastcall Planning_Guard_Frame(TechnoClass * techno)
 {
 	if (techno->Get_Mission() == MISSION_GUARD_AREA) {
-		return FUN_00731CE0();
+		return Guard_Area_Mouse_Frame();
 	}
 	return -1;
 }
 
 // FUNCTION: GAMEMD 0x0063D520
-int __fastcall FUN_0063D520(TechnoClass * techno)
+int __fastcall Planning_Mega_Frame(TechnoClass * techno)
 {
-	if (techno->GetMegaMission() == 0x1d) {
-		return FUN_00731CD0();
+	if (techno->GetMegaMission() == MISSION_ATTACK_MOVE) {
+		return Attack_Move_Mouse_Frame();
 	}
 	return -1;
 }
@@ -3278,10 +3309,10 @@ int __fastcall Get_Event_Frame(EventClass const & event)
 {
 	int mission = event.Data.MegaMission.Mission;
 	if (mission == MISSION_GUARD_AREA) {
-		return FUN_00731CE0();
+		return Guard_Area_Mouse_Frame();
 	}
-	if (mission == 0x1d) {
-		return FUN_00731CD0();
+	if (mission == MISSION_ATTACK_MOVE) {
+		return Attack_Move_Mouse_Frame();
 	}
 	return -1;
 }
@@ -3322,7 +3353,7 @@ void __fastcall Planning_Draw_Midpoint_Shape(Point2D a, Point2D b, int outline, 
 	Rect bounds = clip;
 	Point2D size(MouseClass::MouseShapes->Get_Width(), MouseClass::MouseShapes->Get_Height());
 	pos = Point2D(cx - size.X / 2 - 1, cy - size.Y / 2);
-	Draw_Shape(*CompositeSurface, *MouseDrawer, MouseClass::MouseShapes, frame, pos, bounds, (ShapeFlags_Type)0x400);
+	Draw_Shape(*CompositeSurface, *MouseDrawer, MouseClass::MouseShapes, frame, pos, bounds, ShapeFlags_Type(SHAPE_WIN_REL));
 }
 
 // FUNCTION: GAMEMD 0x0063D810
@@ -3339,7 +3370,7 @@ void __fastcall Planning_Draw_Line(Point2D p1, Point2D p2, int spread, int color
 	if (Clip_Line_To_Rect(p1, p2, bounds)) {
 		if (dashed) {
 			int phase = -(int)timeGetTime() >> 5;
-			CompositeSurface->Draw_Dashed_Line(p1, p2, color, DAT_00836880, phase & 0xf);
+			CompositeSurface->Draw_Dashed_Line(p1, p2, color, PlanningDashPattern, phase & 0xf);
 		} else {
 			CompositeSurface->Draw_Line(p1, p2, color);
 		}

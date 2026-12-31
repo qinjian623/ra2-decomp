@@ -69,15 +69,14 @@
 
 extern KeyboardClass* Keyboard;
 extern bool WindowedMode;
-extern MFCD *DAT_00884DF8, *DAT_00884DFC, *DAT_00884E48, *DAT_00884E4C, *DAT_00884E50, *DAT_00884E54;
-extern MFCD *DAT_00884E70, *DAT_00884E74, *DAT_00884E78;
+extern MFCD *GameMDMix, *CacheMDMix, *LocalMDMix, *SideCMDMix;
 extern int AudioAllowed;
-void FUN_0072F330();
+void Free_Sidebar_Art();
 void SchemeLibrary_Free();
 void Mono_Window_Init(HINSTANCE, HWND, bool);
 void Mono_Window_Shutdown();
 bool Bootstrap();
-void FUN_005312A0();
+void Draw_Loading_Screen();
 bool Init_Secondary_Mixfiles();
 bool Init_Render_Mixfiles();
 bool Init_Bulk_Data();
@@ -85,13 +84,13 @@ void Init_Game_Modes();
 void Free_Game_Modes();
 int Game_Mode_Total();
 extern VoxelDataStruct DropPodVoxel;
-extern MFCD *DAT_00884E38,*DAT_00884E3C,*DAT_00884E40,*DAT_00884E44,*DAT_00884E18,*DAT_00884E14,
-    *DAT_00884E28,*DAT_00884E24,*DAT_00884E60,*DAT_00884E64,*DAT_00884DD8,*DAT_00884E2C;
-void FUN_0072AC40();
+extern MFCD *ConquerMDMix, *CameoMDMix, *CameoMix, *GenericMDMix, *GenericMix,
+    *IsoGenericMDMix, *IsoGenericMix, *MapsMDMix, *MultiMDMix;
+void Free_All_Art();
 void Audio_Shutdown();
-void FUN_007510D0(INIClass&);
+void Init_Vocs(INIClass&);
 void Free_Vocs();
-void __fastcall FUN_00753000(INIClass&);
+void __fastcall Init_Vox_List(INIClass&);
 void Speech_Free_All();
 void Free_Mouse_Shapes();
 void SHPFreeAll();
@@ -108,10 +107,10 @@ struct EngineSounds {
         INIClass effects;
         CCFileClass file("SOUNDMD.INI");
         if (file.Is_Available()) effects.Load(file);
-        FUN_007510D0(effects);
+        Init_Vocs(effects);
         INIClass notices;
         CCFileClass speech("EVAMD.INI");
-        if (speech.Is_Available() && notices.Load(speech)) FUN_00753000(notices);
+        if (speech.Is_Available() && notices.Load(speech)) Init_Vox_List(notices);
         Options.Set_Sound_Volume(Options.SoundVolume, false);
         Options.Set_Voice_Volume(Options.VoiceVolume, false);
     }
@@ -125,7 +124,7 @@ struct EngineSounds {
 struct Startup {
     std::unique_ptr<RulesClass> rules;
     std::unique_ptr<ScenarioClass> scenario;
-    int existing_speech = ExpandSpeechMix.Count();
+    int existing_yro = ExpandYROMix.Count();
     int existing_anim = AnimTypes.Count();
     bool started = false;
 
@@ -170,14 +169,14 @@ struct Startup {
     {
         if (started) {
             LoadProgressMgr::Destroy();
-            FUN_0072F330();
+            Free_Sidebar_Art();
             // Init_Bulk_Data calls Session.One_Time even when no match starts.
             Session.Free_Scenario_Descriptions();
             // Each local YRO adds a mounted archive outside ExpandMix.
-            while (ExpandSpeechMix.Count() > existing_speech) {
-                const int i = ExpandSpeechMix.Count() - 1;
-                delete ExpandSpeechMix[i];
-                ExpandSpeechMix.Delete_Index(i);
+            while (ExpandYROMix.Count() > existing_yro) {
+                const int i = ExpandYROMix.Count() - 1;
+                delete ExpandYROMix[i];
+                ExpandYROMix.Delete_Index(i);
             }
             Free_Game_Modes();
             if (TacticalMap) Map.Shutdown();
@@ -209,7 +208,7 @@ struct Startup {
             StringTable::Unload();
             if (BitText::Instance) {
                 Audio_Shutdown();
-                FUN_0072AC40();
+                Free_All_Art();
             }
             Mono_Window_Shutdown();
             delete MouseCursor;
@@ -222,10 +221,10 @@ struct Startup {
             SHPFreeAll();
             SHPUnloadAll();
             MixFileClass::DestroyCache();
-            for (auto mix : {&DAT_00884E70,&DAT_00884E74,&DAT_00884E78,
-                &DAT_00884E38,&DAT_00884E3C,&DAT_00884E40,&DAT_00884E44,&DAT_00884E18,
-                &DAT_00884E14,&DAT_00884E28,&DAT_00884E24,&DAT_00884E60,&DAT_00884E64,&DAT_00884DD8,
-                &DAT_00884E2C,&ScoresMix,&DAT_00884E54,&DAT_00884E50,&DAT_00884E4C,&DAT_00884E48,&DAT_00884DFC,&DAT_00884DF8}) {
+            for (auto mix : {&SideCMDMix,&SideCMix,&SideNCMix,
+                &ConquerMDMix,&ConquerMix,&CameoMDMix,&CameoMix,&GenericMDMix,
+                &GenericMix,&IsoGenericMDMix,&IsoGenericMix,&MapsMDMix,&MapsMix,&MultiMDMix,
+                &MoviesMix,&ScoresMix,&LocalMix,&LocalMDMix,&CacheMix,&CacheMDMix,&GameMix,&GameMDMix}) {
                 delete *mix;
                 *mix = nullptr;
             }
@@ -260,13 +259,13 @@ struct Startup {
 
 bool RegisterClasses();
 extern DynamicVectorClass<DWORD> RegisteredClasses;
-extern DWORD DAT_00B0BCEC;
+extern DWORD dwRegisterTiberianSun;
 struct SessionClasses {
     ~SessionClasses() {
         for (int i = 0; i < RegisteredClasses.Count(); ++i)
             CoRevokeClassObject(RegisteredClasses[i]);
         RegisteredClasses.Clear();
-        RevokeActiveObject(DAT_00B0BCEC, nullptr);
+        RevokeActiveObject(dwRegisterTiberianSun, nullptr);
         OleUninitialize();
     }
 };
@@ -297,8 +296,8 @@ bool load_render_archives()
     // Check the actual objects in load order. A loose file can override a
     // nested copy, and a truncated directory leaves a non-null empty MIX.
     const struct { const MFCD* mix; const char* name; } required[] = {
-        {DAT_00884E38,"CONQMD.MIX"}, {DAT_00884E3C,"CONQUER.MIX"},
-        {DAT_00884E40,"CAMEOMD.MIX"}, {DAT_00884E44,"CAMEO.MIX"}
+        {ConquerMDMix,"CONQMD.MIX"}, {ConquerMix,"CONQUER.MIX"},
+        {CameoMDMix,"CAMEOMD.MIX"}, {CameoMix,"CAMEO.MIX"}
     };
     for (const auto& item : required) {
         if (item.mix && item.mix->Entry_Count() > 0) continue;
@@ -318,10 +317,10 @@ int inspect_archives(Packages& packs)
         std::fprintf(stderr,"ra2: missing or invalid %s\n",file);
         ++errors;
     };
-    if (!DAT_00884E18 || !DAT_00884E18->Entry_Count()) missing("GENERMD.MIX");
-    if (!DAT_00884E14 || !DAT_00884E14->Entry_Count()) missing("GENERIC.MIX");
-    if (!DAT_00884E28 || !DAT_00884E28->Entry_Count()) missing("ISOGENMD.MIX");
-    if (!DAT_00884E24 || !DAT_00884E24->Entry_Count()) missing("ISOGEN.MIX");
+    if (!GenericMDMix || !GenericMDMix->Entry_Count()) missing("GENERMD.MIX");
+    if (!GenericMix || !GenericMix->Entry_Count()) missing("GENERIC.MIX");
+    if (!IsoGenericMDMix || !IsoGenericMDMix->Entry_Count()) missing("ISOGENMD.MIX");
+    if (!IsoGenericMix || !IsoGenericMix->Entry_Count()) missing("ISOGEN.MIX");
     auto scan = [&](const char* prefix) { return packs.mount_disks(prefix); };
     const int maps = scan("MAPSMD");
     scan("MAPS");
@@ -559,7 +558,7 @@ int load_engine(Source source, bool audio, const std::function<void()>& bind_eff
         problems = inspect_archives(packages);
     }
     const auto before = window::presentations();
-    FUN_005312A0();
+    Draw_Loading_Screen();
     if (window::presentations() == before) return failure(10,"could not draw the startup screen");
     TacticalMap = new Tactical;
     if (!Init_Bulk_Data() || !DropPodVoxel.VoxLib || !DropPodVoxel.MotLib)

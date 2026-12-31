@@ -27,9 +27,10 @@
 #include <math.h>
 #include <stdio.h>
 #include "stringtable.h"
+#include "audattr.h"
 
 
-extern RGBClass DAT_00B0FA1C;
+extern RGBClass TooltipColor;
 
 // SYNTHETIC: GAMEMD 0x004A2140 SYMBOL
 // _$E2
@@ -100,21 +101,21 @@ void CreditClass::Graphic_Logic(bool forced)
 
 			int side = Scen->PlayerSideIndex;
 			int flags;
-			if (side == 0) {
-				flags = 0x4108;
-			} else if (side == 1) {
-				flags = 0x4108;
+			if (side == SIDE_GDI) {
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
+			} else if (side == SIDE_NOD) {
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
 			} else {
-				flags = 0x4108;
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
 			}
-			int color = DSurface::Build_Hicolor_Pixel(DAT_00B0FA1C);
+			int color = DSurface::Build_Hicolor_Pixel(TooltipColor);
 			Fancy_Text_Print_Wide(Format_Time(Current), SidebarSurface, &SidebarSurface->Get_Rect(), &Point2D(xx, 2), color, TBLACK, TextPrintType(flags));
 		} else {
 			if (IsAudible && Rule->CreditTicks.Count() >= 2) {
 				if (IsUp) {
-					VocClass::PlayGlobal(Rule->CreditTicks[0], .5f, 0x2000);
+					VocClass::PlayGlobal(Rule->CreditTicks[0], .5f, AUDIO_PAN_CENTER);
 				} else {
-					VocClass::PlayGlobal(Rule->CreditTicks[1], .5f, 0x2000);
+					VocClass::PlayGlobal(Rule->CreditTicks[1], .5f, AUDIO_PAN_CENTER);
 				}
 			}
 
@@ -122,14 +123,14 @@ void CreditClass::Graphic_Logic(bool forced)
 
 			int side = Scen->PlayerSideIndex;
 			int flags;
-			if (side == 0) {
-				flags = 0x4108;
-			} else if (side == 1) {
-				flags = 0x4108;
+			if (side == SIDE_GDI) {
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
+			} else if (side == SIDE_NOD) {
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
 			} else {
-				flags = 0x4108;
+				flags = TPF_USE_GRAD_PAL|TPF_CENTER|TPF_METAL12;
 			}
-			int color = DSurface::Build_Hicolor_Pixel(DAT_00B0FA1C);
+			int color = DSurface::Build_Hicolor_Pixel(TooltipColor);
 			Fancy_Text_Print_Wide(L"%ld", SidebarSurface, &SidebarSurface->Get_Rect(), &Point2D(xx, 2), color, TBLACK, TextPrintType(flags), Current);
 		}
 
@@ -141,12 +142,12 @@ void CreditClass::Graphic_Logic(bool forced)
 // FUNCTION: GAMEMD 0x004A2600
 void CreditClass::AI(bool forced)
 {
-	static int _last = 0;
+	static int _last;
 
 	_last = Frame;
 
 	if (PlayerPtr == ObserverHouse) {
-		int c = Scen->ElapsedTimer() / 60;
+		int c = Scen->ElapsedTimer() / TIMER_SECOND;
 		Credits = c;
 		if (c == Current && !forced) return;
 		Current = c;

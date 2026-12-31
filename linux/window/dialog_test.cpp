@@ -27,7 +27,7 @@ LRESULT CALLBACK intercept(HWND h, UINT msg, WPARAM w, LPARAM l)
     return CallWindowProcA(original, h, msg, w, l);
 }
 
-// Like the original ListBoxHandler, keep the current row and scroll
+// Like the original ListBoxCtrlProc, keep the current row and scroll
 // position outside the standard control and handle clicks in the subclass.
 LRESULT CALLBACK skinned_list(HWND h, UINT msg, WPARAM w, LPARAM l)
 {

@@ -327,7 +327,7 @@ struct Renderer::Impl {
     }
 
     // Active and idle animations have independent clocks and use the
-    // offsets selected by BuildingClass::PlayAnim().
+    // offsets selected by BuildingClass::Create_Anim().
     void attachments(Art& entry, BuildingTypeClass& building)
     {
         static constexpr struct { int slot; const char* key; } parts[] = {

@@ -12,7 +12,7 @@
 #include "scenario.h"
 #include "session.h"
 
-void __fastcall FUN_00731840(int house);
+void __fastcall Request_Alliance(int house);
 
 namespace ra2::game {
 namespace {
@@ -62,7 +62,7 @@ void LanDiplomacy::choose(int i)
 {
     if (i >= 0 && i < LanLobby::get()->seats.count && pending[i] <= Frame && selectable(i)) {
         // Wait for the shared order queue before allowing another toggle.
-        FUN_00731840(i);
+        Request_Alliance(i);
         pending[i] = Frame + 18;
     }
 }

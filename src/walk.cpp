@@ -30,6 +30,7 @@
 #include <new.h>
 #include "cast.h"
 #include "infantry.h"
+#include "audattr.h"
 
 // SYNTHETIC: GAMEMD 0x0075A880 SYMBOL
 // _$E13
@@ -125,7 +126,7 @@ void STDMETHODCALLTYPE WalkLocomotionClass::Move_To(CoordStruct to)
 		DestinationCoord = to;
 		if ((Coord &)to != COORD_NONE) {
 			if (Map[(Coord)to].IsUnderBridge) {
-				DestinationCoord.Z += Tactical::Pixel_To_Z_Lepton(60);
+				DestinationCoord.Z += Tactical::Pixel_To_Z_Lepton(4 * ISO_TILE_PIXEL_H / 2);
 			}
 			IsMoving = true;
 		} else {
@@ -133,7 +134,7 @@ void STDMETHODCALLTYPE WalkLocomotionClass::Move_To(CoordStruct to)
 				bool was_moving = IsMoving;
 				IsMoving = false;
 				if (was_moving) {
-					LinkedTo->vt_entry_54C();
+					LinkedTo->On_Movement_Stopped();
 				}
 			}
 		}
@@ -147,7 +148,7 @@ void STDMETHODCALLTYPE WalkLocomotionClass::Stop_Moving(void)
 	if (HeadToCoord == COORD_NONE) {
 		IsMoving = false;
 		IsReallyMoving = false;
-		LinkedTo->vt_entry_54C();
+		LinkedTo->On_Movement_Stopped();
 	}
 }
 
@@ -166,7 +167,7 @@ void STDMETHODCALLTYPE WalkLocomotionClass::Force_Immediate_Destination(CoordStr
 	if (HeadToCoord == COORD_NONE && DestinationCoord == COORD_NONE) {
 		IsMoving = false;
 		if (was_moving) {
-			LinkedTo->vt_entry_54C();
+			LinkedTo->On_Movement_Stopped();
 		}
 	}
 }
@@ -201,7 +202,7 @@ void WalkLocomotionClass::Movement_AI(bool first_pass)
 							LinkedTo->TryTryAgain--;
 						} else {
 							if (LinkedTo->IsNewNavCom) {
-								VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, 0x2000);
+								VocClass::PlayGlobal(Rule->ScoldSound, 1.0f, AUDIO_PAN_CENTER);
 							}
 							LinkedTo->IsNewNavCom = false;
 
@@ -522,7 +523,7 @@ bool WalkLocomotionClass::Mark_Head_To(Coord const & coord)
 		if (LinkedTo->SlaveOwner != NULL && LinkedTo->SlaveOwner->SlaveManager != NULL) {
 			if (Map[coord].Cell_Techno() == LinkedTo->SlaveOwner) {
 				InfantryClass * infantry = As_Infantry(LinkedTo);
-				if (LinkedTo->SlaveOwner->SlaveManager->FUN_006B0880(infantry, &Map[coord])) {
+				if (LinkedTo->SlaveOwner->SlaveManager->Can_Slave_Enter(infantry, &Map[coord])) {
 					any_spot = true;
 				}
 			}

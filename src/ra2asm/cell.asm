@@ -5,13 +5,13 @@
 		.model	flat
 
 externdef	?LoadFile@FileSystem@@SIPBXPBD_N@Z:near
-externdef	?GetFrameBounds@SHPStruct@@QBE?AV?$TRect@H@@H@Z:near
-externdef	?GetPixels@SHPStruct@@QBEPAEH@Z:near
+externdef	?Get_Rect@SHPStruct@@QBE?AV?$TRect@H@@H@Z:near
+externdef	?Get_Data@SHPStruct@@QBEPAEH@Z:near
 externdef	?Get_Buffer_Offset@ABuffer@@QAEIVPoint2D@@@Z:near
 externdef	?Scen@@3PAVScenarioClass@@A:dword
 externdef	?AlphaBuffer@@3PAVABuffer@@A:dword
 externdef	?TacticalRect@@3V?$TRect@H@@A:dword
-externdef	?DAT_007E4EB8@@3HB:dword
+externdef	?ShroudTransparent@@3HB:dword
 
 externdef	??_C@_07BIFH@FOG?4SHP?$AA@:byte
 
@@ -24,13 +24,13 @@ externdef	C CellShadowShapes:dword
 externdef	C CellFogShapes:dword
 
 LoadFile	textequ	<?LoadFile@FileSystem@@SIPBXPBD_N@Z>
-GetFrameBounds	textequ	<?GetFrameBounds@SHPStruct@@QBE?AV?$TRect@H@@H@Z>
-GetPixels	textequ	<?GetPixels@SHPStruct@@QBEPAEH@Z>
+Get_Rect	textequ	<?Get_Rect@SHPStruct@@QBE?AV?$TRect@H@@H@Z>
+Get_Data	textequ	<?Get_Data@SHPStruct@@QBEPAEH@Z>
 Get_Buffer_Offset	textequ	<?Get_Buffer_Offset@ABuffer@@QAEIVPoint2D@@@Z>
 Scen		textequ	<?Scen@@3PAVScenarioClass@@A>
 AlphaBuffer	textequ	<?AlphaBuffer@@3PAVABuffer@@A>
 TacticalRect	textequ	<?TacticalRect@@3V?$TRect@H@@A>
-SKIP_PIXEL	textequ	<?DAT_007E4EB8@@3HB>
+SKIP_PIXEL	textequ	<?ShroudTransparent@@3HB>
 
 		.code
 
@@ -74,7 +74,7 @@ have_shapes:
 		push	eax
 		push	ecx
 		mov	ecx, [ebp-4]
-		call	GetFrameBounds
+		call	Get_Rect
 		mov	edx, [eax]
 		mov	ebx, [ebp+8]
 		mov	edi, [ebp+0Ch]
@@ -165,7 +165,7 @@ right_clipped:
 		push	ecx
 		mov	ecx, [ebp-4]
 		mov	[ebp-10h], eax
-		call	GetPixels
+		call	Get_Data
 		mov	edx, dword ptr [TacticalRect+4]
 		mov	ecx, [AlphaBuffer]
 		mov	[ebp+10h], eax

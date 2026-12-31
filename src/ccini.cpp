@@ -33,6 +33,8 @@
 #include "weapon.h"
 #include "xpipe.h"
 #include "xstraw.h"
+#include "wolopt.h"
+#include "vhpscan.hh"
 
 char const * const ActionName[ACTION_COUNT] = {
 	"None", "Move", "NoMove", "Enter", "Self", "Attack",
@@ -79,9 +81,9 @@ char const * const ActionName[ACTION_COUNT] = {
 // SYNTHETIC: GAMEMD 0x004741D0 SYMBOL
 // _$E65
 
-int __fastcall FUN_00510FB0(char const * name);
-bool FUN_00510F60(int index);
-void __fastcall FUN_00510E10(int index, char * buffer, int size);
+int __fastcall GetPlayerAtFromString(char const * name);
+bool Index_IsMP(int index);
+void __fastcall Name_From_Player_At(int index, char * buffer, int size);
 char const * __fastcall Voc_Name(int index);
 char const * Name_From_BuildCat(int value);
 int BuildCat_From_Name(char const * name);
@@ -703,8 +705,8 @@ HousesType CCINIClass::Get_HousesType(char const * section, char const * entry, 
 	char buffer[128];
 
 	if (Get_String(section, entry, "", buffer, sizeof(buffer))) {
-		HousesType house = (HousesType)FUN_00510FB0(buffer);
-		if (FUN_00510F60(house)) {
+		HousesType house = (HousesType)GetPlayerAtFromString(buffer);
+		if (Index_IsMP(house)) {
 			return(house);
 		}
 		house = HouseTypeClass::From_Name(buffer);
@@ -723,11 +725,11 @@ bool CCINIClass::Put_HousesType(char const * section, char const * entry, Houses
 	char buffer[128];
 
 	strcpy(buffer, "<none>");
-	if (FUN_00510F60(value)) {
-		FUN_00510E10(value, buffer, sizeof(buffer));
-	} else if (value == -2) {
+	if (Index_IsMP(value)) {
+		Name_From_Player_At(value, buffer, sizeof(buffer));
+	} else if (value == LOBBY_RANDOM) {
 		strcpy(buffer, "<random>");
-	} else if (value == -3) {
+	} else if (value == LOBBY_OBSERVER) {
 		strcpy(buffer, "<random>");
 	} else if (value != HOUSE_NONE && value >= 0 && value < HouseTypes.Count()) {
 		strcpy(buffer, HouseTypes[value]->Name());
@@ -1317,7 +1319,7 @@ TypeList<int> CCINIClass::Get_BuildingType_List(CCINIClass const & ini, char con
 // FUNCTION: GAMEMD 0x00477440
 void CCINIClass::Get_Int3(char const * section, char const * entry, int * first, int * second, int * third) const
 {
-	char buffer[512] = "";
+	char buffer[MAX_LINE_LENGTH] = "";
 
 	if (Get_String(section, entry, "", buffer, sizeof(buffer))) {
 		char * token = strtok(buffer, ",");
@@ -1332,7 +1334,7 @@ void CCINIClass::Get_Int3(char const * section, char const * entry, int * first,
 // FUNCTION: GAMEMD 0x00477510
 bool CCINIClass::Put_Int3(char const * section, char const * entry, int first, int second, int third)
 {
-	char buffer[512] = "";
+	char buffer[MAX_LINE_LENGTH] = "";
 
 	sprintf(buffer, "%d,%d,%d", first, second, third);
 	return(Put_String(section, entry, buffer));
@@ -1348,13 +1350,13 @@ int CCINIClass::Get_VHPScan(char const * section, char const * entry, int defval
 	Get_String(section, entry, _vhpscan[defvalue], buffer, sizeof(buffer));
 	char * token = strtok(buffer, ",");
 	if (!strcmpi(token, "None")) {
-		return(0);
+		return(VHPSCAN_NONE);
 	}
 	if (!strcmpi(token, "Normal")) {
-		return(1);
+		return(VHPSCAN_NORMAL);
 	}
 	if (!strcmpi(token, "Strong")) {
-		return(2);
+		return(VHPSCAN_STRONG);
 	}
 	return(defvalue);
 }

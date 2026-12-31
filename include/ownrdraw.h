@@ -14,17 +14,16 @@
 
 class BitFont;
 
-namespace UI {
-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	void __fastcall EndDialog(HWND window);
-	bool Updated(void);
+namespace OwnerDraw {
+	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	void __fastcall End_Dialog(HWND window);
+	bool Dialog_Message_Handler(void);
 }
 
 namespace OwnerDraw {
 
 	struct CellData {
 		CellData(void);
-		CellData(CellData const & that) : type(that.type), string(that.string), hint(that.hint), color(that.color), surf(that.surf), pingtime(that.pingtime)  {}
 		CellData const & operator=(CellData & that)
 		{
 			type = that.type;
@@ -59,7 +58,6 @@ namespace OwnerDraw {
 
 	struct ColumnData {
 		ColumnData(void) : xPos(0), width(0), cells() {}
-		ColumnData(ColumnData & that) : xPos(that.xPos), width(that.width), cells(that.cells) {}
 
 		int xPos;
 
@@ -128,34 +126,33 @@ namespace OwnerDraw {
 			virtual int F3(void);
 			virtual bool F4(void);
 
-			int Field4;
-			bool Field8;
+			int Outcome;
+			bool Closed;
 	};
 
 	void Initialize(void);
-	LRESULT CALLBACK SysListViewHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	LRESULT CALLBACK EditHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK DefaultCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK EditBoxCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 	LRESULT CALLBACK NewEditHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	LRESULT CALLBACK CheckBoxButtonHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	LRESULT CALLBACK ProgressHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	LRESULT CALLBACK GroupBoxButtonHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	LRESULT CALLBACK HotkeyHandler(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK CheckBoxCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK ProgressBarCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK GroupBoxCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	LRESULT CALLBACK HotkeyCtrlProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 	void Register_Control_Classes(void);
 	bool Subclass_Dialog(HWND window, LPARAM lParam);
 
 	void Draw_Item(LPDRAWITEMSTRUCT drawit);
-	void Paint(HWND window);
+	void Draw_Dialog_Back(HWND window);
 
 	int Capture_Mouse(void);
 	int Release_Mouse(void);
 
-	HWND Begin_Dialog(int id, DLGPROC proc, LPARAM lparam);
 	void Display_Dialog(HWND window);
 	int Move_Dialog(HWND window, int x, int y);
 
 	bool Start_Tooltip(Rect const & rect, wchar_t const * text, HWND window);
-	bool DrawTooltip(bool save_background);
-	bool RestoreTooltipBackground(void);
+	bool Show_Tooltip(bool save_background);
+	bool Hide_Tooltip(void);
 	bool End_Tooltip(void);
 
 	HWND Custom_Message_Box(wchar_t const * btn1txt, wchar_t const * btn2txt = NULL, bool * cancelled = NULL);
@@ -168,11 +165,8 @@ namespace OwnerDraw {
 
 int OD_Draw_Text_Remap(Surface & surface, const char * string, Rect const & rect, char const * name, COLORREF color, int flags, int char_spacing);
 int OD_Draw_Text(COLORREF color, HFONT font, Rect const & rect, const char * text, int len, int x_alignment, int y_alignment, Surface * surface);
-void OD_Draw_Rect(Surface & surf, Rect const & rect, int offset, int color);
 
 void On_WM_NCDESTROY(HWND window);
-
-int Build_Hotkey_String(KeyNumType key, char * buffer);
 
 extern COLORREF ODColorText;
 extern COLORREF ODColorDisabled;
@@ -244,6 +238,143 @@ inline unsigned short OD_Blend_Color(unsigned short pixel, unsigned short color,
 
 #define OD_REFOCUS					(WM_USER + 176)
 
-#define OD_SETKEEPCAPTURE			(WM_USER + 177)
+#define OD_SETFILLCOLOR				(WM_USER + 177)
+
+#define OD_SETTEXTW					(WM_USER + 178)
+
+#define OD_GETTEXTW					(WM_USER + 179)
+
+#define OD_SETTEXT					(WM_USER + 180)
+
+#define OD_GETTEXT					(WM_USER + 181)
+
+#define OD_GETITEMTEXTW				(WM_USER + 182)
+
+#define OD_GETITEMTEXT				(WM_USER + 183)
+
+#define OD_COMBOFINDSTRING			(WM_USER + 184)
+
+#define OD_COMBOFINDSTRINGEXACT		(WM_USER + 185)
+
+#define OD_COMBOSELECTSTRING		(WM_USER + 186)
+
+#define OD_COMBOINSERTSTRING		(WM_USER + 187)
+
+#define OD_COMBOADDSTRING			(WM_USER + 188)
+
+#define OD_COMBOGETTEXT				(WM_USER + 189)
+
+#define OD_COMBOFINDSTRINGW			(WM_USER + 190)
+
+#define OD_COMBOFINDSTRINGEXACTW	(WM_USER + 191)
+
+#define OD_COMBOSELECTSTRINGW		(WM_USER + 192)
+
+#define OD_COMBOINSERTSTRINGW		(WM_USER + 193)
+
+#define OD_COMBOADDSTRINGW			(WM_USER + 194)
+
+#define OD_COMBOGETTEXTW			(WM_USER + 195)
+
+#define OD_FINDSTRING				(WM_USER + 196)
+
+#define OD_FINDSTRINGEXACT			(WM_USER + 197)
+
+#define OD_SELECTSTRING				(WM_USER + 198)
+
+#define OD_INSERTSTRING				(WM_USER + 199)
+
+#define OD_ADDSTRING				(WM_USER + 200)
+
+#define OD_FINDSTRINGW				(WM_USER + 201)
+
+#define OD_FINDSTRINGEXACTW			(WM_USER + 202)
+
+/*
+ * Finds the row like OD_FINDSTRINGW and leaves the selection alone.
+ */
+#define OD_SELECTSTRINGW			(WM_USER + 203)
+
+#define OD_INSERTSTRINGW			(WM_USER + 204)
+
+#define OD_ADDSTRINGW				(WM_USER + 205)
+
+#define OD_ISTEXTW					(WM_USER + 206)
+
+#define OD_ISITEMTEXTW				(WM_USER + 207)
+
+#define OD_COMBOISTEXTW				(WM_USER + 208)
+
+#define OD_SETASCIIONLY				(WM_USER + 209)
+
+#define OD_SETKEEPCAPTURE			(WM_USER + 210)
+
+#define OD_STARTANIM				(WM_USER + 211)
+
+#define OD_STOPANIM					(WM_USER + 212)
+
+#define OD_SETFRAME					(WM_USER + 213)
+
+#define OD_GETFRAME					(WM_USER + 214)
+
+#define OD_SETFRAMENOTIFY			(WM_USER + 215)
+
+#define OD_FRAMENOTIFY				(WM_USER + 216)
+
+#define OD_INSERTCHAR				(WM_USER + 217)
+
+#define OD_ENTERPRESSED				(WM_USER + 218)
+
+#define OD_TABPRESSED				(WM_USER + 219)
+
+#define OD_FLASHBUTTON				(WM_USER + 220)
+
+#define OD_FILLITEMCOLORS			(WM_USER + 221)
+
+#define OD_SETMAXDROPITEMS			(WM_USER + 222)
+
+#define OD_PLAYMOVIEINDEX			(WM_USER + 223)
+
+#define OD_PAUSEMOVIE				(WM_USER + 224)
+
+#define OD_RESUMEMOVIE				(WM_USER + 225)
+
+#define OD_STOPMOVIE				(WM_USER + 226)
+
+#define OD_LOOPMOVIE				(WM_USER + 227)
+
+#define OD_PLAYMOVIE				(WM_USER + 228)
+
+#define OD_SETSKINNED				(WM_USER + 229)
+
+#define OD_SETVARIANT				(WM_USER + 230)
+
+#define OD_GETVARIANT				(WM_USER + 231)
+
+#define OD_ITEMFROMPOINT			(WM_USER + 232)
+
+/*
+ * Asks the parent dialog to fill a TooltipRequest; an Index of -1 means the whole control.
+ */
+#define OD_GETITEMTIPTEXT			(WM_USER + 233)
+
+#define OD_GETOWNERCOMBO			(WM_USER + 234)
+
+#define OD_SETREJECTCHARS			(WM_USER + 235)
+
+#define OD_MOVEINDONE				(WM_USER + 236)
+
+#define OD_MOVEOUTDONE				(WM_USER + 237)
+
+#define OD_STARTTEXTREVEAL			(WM_USER + 238)
+
+#define OD_GETATTACHED				(WM_USER + 239)
+
+#define OD_DRAWMOVIE				(WM_USER + 240)
+
+/*
+ * Only changes the colors; the control still takes input.
+ */
+#define OD_DRAWDISABLED				(WM_USER + 241)
 
 #define OD_DROPSUBCLASSED			(WM_USER + 1000)

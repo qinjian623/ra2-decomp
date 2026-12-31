@@ -48,7 +48,7 @@
 // _$E43
 
 
-DynamicVectorClass<RadSiteClass *> RadSites;
+DynamicVectorClass<RadSiteClass *> TrackedRadSites;
 
 // SYNTHETIC: GAMEMD 0x0065B160 SYMBOL
 // _$E96
@@ -72,7 +72,7 @@ RadSiteClass::RadSiteClass(void) :
 	RadDuration(0),
 	RadTimeLeft(0)
 {
-	RadSites.Add(this);
+	TrackedRadSites.Add(this);
 }
 
 // FUNCTION: GAMEMD 0x0065B2A0
@@ -93,7 +93,7 @@ RadSiteClass::~RadSiteClass(void)
 		delete LightSource;
 		LightSource = NULL;
 	}
-	RadSites.Delete(this);
+	TrackedRadSites.Delete(this);
 }
 
 // FUNCTION: GAMEMD 0x0065B3A0
@@ -157,7 +157,7 @@ void RadSiteClass::SetBaseCell(Cell * cell)
 void RadSiteClass::SetSpread(int spread)
 {
 	Spread = spread;
-	SpreadInLeptons = spread * 256 + 128;
+	SpreadInLeptons = spread * CELL_LEPTON_W + CELL_LEPTON_W / 2;
 }
 
 // FUNCTION: GAMEMD 0x0065B4F0
@@ -205,9 +205,9 @@ void RadSiteClass::Activate(void)
 	if (Scen->Theater == THEATER_SNOW) {
 		red = blue = -128;
 	}
-	int r = red * 1000 / 255;
-	int g = green * 1000 / 255;
-	int b = blue * 1000 / 255;
+	int r = red * NORMAL_LIGHT / 255;
+	int g = green * NORMAL_LIGHT / 255;
+	int b = blue * NORMAL_LIGHT / 255;
 	int visibility = SpreadInLeptons;
 	double light = RadLevel;
 	light *= Rule->RadLightFactor;

@@ -10,8 +10,8 @@
 @@ -72,5 +72,5 @@
  		virtual int STDMETHODCALLTYPE Fetch_ID(void) const override;
  		virtual void STDMETHODCALLTYPE Create_ID(void) override;
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) override;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) override;
  		virtual void Set_Callback(INoticeSink * callback) override;
  
 --- a/include/aircraft.h
@@ -19,8 +19,8 @@
 @@ -86,5 +86,5 @@
  		virtual FireErrorType Can_Fire(AbstractClass * target, int which, bool check_range) const override;
  		virtual bool Should_Delete_Off_Map(void) override;
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) override;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) override;
  
  		AbstractClass * New_LZ(AbstractClass * oldlz) const;
 @@ -111,5 +111,5 @@
@@ -32,21 +32,21 @@
  
 --- a/include/audchan.h
 +++ b/include/audchan.h
-@@ -49,5 +49,5 @@
+@@ -50,5 +50,5 @@
  	int (__fastcall * pause)(AudioChannel * chan);
  	int (__fastcall * resume)(AudioChannel * chan);
--	void * unknown1C;
+-	void * check;
 +	int (__fastcall * check)(AudioChannel * chan);
  	int (__fastcall * update)(AudioChannel * chan);
  	int (__fastcall * queueIt)(AudioChannel * chan);
-@@ -75,5 +75,5 @@
+@@ -76,5 +76,5 @@
  	AudioChannelDriver * driver;
  	AudioAttribs attribs;
 -	char pad158[4];
 +	struct AudioDriverChannel * drvData;
  	AudioChannelCB drvCBNextFrame;
  	AudioChannelCB drvCBNextSample;
-@@ -87,5 +87,6 @@
+@@ -88,5 +88,6 @@
  	int format_changed;
  	int drv_format_changed;
 -	char pad1A4[0x1c];
@@ -202,7 +202,7 @@
  struct ListNode
 --- a/include/building.h
 +++ b/include/building.h
-@@ -301,5 +301,5 @@
+@@ -298,5 +298,5 @@
  		virtual void Repair(int control) override;
  		virtual void Sell_Back(int control) override;
 -		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
@@ -259,27 +259,27 @@
 @@ -94,5 +94,5 @@
  		virtual bool CanCheer(void) const override;
  		virtual void Cheer(bool force) override;
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) override;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) override;
  		virtual bool IsDisguisedAs(HouseClass * house) const override;
- 		virtual ObjectTypeClass * GetDisguise(bool against_allies) const override;
+ 		virtual ObjectTypeClass * GetDisguise(bool to_allies) const override;
 --- a/include/ipxgconn.h
 +++ b/include/ipxgconn.h
 @@ -51,5 +51,5 @@
  		virtual int Get_Packet (void * buf, int *buflen,
  			IPXAddressClass *address, unsigned short *product_id);
--		virtual int vt_entry_38(int a1, int a2, int a3, int a4, int a5, int a6);
-+		virtual int vt_entry_38(int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6);
- 		virtual void vt_entry_3C(int a1);
- 		virtual int vt_entry_40(IPXAddressClass *address, unsigned short port);
+-		virtual int Peek_Packet(int index, int buf, int buflen, int address, int product_id, int packet_id);
++		virtual int Peek_Packet(int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id);
+ 		virtual void Mark_Packet_Read(int index);
+ 		virtual int Discard_Packets_To(IPXAddressClass *address, unsigned short port);
 --- a/include/ipxmgr.h
 +++ b/include/ipxmgr.h
 @@ -57,5 +57,5 @@
  		int Get_Global_Message (void *buf, int *buflen, IPXAddressClass *address,
  			unsigned short *product_id);
--		int Global_Channel_Op (int a1, int a2, int a3, int a4, int a5, int a6);
-+		int Global_Channel_Op (int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6);
- 		void Global_Channel_Op_3C (int a1);
+-		int Peek_Global_Message (int index, int buf, int buflen, int address, int product_id, int packet_id);
++		int Peek_Global_Message (int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id);
+ 		void Mark_Global_Message_Read (int index);
  		int Send_Lobby_Message (void *buf, int buflen, bool ack_req);
 --- a/include/isotype.h
 +++ b/include/isotype.h
@@ -334,10 +334,10 @@
 --- a/include/ldprgmgr.h
 +++ b/include/ldprgmgr.h
 @@ -22,5 +22,5 @@
- 		void FUN_00554370(void);
+ 		void Release(void);
  
--		virtual bool INoticeSink_Unknown(DWORD message, DWORD extra);
-+		virtual bool INoticeSink_Unknown(DWORD message, DWORD_PTR extra);
+-		virtual bool Handle_Notification(DWORD message, DWORD extra);
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra);
  
  
 --- a/include/mixfile.h
@@ -354,18 +354,18 @@
 @@ -42,8 +42,8 @@
  		virtual void DrawTeamDropdown(HWND hwnd, DynamicVectorClass<MultiMission const *> * maps, MultiMission const * map) override;
  		virtual void PopulateTeamDropdownForPlayer(HWND hwnd, int index) override;
--		virtual bool vt_entry_5C(unsigned a, unsigned b, unsigned c) override;
-+		virtual bool vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c) override;
- 		virtual bool vt_entry_60(void) override;
- 		virtual bool vt_entry_64(void) override;
--		virtual void vt_entry_74(unsigned a, unsigned b) override;
-+		virtual void vt_entry_74(unsigned a, std::uintptr_t b) override;
- 		virtual void vt_entry_78(HWND dialog) override;
+-		virtual bool AddCampaignScore(unsigned map_index, unsigned time, unsigned scores) override;
++		virtual bool AddCampaignScore(unsigned map_index, unsigned time, std::uintptr_t scores) override;
+ 		virtual bool SendCampaignOptions(void) override;
+ 		virtual bool SendCampaignAISettings(void) override;
+-		virtual void DecodeCampaignOptions(unsigned version, unsigned text) override;
++		virtual void DecodeCampaignOptions(unsigned version, std::uintptr_t text) override;
+ 		virtual void RefreshDifficultySlider(HWND dialog) override;
  		virtual bool UnfixAlliances(void) override;
 --- a/include/mpsiege.h
 +++ b/include/mpsiege.h
 @@ -42,4 +42,4 @@
- 		virtual bool StartingPositionsToHouseBaseCells2(bool arg) override;
+ 		virtual bool Assign_Start_Positions(bool official) override;
  		virtual void CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * teams) override;
 -		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused) override;
 +		virtual bool SpawnBaseUnits(HouseClass * house, std::uintptr_t unused) override;
@@ -373,8 +373,8 @@
 --- a/include/mpunholyalliance.h
 +++ b/include/mpunholyalliance.h
 @@ -16,4 +16,4 @@
- 		virtual bool vt_entry_14(WideWstring * message) override;
- 		virtual bool vt_entry_18(void) override;
+ 		virtual bool CheckStartConditions(WideWstring * message) override;
+ 		virtual bool ApplyMapSelection(void) override;
 -		virtual bool SpawnBaseUnits(HouseClass * house, unsigned unused) override;
 +		virtual bool SpawnBaseUnits(HouseClass * house, std::uintptr_t unused) override;
  };
@@ -391,17 +391,17 @@
 +++ b/include/multiplayer.h
 @@ -77,5 +77,5 @@
  		virtual bool vt_entry_54(int index, DynamicVectorClass<int> picks);
- 		virtual bool vt_entry_58(int index, DynamicVectorClass<int> picks, char const * map, char const * name);
--		virtual bool vt_entry_5C(unsigned a, unsigned b, unsigned c);
-+		virtual bool vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c);
- 		virtual bool vt_entry_60(void);
- 		virtual bool vt_entry_64(void);
+ 		virtual bool SetCampaignInfo(int index, DynamicVectorClass<int> picks, char const * map, char const * name);
+-		virtual bool AddCampaignScore(unsigned map_index, unsigned time, unsigned scores);
++		virtual bool AddCampaignScore(unsigned map_index, unsigned time, std::uintptr_t scores);
+ 		virtual bool SendCampaignOptions(void);
+ 		virtual bool SendCampaignAISettings(void);
 @@ -83,5 +83,5 @@
  		virtual int RandomHumanCountryIndex(void);
  		virtual int RandomAICountryIndex(void);
--		virtual void vt_entry_74(unsigned a, unsigned b);
-+		virtual void vt_entry_74(unsigned a, std::uintptr_t b);
- 		virtual void vt_entry_78(HWND dialog);
+-		virtual void DecodeCampaignOptions(unsigned version, unsigned text);
++		virtual void DecodeCampaignOptions(unsigned version, std::uintptr_t text);
+ 		virtual void RefreshDifficultySlider(HWND dialog);
  		virtual bool UnfixAlliances(void);
 @@ -104,5 +104,5 @@
  		virtual void CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * teams);
@@ -415,13 +415,13 @@
 @@ -9,5 +9,5 @@
  {
  	public:
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) = 0;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) = 0;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) = 0;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) = 0;
  };
  
 --- a/include/object.h
 +++ b/include/object.h
-@@ -250,5 +250,5 @@
+@@ -251,5 +251,5 @@
  		virtual void Per_Cell_Process(PCPType) {}
  		virtual BuildingClass * Who_Can_Build_Me(bool intheory, bool legal) const;
 -		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param);
@@ -432,12 +432,12 @@
 +++ b/include/ownrdraw.h
 @@ -16,5 +16,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -104,5 +104,5 @@
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -102,5 +102,5 @@
  	struct WinNode {
  		WinNode *next;
 -		int id;
@@ -587,13 +587,13 @@
 @@ -23,5 +23,5 @@
  		virtual void DisposeOfArt(void) override;
  		virtual bool Activate(int control) override;
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) override;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) override;
  
  		void Draw_Credits_Tab(void);
 --- a/include/techno.h
 +++ b/include/techno.h
-@@ -657,5 +657,5 @@
+@@ -653,5 +653,5 @@
  		virtual void AI(void) override;
  		virtual bool Revealed(HouseClass * house) override;
 -		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
@@ -611,18 +611,18 @@
  	bool Flag;
 --- a/include/unit.h
 +++ b/include/unit.h
-@@ -111,5 +111,5 @@
+@@ -110,5 +110,5 @@
  
  		virtual FacingType Desired_Load_Dir(ObjectClass * passenger, Cell & moveto) const override;
 -		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, int & param) override;
 +		virtual RadioMessageType Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param) override;
  
  		virtual void AI(void) override;
-@@ -147,5 +147,5 @@
+@@ -146,5 +146,5 @@
  		virtual MoveType Can_Enter_Cell(CellClass const * cell, FacingType dir = FACING_NONE, int cell_height = -1, CellClass const * = 0, bool = true) const override;
  		virtual void Per_Cell_Process(PCPType why) override;
--		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD unknown2) override;
-+		virtual bool INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2) override;
+-		virtual bool Handle_Notification(DWORD message, DWORD extra) override;
++		virtual bool Handle_Notification(DWORD message, DWORD_PTR extra) override;
  
  		static void Read_INI(CCINIClass & ini);
 --- a/include/unvqtblc.h
@@ -983,32 +983,32 @@
  		virtual unsigned char *Get_Local_Address(int index) override;
 --- a/src/abstract.cpp
 +++ b/src/abstract.cpp
-@@ -137,5 +137,5 @@
+@@ -138,5 +138,5 @@
  	}
  
 -	ULONG id = (ULONG)this;
 +	ULONG_PTR id = (ULONG_PTR)this;
  
  	HRESULT result = stream->Write(&id, sizeof(id), NULL);
-@@ -160,5 +160,5 @@
+@@ -161,5 +161,5 @@
  	}
  
 -	ULONG id;
 +	ULONG_PTR id;
  
  	HRESULT result = stream->Read(&id, sizeof(id), NULL);
-@@ -181,5 +181,5 @@
+@@ -182,5 +182,5 @@
  	}
  
 -	pcbSize->QuadPart = sizeof(int) + Fetch_Object_Size();
 +	pcbSize->QuadPart = sizeof(ULONG_PTR) + Fetch_Object_Size();
  	return(S_OK);
  }
-@@ -271,5 +271,5 @@
+@@ -272,5 +272,5 @@
  
  // FUNCTION: GAMEMD 0x00410580
--bool AbstractClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
-+bool AbstractClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+-bool AbstractClass::Handle_Notification(DWORD message, DWORD extra)
++bool AbstractClass::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
  	return(false);
 --- a/src/abstype.cpp
@@ -1024,21 +1024,21 @@
  	} else {
 --- a/src/ahandle.cpp
 +++ b/src/ahandle.cpp
-@@ -44,5 +44,5 @@
+@@ -42,5 +42,5 @@
  long __cdecl Resume_Audio_Handler(VQAHandleP *vqap);
  long __cdecl Load_Audio_Handler(VQAHandleP *vqap, void *buffer, long nbytes);
 -void CALLBACK AudioCallback(UINT uTimerID, UINT, DWORD dwUser, DWORD, DWORD);
 +void CALLBACK AudioCallback(UINT uTimerID, UINT, DWORD_PTR dwUser, DWORD_PTR, DWORD_PTR);
  
  inline unsigned long Get_Playback_Position(VQAHandle *vqa, Ahandle *audio, VQAConfig *config)
-@@ -298,5 +298,5 @@
+@@ -296,5 +296,5 @@
  		if (timeBeginPeriod(1000/VQA_TIMETICKS) != TIMERR_NOCANDO) {
  			DebugString("Creating VQ audio timer thread\n");
 -			handle->TimerHandle = timeSetEvent ( 1000/VQA_TIMETICKS , 1 , AudioCallback , (DWORD)vqap , TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
 +			handle->TimerHandle = timeSetEvent ( 1000/VQA_TIMETICKS , 1 , AudioCallback , (DWORD_PTR)vqap , TIME_PERIODIC | TIME_KILL_SYNCHRONOUS);
  			DebugString("VQ audio handler opened OK\n");
  			if (handle->TimerHandle != 0) {
-@@ -500,5 +500,5 @@
+@@ -498,5 +498,5 @@
  
  // FUNCTION: GAMEMD 0x004123A0
 -void CALLBACK AudioCallback ( UINT uTimerID, UINT, DWORD dwUser, DWORD, DWORD )
@@ -1047,25 +1047,25 @@
  	Ahandle  	*audio;
 --- a/src/aircraft.cpp
 +++ b/src/aircraft.cpp
-@@ -2006,5 +2006,5 @@
+@@ -1982,5 +1982,5 @@
  
  // FUNCTION: GAMEMD 0x004190B0
 -RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
 +RadioMessageType AircraftClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
  {
  	AbstractClass * target;
-@@ -2114,5 +2114,5 @@
+@@ -2065,5 +2065,5 @@
  
  					if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER) {
 -						param = (int)this;
 +						param = reinterpret_cast<std::intptr_t>(this);
  						if (Transmit_Message(RADIO_MOVE_HERE, param, from) != RADIO_ROGER) {
  							Transmit_Message(RADIO_OVER_OUT, from);
-@@ -3149,5 +3149,5 @@
+@@ -3100,5 +3100,5 @@
  
  // FUNCTION: GAMEMD 0x0041BC30
--bool AircraftClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
-+bool AircraftClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+-bool AircraftClass::Handle_Notification(DWORD message, DWORD extra)
++bool AircraftClass::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
  	if (IsAttackedByLocomotor) {
 --- a/src/bfiofile2.cpp
@@ -1079,30 +1079,30 @@
 +__declspec(dllimport) void * __stdcall BinkOpenDirectSound(UINT_PTR);
  __declspec(dllimport) int __stdcall BinkSetVolume(BinkInfo *, int);
  __declspec(dllimport) int __stdcall BinkDDSurfaceType(void *);
-@@ -104,5 +104,5 @@
+@@ -108,5 +108,5 @@
  	StartFrame = 0;
- 	if (FUN_00407000()) {
+ 	if (AudioDeviceAvailable()) {
 -		BinkSetSoundSystem(reinterpret_cast<void*>(BinkOpenDirectSound), (unsigned int)GetDirectSoundObject());
 +		BinkSetSoundSystem(reinterpret_cast<void*>(BinkOpenDirectSound), (UINT_PTR)GetDirectSoundObject());
  	}
- 	bool exists = (RawFileClass(name).Is_Available(0) == 1);
+ 	bool exists = (RawFileClass(name).Is_Available() == true);
 --- a/src/building.cpp
 +++ b/src/building.cpp
-@@ -461,5 +461,5 @@
+@@ -486,5 +486,5 @@
  
  // FUNCTION: GAMEMD 0x0043C2D0
 -RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
 +RadioMessageType BuildingClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
  {
  	switch (message) {
-@@ -576,5 +576,5 @@
+@@ -601,5 +601,5 @@
  					return(RADIO_NEGATIVE);
  				}
 -				param = (int)&Map[Get_Coord()];
 +				param = (std::intptr_t)&Map[Get_Coord()];
  				Transmit_Message(RADIO_MOVE_HERE, param, from);
  				return(RADIO_ROGER);
-@@ -608,7 +608,7 @@
+@@ -633,7 +633,7 @@
  
  			if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER || needs_to_move) {
 -				param = (int)this;
@@ -1112,7 +1112,7 @@
 +					param = (std::intptr_t)&Map[Get_Cell() + Cell(3, 1)];
  
  					if (Transmit_Message(RADIO_MOVE_HERE, param, from) == RADIO_YEA_NOW_WHAT) {
-@@ -619,5 +619,5 @@
+@@ -644,5 +644,5 @@
  					}
  				} else if (Class->IsHelipad) {
 -					param = (int)this;
@@ -1121,65 +1121,65 @@
  						Transmit_Message(RADIO_TETHER);
 --- a/src/campscor.cpp
 +++ b/src/campscor.cpp
-@@ -551,5 +551,5 @@
+@@ -555,5 +555,5 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  namespace OwnerDraw {
-@@ -656,5 +656,5 @@
+@@ -664,5 +664,5 @@
  	HWND item;
  	int i;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return rc;
-@@ -1063,5 +1063,5 @@
- void __fastcall FUN_00603D30(HWND item, Surface * surface);
- void __fastcall Darken_Surface(Surface * surface, bool flag);
--int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
-+INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+@@ -1071,5 +1071,5 @@
+ void __fastcall Set_Control_Image(HWND item, Surface * surface);
+ void __fastcall Darken_Surface(Surface * surface, bool update);
+-int __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
  void Call_Back(void);
  
-@@ -1171,5 +1171,5 @@
+@@ -1179,5 +1179,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
  }
-@@ -1427,5 +1427,5 @@
+@@ -1435,5 +1435,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  namespace OwnerDraw {
-@@ -1443,5 +1443,5 @@
+@@ -1451,5 +1451,5 @@
  	HWND item;
  	int i;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return rc;
 --- a/src/cdcntrl.cpp
 +++ b/src/cdcntrl.cpp
-@@ -330,5 +330,5 @@
+@@ -337,5 +337,5 @@
  	regs.reg_EBX = drive;
  	regs.reg_ECX = MAKEWORD(0x48, 0x08);
 -	regs.reg_EDX = (DWORD)&unlock_params;
 +	regs.reg_EDX = (DWORD_PTR)&unlock_params;
  
  	result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
-@@ -356,5 +356,5 @@
+@@ -363,5 +363,5 @@
  		regs.reg_EBX = drive;
  		regs.reg_ECX = MAKEWORD(0x48, 0x08);
 -		regs.reg_EDX = (DWORD)&unlock_params;
 +		regs.reg_EDX = (DWORD_PTR)&unlock_params;
  
  		result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
-@@ -383,5 +383,5 @@
+@@ -390,5 +390,5 @@
  	regs.reg_EBX = drive;
  	regs.reg_ECX = MAKEWORD(0x48, 0x08);
 -	regs.reg_EDX = (DWORD)&unlock_params;
@@ -1188,7 +1188,7 @@
  	result = (DeviceIoControl(vwin32, VWIN32_DIOC_DOS_IOCTL, &regs, sizeof(regs), &regs, sizeof(regs), &cb, 0)) ? true : false;
 --- a/src/cell.cpp
 +++ b/src/cell.cpp
-@@ -2347,5 +2347,5 @@
+@@ -2352,5 +2352,5 @@
  			int value = tiberium->CreditValue;
  			if (pregame) {
 -				Overlay = (OverlayType)Random_Pick((int)tiberium->Overlay, (int)&tiberium->Overlay[tiberium->Variety - 1]);
@@ -1197,7 +1197,7 @@
  
 --- a/src/display.cpp
 +++ b/src/display.cpp
-@@ -2513,5 +2513,5 @@
+@@ -2496,5 +2496,5 @@
  		if (cptr->Tag != NULL) {
  			if (cptr->Tag->Class != NULL) {
 -				tag = (unsigned int)cptr->Tag->Class;
@@ -1206,14 +1206,14 @@
  		}
 --- a/src/facing.cpp
 +++ b/src/facing.cpp
-@@ -334,5 +334,5 @@
+@@ -338,5 +338,5 @@
  
  	unsigned char symbol[256];
 -	unsigned long displacement;
 +	DWORD displacement;
  	IMAGEHLP_SYMBOL *symptr = (IMAGEHLP_SYMBOL *)&symbol;
  
-@@ -374,18 +374,18 @@
+@@ -378,18 +378,18 @@
  	symptr->MaxNameLength = 256 - sizeof(IMAGEHLP_SYMBOL);
  	symptr->Size = 0;
 -	symptr->Address = context->Eip;
@@ -1240,7 +1240,7 @@
 +		DebugString("context->Pc is bad code pointer\n");
  	}
  
-@@ -418,19 +418,15 @@
+@@ -422,19 +422,15 @@
  	DebugString("Register dump...\n");
  
 -	wsprintf(scrap, "Eip:%08X\tEsp:%08X\tEbp:%08X\r\n", context->Eip, context->Esp, context->Ebp);
@@ -1268,18 +1268,17 @@
 +	wsprintf(scrap, "\r\nBytes at PC (%016llX)  : ", context->Pc);
 +
 +	unsigned char *eip_ptr = (unsigned char *)(context->Pc);
- 	char bytestr[32];
+ 	char bytestr[NUM_CODE_BYTES];
  
-@@ -450,16 +446,16 @@
+@@ -454,16 +450,16 @@
  	DebugString("Stack dump...\n");
  	Add_Txt("Stack dump (* indicates possible code address) :\r\n");
 -	unsigned long *stackptr = (unsigned long *)context->Esp;
 +	unsigned long *stackptr = (unsigned long *)context->Sp;
  
- 	for (int j = 0; j < 1024; j++) {
--		if (IsBadReadPtr(stackptr, 4)) {
+ 	for (int j = 0; j < MAX_STACK_DUMP; j++) {
+ 		if (IsBadReadPtr(stackptr, sizeof(*stackptr))) {
 -			wsprintf(scrap, "%08X: ", stackptr);
-+		if (IsBadReadPtr(stackptr, sizeof(*stackptr))) {
 +			wsprintf(scrap, "%p: ", (void *)stackptr);
  			lstrcat(scrap, "????????\r\n");
  		} else {
@@ -1292,7 +1291,7 @@
 +				wsprintf(scrap, "%p: %016lX", (void *)stackptr, *stackptr);
  
  				if (symbols_available) {
-@@ -526,5 +522,5 @@
+@@ -530,5 +526,5 @@
  	}
  
 -	if (Any_Locked() && WinVersion.Is_Win9x() || GetCurrentThreadId() != (DWORD)MainThread) {
@@ -1313,21 +1312,21 @@
  
 --- a/src/foot.cpp
 +++ b/src/foot.cpp
-@@ -1807,5 +1807,5 @@
+@@ -1814,5 +1814,5 @@
  				wp_cell = Map.DraggedWaypointCoord;
  			}
 -			if (wp_cell + WaypointOffsetCell != WaypointTargetCell) {
 +			if (Cell(wp_cell + WaypointOffsetCell) != WaypointTargetCell) {
  				Execute_Waypoint_Path(next_waypoint);
  			}
-@@ -1841,5 +1841,5 @@
+@@ -1848,5 +1848,5 @@
  
  // FUNCTION: GAMEMD 0x004D8FB0
 -RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
 +RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
  {
  	BuildingClass const * building = NULL;
-@@ -1880,5 +1880,5 @@
+@@ -1887,5 +1887,5 @@
  
  		case RADIO_NEED_TO_MOVE:
 -			param = (int)NavCom;
@@ -1336,31 +1335,31 @@
  				return(RADIO_ROGER);
 --- a/src/gamedlg.cpp
 +++ b/src/gamedlg.cpp
-@@ -37,5 +37,5 @@
+@@ -38,5 +38,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
-+	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
- 	void __fastcall EndDialog(HWND window);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall End_Dialog(HWND window);
  }
-@@ -192,5 +192,5 @@
+@@ -193,5 +193,5 @@
  	HWND Tmp;
  
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
 --- a/src/getcpu.cpp
 +++ b/src/getcpu.cpp
-@@ -81,12 +81,4 @@
+@@ -82,12 +82,4 @@
  const char * Get_CPU_Type_Name(void)
  {
--	static const char * names[9] = {
+-	static const char * names[] = {
 -		"486", "Pentium", "Pentium Pro", "Pentium II", "Pentium III",
 -		"Celeron", "Pentium 4", "AMD", "Cyrix"
 -	};
--	int type = FUN_004E6190();
--	if (type > -1 && type < 9) {
+-	int type = Get_CPU_Class();
+-	if (type > CPU_CLASS_UNKNOWN && type < ARRAY_SIZE(names)) {
 -		return names[type];
 -	}
 -	return "Unknown";
@@ -1377,44 +1376,44 @@
  int NewMaxAheadFrame1;
 --- a/src/goptions.cpp
 +++ b/src/goptions.cpp
-@@ -29,5 +29,5 @@
+@@ -31,5 +31,5 @@
  extern INT_PTR CALLBACK Abort_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  extern void __fastcall Restate_Mission(ScenarioClass * scen);
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  extern int WestwoodOnline_Tournament;
-@@ -233,5 +233,5 @@
+@@ -235,5 +235,5 @@
  INT_PTR CALLBACK Game_Options_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	HWND handle;
-@@ -346,5 +346,5 @@
+@@ -348,5 +348,5 @@
  	HWND restart;
  
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
 --- a/src/house.cpp
 +++ b/src/house.cpp
-@@ -1133,5 +1133,5 @@
+@@ -1139,5 +1139,5 @@
  	}
  	if (AIGeneral) {
 -		long frame_delay = 0;
 +		LONG frame_delay = 0;
  		static_cast<IAIHouse *>(AIGeneral)->AI(&frame_delay);
  	}
-@@ -4995,5 +4995,5 @@
+@@ -5001,5 +5001,5 @@
  		}
  		for (index = 0; index < ScoutNodes.Count(); index++) {
 -			Swizzle_Pointer(&ScoutNodes[ScoutNodes.Count() - 1].House);
 +			Swizzle_Pointer(&ScoutNodes[index].House);
  		}
  
-@@ -5915,6 +5915,6 @@
+@@ -5921,6 +5921,6 @@
  	for (index = 0; index < finalqueue.Count(); index++) {
  		BuildingTypeClass const * b = finalqueue[index];
 -		if ((int)b < 0 && (int)b >= -4) {
@@ -1425,7 +1424,7 @@
  			Base.Nodes.Add(BaseNodeClass(b->HeapID, Cell(0, 0)));
 --- a/src/houstype.cpp
 +++ b/src/houstype.cpp
-@@ -288,5 +288,5 @@
+@@ -289,5 +289,5 @@
  
  	pcbSize->HighPart = 0;
 -	pcbSize->LowPart = sizeof(int) + sizeof(*this);
@@ -1434,41 +1433,41 @@
  	return(S_OK);
 --- a/src/infantry.cpp
 +++ b/src/infantry.cpp
-@@ -3882,5 +3882,5 @@
+@@ -3816,5 +3816,5 @@
  
  // FUNCTION: GAMEMD 0x00522A60
--bool InfantryClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
-+bool InfantryClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+-bool InfantryClass::Handle_Notification(DWORD message, DWORD extra)
++bool InfantryClass::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
- 	if ((Class->BalloonHover || Class->JumpJet) && unknown == 0x117b && HasAnyLink()) {
+ 	if ((Class->BalloonHover || Class->JumpJet) && message == NOTICE_LEFT_FACTORY && HasAnyLink()) {
 --- a/src/init.cpp
 +++ b/src/init.cpp
-@@ -681,5 +681,5 @@
+@@ -685,5 +685,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  
-@@ -687,5 +687,5 @@
+@@ -691,5 +691,5 @@
  INT_PTR CALLBACK Single_Player_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -740,5 +740,5 @@
- INT_PTR CALLBACK FUN_0052D790(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+@@ -744,5 +744,5 @@
+ INT_PTR CALLBACK Extras_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -786,10 +786,10 @@
+@@ -790,10 +790,10 @@
  	bool changed = false;
- 	HWND list = GetDlgItem(window, 0x744);
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+ 	HWND list = GetDlgItem(window, IDC_MOVIE_LIST);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
  	}
@@ -1476,59 +1475,59 @@
 -	int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
 +	INT_PTR * result = (INT_PTR *)GetWindowLongPtr(window, DWLP_USER);
  	switch (message) {
- 		case 0x497:
-@@ -830,5 +830,5 @@
- 		DAT_00825C80 = sel;
- 		if (sel != -1) {
+ 		case OD_SUBCLASSED:
+@@ -834,5 +834,5 @@
+ 		LastMovieSelection = sel;
+ 		if (sel != LB_ERR) {
 -			int data = SendMessage(list, LB_GETITEMDATA, sel, 0);
 +			LRESULT data = SendMessage(list, LB_GETITEMDATA, sel, 0);
  			if (data && result) {
  				*result = data;
-@@ -876,5 +876,5 @@
+@@ -880,5 +880,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
-+	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
- 	void __fastcall EndDialog(HWND window);
- 	bool __fastcall Updated(void);
-@@ -887,5 +887,5 @@
- void FUN_0072D9A0(void);
- void FUN_0072DAA0(void);
--int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
-+INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
- void __fastcall FUN_0053F1F0(int value);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool __fastcall Dialog_Message_Handler(void);
+@@ -891,5 +891,5 @@
+ void Load_Side_Animation_Art(void);
+ void Free_Side_Animation_Art(void);
+-int __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
+ void __fastcall Set_Address_Protocol(int value);
  int Game_Mode_Total(void);
-@@ -1513,5 +1513,5 @@
- 		DAT_00A8F7B0 = NULL;
+@@ -1517,5 +1517,5 @@
+ 		CampaignPressedButton = NULL;
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -2552,5 +2552,5 @@
+@@ -2558,5 +2558,5 @@
  	bool mmx;
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -2604,5 +2604,5 @@
+@@ -2610,5 +2610,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
-+	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
- 	void __fastcall EndDialog(HWND window);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall End_Dialog(HWND window);
  }
-@@ -2715,5 +2715,5 @@
+@@ -2721,5 +2721,5 @@
  	int * res;
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return(rc);
 --- a/src/ipxaddr.cpp
 +++ b/src/ipxaddr.cpp
-@@ -33,6 +33,6 @@
+@@ -37,6 +37,6 @@
  		memcpy(NetworkNumber, net, 4);
  	} else {
 -		*(unsigned long *)NetworkNumber = 0;
@@ -1537,7 +1536,7 @@
 +		memcpy(NetworkNumber, &port, sizeof(port));
  	}
  }
-@@ -45,6 +45,6 @@
+@@ -49,6 +49,6 @@
  		memcpy(NetworkNumber, net, 4);
  	} else {
 -		*(unsigned long *)NetworkNumber = 0;
@@ -1551,33 +1550,26 @@
 @@ -233,5 +233,5 @@
  
  // FUNCTION: GAMEMD 0x0053FFA0
--int IPXGlobalConnClass::vt_entry_38(int index, int buf, int buflen, int address, int product_id, int packet_id)
-+int IPXGlobalConnClass::vt_entry_38(int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id)
+-int IPXGlobalConnClass::Peek_Packet(int index, int buf, int buflen, int address, int product_id, int packet_id)
++int IPXGlobalConnClass::Peek_Packet(int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id)
  {
  	ReceiveQueueType *rec_entry;
 --- a/src/ipxmgr.cpp
 +++ b/src/ipxmgr.cpp
-@@ -543,5 +543,5 @@
+@@ -540,5 +540,5 @@
  
  // FUNCTION: GAMEMD 0x005413B0
--int IPXManagerClass::Global_Channel_Op(int a1, int a2, int a3, int a4, int a5, int a6)
-+int IPXManagerClass::Global_Channel_Op(int a1, void *a2, int *a3, IPXAddressClass *a4, unsigned short *a5, unsigned int *a6)
+-int IPXManagerClass::Peek_Global_Message(int index, int buf, int buflen, int address, int product_id, int packet_id)
++int IPXManagerClass::Peek_Global_Message(int index, void *buf, int *buflen, IPXAddressClass *address, unsigned short *product_id, unsigned int *packet_id)
  {
  	if (!IPXStatus || !Listening) return 0;
-@@ -665,5 +665,5 @@
+@@ -662,5 +662,5 @@
  	char *from, unsigned short port)
  {
--	static unsigned long loopback[2] = {0, htonl(0x7F000001)};
-+	static std::uint32_t loopback[3] = {0, htonl(0x7F000001), 0};
+-	static unsigned long loopback[2] = {0, htonl(INADDR_LOOPBACK)};
++	static std::uint32_t loopback[3] = {0, htonl(INADDR_LOOPBACK), 0};
  
  	if (Session.Type == GAME_INTERNET && Session.ViaPacketRouter && OwnerTalk.RouterProcess) {
-@@ -1325,5 +1325,5 @@
- {
- 	if (LobbyChannel) {
--		*(IPXAddressRaw *)((char *)LobbyChannel + 0x4c) = *(IPXAddressRaw *)address;
-+		LobbyChannel->Address = *address;
- 	}
- }
 --- a/src/isotile.cpp
 +++ b/src/isotile.cpp
 @@ -61,10 +61,10 @@
@@ -1602,14 +1594,14 @@
  							cptr->Adjacent_Cell(FACING_N).Fixup_LAT();
 --- a/src/isotype.cpp
 +++ b/src/isotype.cpp
-@@ -340,5 +340,5 @@
+@@ -341,5 +341,5 @@
  
  	IsoTileSet const * tileset = (IsoTileSet const *)Get_Image_Data();
 -	if (tileset != NULL && tile >= 0 && tile < (tileset->Tile_Count()) && tileset->Tiles[tile] != NULL) {
 +	if (tileset != NULL && tile >= 0 && tile < (tileset->Tile_Count()) && tileset->Fetch_Record_Pointer_Unsafe(tile) != NULL) {
  		return(true);
  	}
-@@ -957,10 +957,4 @@
+@@ -958,10 +958,4 @@
  					tile->Width = (unsigned char)tileset->MapWidth;
  					tile->Height = (unsigned char)tileset->MapHeight;
 -					for (j = 0; j < mixfile_set->Tile_Count(); j++) {
@@ -1620,20 +1612,20 @@
 -					}
  					tile->Build_Preview_Tiles();
  				} else {
-@@ -1117,5 +1111,4 @@
+@@ -1118,5 +1112,4 @@
  			if (record->IsHasZData && !fits(record->ExtraZOffset, area)) return 0;
  		}
 -		tileset->Tiles[i] = record;
  	}
  
-@@ -2213,5 +2206,5 @@
+@@ -2214,5 +2207,5 @@
  	IsoTileSet const * tileset = (IsoTileSet const *)Get_Image_Data();
  	if (tileset != NULL && tile < tileset->Tile_Count()) {
 -		IsoTileRecord const * record = tileset->Tiles[tile];
 +		IsoTileRecord const * record = tileset->Fetch_Record_Pointer_Unsafe(tile);
  		if (record != NULL) {
  			if ((record->IsHasExtraData) != 0) {
-@@ -2372,7 +2365,7 @@
+@@ -2373,7 +2366,7 @@
  
  	for (i = 0; i < tileset->Tile_Count(); i++) {
 -		if (tileset->Tiles[i] != NULL) {
@@ -1878,43 +1870,43 @@
  					while (dest_ptr < copy_ptr) *dest_ptr++ = data;
 --- a/src/ldprgmgr.cpp
 +++ b/src/ldprgmgr.cpp
-@@ -684,5 +684,5 @@
+@@ -687,5 +687,5 @@
  
  // FUNCTION: GAMEMD 0x00554400
--bool LoadProgressMgr::INoticeSink_Unknown(DWORD message, DWORD extra)
-+bool LoadProgressMgr::INoticeSink_Unknown(DWORD message, DWORD_PTR extra)
+-bool LoadProgressMgr::Handle_Notification(DWORD message, DWORD extra)
++bool LoadProgressMgr::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
- 	if (message == 0x11ae) {
+ 	if (message == NOTICE_LOAD_PROGRESS) {
 --- a/src/loaddlg.cpp
 +++ b/src/loaddlg.cpp
-@@ -30,6 +30,6 @@
+@@ -31,6 +31,6 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -209,5 +209,5 @@
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -210,5 +210,5 @@
  INT_PTR CALLBACK LoadOptionsClass::Load_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
-@@ -239,5 +239,5 @@
+@@ -240,5 +240,5 @@
  INT_PTR CALLBACK LoadOptionsClass::Save_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
-@@ -274,5 +274,5 @@
+@@ -275,5 +275,5 @@
  INT_PTR CALLBACK LoadOptionsClass::Delete_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
 --- a/src/loco.cpp
@@ -1967,108 +1959,108 @@
  			lzo1x_1_compress ((unsigned char*)Buffer, BlockHeader.UncompCount, (unsigned char*)(&Buffer2[sizeof(BlockHeader)]), &length, dictionary);
 --- a/src/mainopt.cpp
 +++ b/src/mainopt.cpp
-@@ -81,5 +81,5 @@
+@@ -85,5 +85,5 @@
  INT_PTR CALLBACK Mode_Prompt_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc == 0) {
  		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
-@@ -110,5 +110,5 @@
+@@ -114,5 +114,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
-+	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
- 	void __fastcall EndDialog(HWND window);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, LPARAM extra);
+ 	void __fastcall End_Dialog(HWND window);
  }
-@@ -287,5 +287,5 @@
+@@ -291,5 +291,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
- char const * DAT_0082A248[3] = {
-@@ -310,5 +310,5 @@
+ char const * Main_Options_Detail_Level_Labels[OptionsClass::MAX_DETAIL_SETTING] = {
+@@ -323,5 +323,5 @@
  	static int _mode_count = 0;
  	static bool _initialized = false;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc == 0) {
  		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
-@@ -510,5 +510,5 @@
+@@ -523,5 +523,5 @@
  	char addr_string[32];
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
-@@ -903,5 +903,5 @@
+@@ -916,5 +916,5 @@
  INT_PTR CALLBACK Confirm_Mode_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc == 0) {
  		int * result = (int *)GetWindowLongPtr(window, DWLP_USER);
-@@ -949,5 +949,5 @@
+@@ -962,5 +962,5 @@
  	static bool _initialized = true;
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return(rc);
 --- a/src/mapgen.cpp
 +++ b/src/mapgen.cpp
-@@ -135,5 +135,5 @@
+@@ -146,5 +146,5 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -3174,5 +3174,5 @@
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -3192,5 +3192,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
- char FUN_006067A0(HWND dialog);
-@@ -3183,5 +3183,5 @@
+ char Get_Skip_Draw(HWND dialog);
+@@ -3203,5 +3203,5 @@
  	static int _unused = -1;
  
--	BOOL result = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (result) {
  		return(result);
 --- a/src/modemgst.cpp
 +++ b/src/modemgst.cpp
-@@ -47,5 +47,5 @@
+@@ -49,5 +49,5 @@
  void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
  
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x005B47A0 SYMBOL
-@@ -148,5 +148,5 @@
+@@ -150,5 +150,5 @@
  INT_PTR CALLBACK Modem_Guest_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
 --- a/src/modemhst.cpp
 +++ b/src/modemhst.cpp
-@@ -49,5 +49,5 @@
+@@ -51,5 +51,5 @@
  void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
  
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x005B75D0 SYMBOL
-@@ -171,5 +171,5 @@
+@@ -173,5 +173,5 @@
  INT_PTR CALLBACK Modem_Host_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc != 0) {
 --- a/src/mpbattle.cpp
@@ -2076,15 +2068,15 @@
 @@ -70,5 +70,5 @@
  
  // FUNCTION: GAMEMD 0x005C0ED0
--bool MultiplayerGameMode::vt_entry_5C(unsigned a, unsigned b, unsigned c)
-+bool MultiplayerGameMode::vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c)
+-bool MultiplayerGameMode::AddCampaignScore(unsigned map_index, unsigned time, unsigned scores)
++bool MultiplayerGameMode::AddCampaignScore(unsigned map_index, unsigned time, std::uintptr_t scores)
  {
  	return(true);
 @@ -82,5 +82,5 @@
  
  // FUNCTION: GAMEMD 0x005C0EF0
--void MultiplayerGameMode::vt_entry_74(unsigned a, unsigned b)
-+void MultiplayerGameMode::vt_entry_74(unsigned a, std::uintptr_t b)
+-void MultiplayerGameMode::DecodeCampaignOptions(unsigned version, unsigned text)
++void MultiplayerGameMode::DecodeCampaignOptions(unsigned version, std::uintptr_t text)
  {
  }
 --- a/src/mpcoop.cpp
@@ -2092,59 +2084,59 @@
 @@ -506,5 +506,5 @@
  
  // FUNCTION: GAMEMD 0x005C2100
--bool MPCooperative::vt_entry_5C(unsigned a, unsigned b, unsigned c)
-+bool MPCooperative::vt_entry_5C(unsigned a, unsigned b, std::uintptr_t c)
+-bool MPCooperative::AddCampaignScore(unsigned map_index, unsigned time, unsigned scores)
++bool MPCooperative::AddCampaignScore(unsigned map_index, unsigned time, std::uintptr_t scores)
  {
  	if (Current == NULL) {
 @@ -785,5 +785,5 @@
  
  // FUNCTION: GAMEMD 0x005C2A60
--void MPCooperative::vt_entry_74(unsigned a, unsigned b)
-+void MPCooperative::vt_entry_74(unsigned a, std::uintptr_t b)
+-void MPCooperative::DecodeCampaignOptions(unsigned version, unsigned text)
++void MPCooperative::DecodeCampaignOptions(unsigned version, std::uintptr_t text)
  {
- 	if (a != 1) {
+ 	if (version != 1) {
 --- a/src/mplayer.cpp
 +++ b/src/mplayer.cpp
 @@ -21,5 +21,5 @@
  #include "geometry.h"
  
--namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
-+namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+-namespace OwnerDraw { int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace OwnerDraw { LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
  
  // SYNTHETIC: GAMEMD 0x005C5E70 SYMBOL
 @@ -55,5 +55,5 @@
  INT_PTR CALLBACK Surrender_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
 --- a/src/mpscore.cpp
 +++ b/src/mpscore.cpp
-@@ -60,5 +60,5 @@
- void __fastcall FUN_0072EAD0(Surface * surface, Rect const * rect);
+@@ -62,5 +62,5 @@
+ void __fastcall Draw_Multiplayer_Score_Screen(Surface * surface, Rect const * rect);
  void __fastcall Update_Visible_Surface(bool flip_mouse, Surface *surface, Rect *rect);
--int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
-+INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
- INT_PTR CALLBACK FUN_005C9B10(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-int __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
+ INT_PTR CALLBACK MPScore_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  
-@@ -209,5 +209,5 @@
+@@ -211,5 +211,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  #include "windlg.h"
-@@ -240,5 +240,5 @@
+@@ -242,5 +242,5 @@
  	HWND item;
  	int i;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return rc;
 --- a/src/mpsiege.cpp
 +++ b/src/mpsiege.cpp
-@@ -184,5 +184,5 @@
+@@ -185,5 +185,5 @@
  
  // FUNCTION: GAMEMD 0x005CAAC0
 -bool MultiplayerSiege::SpawnBaseUnits(HouseClass * house, unsigned unused)
@@ -2281,34 +2273,34 @@
  	bool failed = false;
 --- a/src/msgbox.cpp
 +++ b/src/msgbox.cpp
-@@ -20,8 +20,8 @@
+@@ -22,8 +22,8 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  
-@@ -107,5 +107,5 @@
+@@ -109,5 +109,5 @@
  INT_PTR CALLBACK Message_Box_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == FALSE) {
 --- a/src/multiplayer.cpp
 +++ b/src/multiplayer.cpp
-@@ -593,5 +593,5 @@
+@@ -596,5 +596,5 @@
  			if (!Is_Observer(house)) {
  				amount = credits;
 -				if (!SpawnBaseUnits(house, (unsigned)&amount)) {
 +				if (!SpawnBaseUnits(house, (std::uintptr_t)&amount)) {
  					return(false);
  				}
-@@ -616,5 +616,5 @@
+@@ -619,5 +619,5 @@
  
  // FUNCTION: GAMEMD 0x005D7030
 -bool MultiplayerGameMode::SpawnBaseUnits(HouseClass * house, unsigned unused)
@@ -2317,38 +2309,38 @@
  	if (!Session.Options.Bases) {
 --- a/src/multiplayerteam2.cpp
 +++ b/src/multiplayerteam2.cpp
-@@ -149,5 +149,5 @@
+@@ -151,5 +151,5 @@
  	unsigned short product_id;
  	int packet_len;
 -	int id;
 +	unsigned int id;
  
- 	CDTimerClass<SystemTimerClass> timeout(60);
-@@ -161,5 +161,5 @@
+ 	CDTimerClass<SystemTimerClass> timeout(TIMER_SECOND);
+@@ -163,5 +163,5 @@
  			peek_packet = 0;
  		}
--		if (Ipx.Global_Channel_Op(peek_packet, (int)&packet, (int)&packet_len, (int)&address, (int)&product_id, (int)&id)) {
-+		if (Ipx.Global_Channel_Op(peek_packet, &packet, &packet_len, &address, &product_id, &id)) {
- 			if (product_id == 0xaa04 && packet.Command == NET_MANGLER_RESPONSE) {
+-		if (Ipx.Peek_Global_Message(peek_packet, (int)&packet, (int)&packet_len, (int)&address, (int)&product_id, (int)&id)) {
++		if (Ipx.Peek_Global_Message(peek_packet, &packet, &packet_len, &address, &product_id, &id)) {
+ 			if (product_id == IPXGlobalConnClass::COMMAND_AND_CONQUER4 && packet.Command == NET_MANGLER_RESPONSE) {
  				int original_port = packet.ManglerData.OriginalPortNumber;
 --- a/src/netshare.cpp
 +++ b/src/netshare.cpp
-@@ -1123,5 +1123,5 @@
- 						DebugString("Setting Campaign info for Mode %d: %s\n", m, FUN_007350C0(MultiplayerGameMode::Get(m)->UIName.text()));
- 						if (MultiplayerGameMode::Get(m)->vt_entry_58(index, picks, map, mapname)) {
--							MultiplayerGameMode::Get(m)->vt_entry_5C(a, b, (unsigned)stats);
-+							MultiplayerGameMode::Get(m)->vt_entry_5C(a, b, (std::uintptr_t)stats);
+@@ -1150,5 +1150,5 @@
+ 						DebugString("Setting Campaign info for Mode %d: %s\n", m, Wide_To_Narrow(MultiplayerGameMode::Get(m)->UIName.text()));
+ 						if (MultiplayerGameMode::Get(m)->SetCampaignInfo(index, picks, map, mapname)) {
+-							MultiplayerGameMode::Get(m)->AddCampaignScore(a, b, (unsigned)stats);
++							MultiplayerGameMode::Get(m)->AddCampaignScore(a, b, (std::uintptr_t)stats);
  						}
  					}
-@@ -1136,5 +1136,5 @@
+@@ -1163,5 +1163,5 @@
  							return(false);
  						}
--						MultiplayerGameMode::Get(m)->vt_entry_74(string[1] - '0', (unsigned)&string[2]);
-+						MultiplayerGameMode::Get(m)->vt_entry_74(string[1] - '0', (std::uintptr_t)&string[2]);
+-						MultiplayerGameMode::Get(m)->DecodeCampaignOptions(string[1] - '0', (unsigned)&string[2]);
++						MultiplayerGameMode::Get(m)->DecodeCampaignOptions(string[1] - '0', (std::uintptr_t)&string[2]);
  					}
  				}
-@@ -1451,8 +1451,8 @@
- 				for (i = 0; i < 8; i++) {
+@@ -1478,8 +1478,8 @@
+ 				for (i = 0; i < ARRAY_SIZE(Session.Slots); i++) {
  					if (stricmp(handle, ra2::player::bytes(Session.Slots[i]->Name)) == 0) {
 -						unsigned long net = 0;
 +						std::uint32_t net = 0;
@@ -2358,69 +2350,69 @@
 +						memcpy(node, &address, 4);
  						Session.PlayerLocalAddress[i].Set_Address((unsigned char *)&net, node, 0);
  						token = strtok(NULL, ",:");
-@@ -3394,5 +3394,5 @@
+@@ -3412,5 +3412,5 @@
  
  // FUNCTION: GAMEMD 0x005E9AA0
 -void __fastcall Select_Combo_By_Data(HWND dialog, int id, int data)
 +void __fastcall Select_Combo_By_Data(HWND dialog, int id, LPARAM data)
  {
  	HWND item = GetDlgItem(dialog, id);
-@@ -3414,5 +3414,5 @@
+@@ -3432,5 +3432,5 @@
  		index = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
  	}
 -	int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
 +	LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, index, 0);
- 	return((data == -1) ? NULL : (NodeNameType *)data);
+ 	return((data == CB_ERR) ? NULL : (NodeNameType *)data);
  }
-@@ -4275,5 +4275,5 @@
+@@ -4287,5 +4287,5 @@
  		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
  		NodeNameType * node = (NodeNameType *)SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
 -		if ((int)node != -1 && node && node != LobbyOpenEntry && node != LobbyClosedEntry && node != LobbyObserverEntry && node != LobbyWaitingEntry) {
 +		if ((std::intptr_t)node != -1 && node && node != LobbyOpenEntry && node != LobbyClosedEntry && node != LobbyObserverEntry && node != LobbyWaitingEntry) {
- 			FUN_005EC9F0(dialog, id, node, false);
- 		} else if (i != DAT_008316A4) {
-@@ -4440,5 +4440,5 @@
+ 			Set_Slot_Node(dialog, id, node, SLOT_NOTIFY_NONE);
+ 		} else if (i != LobbyObserverSlot) {
+@@ -4452,5 +4452,5 @@
  		int id = Slot_Control_Id(i);
  		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
 -		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
 +		LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
  		NodeNameType * node;
- 		if (data == -1) {
-@@ -4506,5 +4506,5 @@
+ 		if (data == CB_ERR) {
+@@ -4518,5 +4518,5 @@
  				node = LobbyClosedEntry;
  			}
 -			Select_Combo_By_Data(dialog, id, (int)node);
 +			Select_Combo_By_Data(dialog, id, (LPARAM)node);
  		}
  	} else if (wanted == LobbyObserverEntry) {
-@@ -4513,5 +4513,5 @@
+@@ -4525,5 +4525,5 @@
  			if (i != slot && Is_AI_Entry(Session.Slots[i])) {
  				int other = Slot_Control_Id(i);
 -				Select_Combo_By_Data(dialog, other, (int)LobbyClosedEntry);
 +				Select_Combo_By_Data(dialog, other, (LPARAM)LobbyClosedEntry);
- 				FUN_005EC9F0(dialog, other, LobbyClosedEntry, 0);
+ 				Set_Slot_Node(dialog, other, LobbyClosedEntry, SLOT_NOTIFY_NONE);
  				booted = true;
-@@ -4671,5 +4671,5 @@
+@@ -4683,5 +4683,5 @@
  		int id = Slot_Control_Id(i);
  		int selected = SendDlgItemMessage(dialog, id, CB_GETCURSEL, 0, 0);
 -		int data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
 +		LRESULT data = SendDlgItemMessage(dialog, id, CB_GETITEMDATA, selected, 0);
  		NodeNameType * node;
- 		if (data == -1) {
+ 		if (data == CB_ERR) {
 --- a/src/nulldlg.cpp
 +++ b/src/nulldlg.cpp
 @@ -34,5 +34,5 @@
  void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
  
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x005EF2D0 SYMBOL
 @@ -255,5 +255,5 @@
  {
  	int *retval;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc == 0) {
  		switch (message) {
 @@ -391,5 +391,5 @@
@@ -2432,14 +2424,14 @@
  		NullModem.Send_Message(&SendPacket, sizeof(SendPacket), 1);
 --- a/src/object.cpp
 +++ b/src/object.cpp
-@@ -742,5 +742,5 @@
+@@ -744,5 +744,5 @@
  
  // FUNCTION: GAMEMD 0x005F5320
 -RadioMessageType ObjectClass::Receive_Message(RadioClass *, RadioMessageType message, int & )
 +RadioMessageType ObjectClass::Receive_Message(RadioClass *, RadioMessageType message, std::intptr_t & )
  {
  	switch (message) {
-@@ -1100,5 +1100,5 @@
+@@ -1102,5 +1102,5 @@
  		Swizzle_Pointer(&Tag);
  		Swizzle_Pointer(&AttachedBomb);
 -		Swizzle_Pointer((void **)&unknown_18);
@@ -2451,259 +2443,118 @@
 @@ -35,5 +35,5 @@
  #include "stringtable.h"
  
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x005FA0D0 SYMBOL
-@@ -472,5 +472,5 @@
+@@ -473,5 +473,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
- 	void __fastcall GetKeyboardKeyString(unsigned short key, wchar_t * buffer);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ 	void __fastcall Build_Hotkey_String(unsigned short key, wchar_t * buffer);
  }
-@@ -500,5 +500,5 @@
+@@ -506,5 +506,5 @@
  	static int current_selection = -1;
  
--	int result = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+-	int result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (result) {
  		return(result);
 --- a/src/ownrdraw.cpp
 +++ b/src/ownrdraw.cpp
-@@ -373,5 +373,5 @@
+@@ -409,5 +409,5 @@
  unsigned int Hash_CtrlMsg(OwnerDraw::CtrlMsgData &key)
  {
 -	return((unsigned int)((int)key.message * (int)key.window));
 +	return((unsigned int)((int)key.message * (std::uintptr_t)key.window));
  }
  
-@@ -1475,5 +1475,5 @@
+@@ -1513,5 +1513,5 @@
  
  // FUNCTION: GAMEMD 0x00603810
--int FUN_00603810(HWND dialog, HWND control)
-+Surface *FUN_00603810(HWND dialog, HWND control)
+-int Control_Image(HWND dialog, HWND control)
++Surface *Control_Image(HWND dialog, HWND control)
  {
  	OwnerDraw::WinData *data = NULL;
-@@ -4291,5 +4291,5 @@
- 		if (!animated) {
- 			if (data->image == NULL) {
--				data->image = (Surface *)FUN_00603810(parent, window);
-+				data->image = FUN_00603810(parent, window);
- 			}
- 		} else {
-@@ -5074,82 +5074,81 @@
- 		return;
- 	}
--	char *p = (char *)data;
--	int type = *(int *)(p + 0x6c);
-+	int type = data->DialogID;
- 	if (type == 0x94) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072DAE0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FA6C;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA6C;
-+		data->StaticShapeDrawer = FUN_0072DAE0();
-+		data->DialogBackground = DAT_00B0FA6C;
-+		data->DialogBackgroundEx = DAT_00B0FA6C;
- 	} else if (type == 0x103) {
--		*(int *)(p + 0x74) = (int)FUN_0072D450();
--		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
--		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
-+		data->StaticShapeDrawer = FUN_0072D450();
-+		data->DialogBackground = DAT_00B0FB34;
-+		data->DialogBackgroundEx = DAT_00B0FB34;
- 	} else if (type == 0x108) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072D820();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB1C;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB1C;
-+		data->StaticShapeDrawer = FUN_0072D820();
-+		data->DialogBackground = DAT_00B0FB1C;
-+		data->DialogBackgroundEx = DAT_00B0FB1C;
- 	} else if (type == 0xbc6) {
--		*(int *)(p + 0x74) = (int)FUN_0072D450();
--		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
--		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
-+		data->StaticShapeDrawer = FUN_0072D450();
-+		data->DialogBackground = DAT_00B0FB34;
-+		data->DialogBackgroundEx = DAT_00B0FB34;
- 	} else if (type == 0xbc7) {
--		*(int *)(p + 0x74) = (int)FUN_0072D450();
--		*(int *)(p + 0xe0) = (int)DAT_00B0FB34;
--		*(int *)(p + 0xe4) = (int)DAT_00B0FB34;
-+		data->StaticShapeDrawer = FUN_0072D450();
-+		data->DialogBackground = DAT_00B0FB34;
-+		data->DialogBackgroundEx = DAT_00B0FB34;
- 	} else if (type == 0x6b) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072D210();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FAB8;
-+		data->StaticShapeDrawer = FUN_0072D210();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FAB8;
- 	} else if (type == 0x102 || type == 0xbc || type == 0xbd || type == 0xc2 || type == 0xc9) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072D030();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA18;
-+		data->StaticShapeDrawer = FUN_0072D030();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA18;
- 	} else if (type == 0x113) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072CE50();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FAAC;
-+		data->StaticShapeDrawer = FUN_0072CE50();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FAAC;
- 	} else if (type == 0x114) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072CAB0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA60;
-+		data->StaticShapeDrawer = FUN_0072CAB0();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA60;
- 	} else if (type == 0x10e || type == 0x11c) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072C8D0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0F9E8;
-+		data->StaticShapeDrawer = FUN_0072C8D0();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0F9E8;
- 	} else if (type == 0x10f || type == 0x11d) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072C6F0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB0C;
-+		data->StaticShapeDrawer = FUN_0072C6F0();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FB0C;
- 	} else if (type == 0xe6 || type == 0xf3 || type == 0xf4) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072C510();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA64;
-+		data->StaticShapeDrawer = FUN_0072C510();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA64;
- 	} else if (type == 0xe7) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072C330();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA30;
-+		data->StaticShapeDrawer = FUN_0072C330();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA30;
- 	} else if (type == 0x116) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072C150();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA4C;
-+		data->StaticShapeDrawer = FUN_0072C150();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA4C;
- 	} else if (type == 0x117) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072BF70();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA9C;
-+		data->StaticShapeDrawer = FUN_0072BF70();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA9C;
- 	} else if (type == 0x112) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072BD90();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA98;
-+		data->StaticShapeDrawer = FUN_0072BD90();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA98;
- 	} else if (type == 0x2bc) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072BBB0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB2C;
-+		data->StaticShapeDrawer = FUN_0072BBB0();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FB2C;
- 	} else if (type == 0xd6) {
--		*(ConvertClass **)(p + 0x74) = FUN_0072B9D0();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FB54;
-+		data->StaticShapeDrawer = FUN_0072B9D0();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FB54;
- 	} else {
--		*(int *)(p + 0x74) = (int)FUN_0072E280();
--		*(SHPStruct **)(p + 0xe0) = DAT_00B0FB50;
--		*(SHPStruct **)(p + 0xe4) = DAT_00B0FA04;
-+		data->StaticShapeDrawer = FUN_0072E280();
-+		data->DialogBackground = DAT_00B0FB50;
-+		data->DialogBackgroundEx = DAT_00B0FA04;
- 	}
- }
-@@ -5173,12 +5172,12 @@
- void __fastcall FUN_0052B9B0(HWND dialog);
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
+@@ -4334,5 +4334,5 @@
+ 			if (!animated) {
+ 				if (data->image == NULL) {
+-					data->image = (Surface *)Control_Image(parent, window);
++					data->image = Control_Image(parent, window);
+ 				}
+ 			} else {
+@@ -5230,12 +5230,12 @@
+ void __fastcall Show_Title_Movie(HWND dialog);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
  }
  
  // FUNCTION: GAMEMD 0x0060D380
--int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus)
+-int __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus)
 -{
 -	int result;
-+INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus)
++INT_PTR __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus)
 +{
 +	INT_PTR result;
- 	HWND dialog = UI::BeginDialog(resource, proc, 0);
+ 	HWND dialog = OwnerDraw::Begin_Dialog(resource, proc, 0);
  	result = 0;
-@@ -5342,5 +5341,5 @@
+@@ -5399,5 +5399,5 @@
  		max_top = item_count - (client.bottom - client.top) / item_height;
  		if (data) {
 -			if ((unsigned int)data->attachedWindow > 1) {
 +			if ((std::uintptr_t)data->attachedWindow > 1) {
  				SCROLLINFO info;
- 				info.fMask = 5;
-@@ -7495,5 +7494,5 @@
+ 				info.fMask = SIF_RANGE | SIF_POS;
+@@ -7559,5 +7559,5 @@
  		data->textLimit = wparam;
  		if (wparam) {
 -			data->editText->truncate(wparam);
 +			data->editText->truncate(static_cast<unsigned>(wparam));
  		}
- 	} else if (message == WM_USER + 181 || message == WM_USER + 179 || message == WM_GETTEXTLENGTH) {
-@@ -8920,5 +8919,5 @@
+ 	} else if (message == OD_GETTEXT || message == OD_GETTEXTW || message == WM_GETTEXTLENGTH) {
+@@ -8987,5 +8987,5 @@
  			WNDPROC item_proc = Find_Original_Proc(owner);
  			_buffer[0] = 0;
--			int item = CallWindowProc(item_proc, owner, 0x199, sel, 0);
-+			LRESULT item = CallWindowProc(item_proc, owner, 0x199, sel, 0);
- 			if (item == -1 || item == 0) {
+-			int item = CallWindowProc(item_proc, owner, LB_GETITEMDATA, sel, 0);
++			LRESULT item = CallWindowProc(item_proc, owner, LB_GETITEMDATA, sel, 0);
+ 			if (item == LB_ERR || item == 0) {
  				item = CallWindowProc(item_proc, owner, CB_GETITEMDATA, sel, 0);
-@@ -9019,5 +9018,5 @@
+@@ -9086,5 +9086,5 @@
  		needs_scrollbar = (count * item_height > client_rect.bottom - client_rect.top);
  		max_position = count - (client_rect.bottom - client_rect.top) / item_height;
 -		if ((unsigned int)data->attachedWindow > 1) {
 +		if ((std::uintptr_t)data->attachedWindow > 1) {
  			SCROLLINFO info;
  			info.fMask = SIF_RANGE | SIF_POS;
-@@ -9577,5 +9576,5 @@
+@@ -9644,5 +9644,5 @@
  
  		case WM_SIZE: {
 -			if ((int)data->attachedWindow > 1) {
 +			if ((std::uintptr_t)data->attachedWindow > 1) {
  				parent = GetParent(window);
  				RECT parent_display;
-@@ -11931,7 +11930,7 @@
+@@ -11994,7 +11994,7 @@
  
  // FUNCTION: GAMEMD 0x00622650
--HWND __fastcall UI::BeginDialog(int resource, DLGPROC proc, int param)
+-HWND __fastcall OwnerDraw::Begin_Dialog(int resource, DLGPROC proc, int param)
 -{
 -	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource((LPCSTR)(int)MAKEINTRESOURCE(resource), RT_DIALOG);
-+HWND __fastcall UI::BeginDialog(int resource, DLGPROC proc, LPARAM param)
++HWND __fastcall OwnerDraw::Begin_Dialog(int resource, DLGPROC proc, LPARAM param)
 +{
 +	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource(MAKEINTRESOURCE(resource), RT_DIALOG);
  	if (templ == NULL) {
  		return NULL;
-@@ -11945,5 +11944,5 @@
+@@ -12008,5 +12008,5 @@
  	struct {
  		unsigned short id;
 -		int param;
 +		LPARAM param;
  	} init;
  	init.id = (unsigned short)resource;
-@@ -11957,10 +11956,10 @@
+@@ -12020,10 +12020,10 @@
  
  	g_Dialogs[index].handle = dialog;
 -	g_Dialogs[index].id = (int)MAKEINTRESOURCE(resource);
@@ -2716,187 +2567,194 @@
 +	g_TopWindowID = (unsigned short)resource;
  	return dialog;
  }
-@@ -12061,8 +12060,8 @@
+@@ -12124,8 +12124,8 @@
  
  
--namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
-+namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+-namespace OwnerDraw { int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace OwnerDraw { LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
  
  // FUNCTION: GAMEMD 0x00622B50
--int __fastcall UI::StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
-+LRESULT __fastcall UI::StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+-int __fastcall OwnerDraw::Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
++LRESULT __fastcall OwnerDraw::Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
  	switch (message) {
-@@ -12111,5 +12110,5 @@
+@@ -12174,5 +12174,5 @@
  		case WM_CTLCOLORSCROLLBAR:
  		case WM_CTLCOLORSTATIC:
 -			return (int)GetStockObject(BLACK_BRUSH);
 +			return (INT_PTR)GetStockObject(BLACK_BRUSH);
  
  		case WM_NCHITTEST: {
-@@ -12208,5 +12207,5 @@
+@@ -12271,5 +12271,5 @@
  }
  
--namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
-+namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+-namespace OwnerDraw { int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace OwnerDraw { LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
  
  // FUNCTION: GAMEMD 0x00623230
-@@ -12390,5 +12389,5 @@
+@@ -12453,5 +12453,5 @@
  
- INT_PTR CALLBACK FUN_00623DA0(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
-+namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+ INT_PTR CALLBACK Prompt_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-namespace OwnerDraw { int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace OwnerDraw { LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
  
  namespace OwnerDraw {
-@@ -12581,5 +12580,5 @@
- INT_PTR CALLBACK FUN_00623DA0(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+@@ -12644,5 +12644,5 @@
+ INT_PTR CALLBACK Prompt_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int handled = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+-	int handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (handled) {
  		return handled;
-@@ -12755,5 +12754,5 @@
+@@ -12818,5 +12818,5 @@
  int __fastcall Run_Dialog_Control(int resource, DLGPROC proc, OwnerDraw::DialogControl *control)
  {
--	HWND dialog = UI::BeginDialog(resource, proc, (int)control);
-+	HWND dialog = UI::BeginDialog(resource, proc, (LPARAM)control);
+-	HWND dialog = OwnerDraw::Begin_Dialog(resource, proc, (int)control);
++	HWND dialog = OwnerDraw::Begin_Dialog(resource, proc, (LPARAM)control);
  	if (dialog == NULL) {
  		control->F1(NULL, 0);
 --- a/src/phoneed.cpp
 +++ b/src/phoneed.cpp
 @@ -34,5 +34,5 @@
  wchar_t * __fastcall wcstrim(wchar_t * buffer);
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  extern int __cdecl Phone_Compare(const void *p1, const void *p2);
 @@ -54,5 +54,5 @@
  INT_PTR CALLBACK Phone_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  INT_PTR CALLBACK Edit_Phone_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x00630980 SYMBOL
 @@ -123,5 +123,5 @@
  	HWND handle;
  
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
 --- a/src/planmgr.cpp
 +++ b/src/planmgr.cpp
-@@ -1455,5 +1455,5 @@
- bool DAT_00AC4CD0;
- bool DAT_00AC4CC8;
--int DAT_00AC4C3C;
-+std::intptr_t DAT_00AC4C3C;
- bool DAT_00AC4C08;
- void __fastcall FUN_006DA740(Tactical * tactical);
-@@ -2036,5 +2036,5 @@
+@@ -1463,5 +1463,5 @@
+ bool PlanningSelectionHandled;
+ bool PlanningLoopSelectionHandled;
+-int PlanningRejectedHoverAddress;
++std::intptr_t PlanningRejectedHoverAddress;
+ bool PlanningRefusalMessageShown;
+ void __fastcall Unselect_All_Objects(Tactical * tactical);
+@@ -2051,5 +2051,5 @@
  
- extern bool DAT_00AC4CB0;
--extern int DAT_00AC4C3C;
-+extern std::intptr_t DAT_00AC4C3C;
- extern bool DAT_00AC4C08;
+ extern bool PlanningMouseIsDown;
+-extern int PlanningRejectedHoverAddress;
++extern std::intptr_t PlanningRejectedHoverAddress;
+ extern bool PlanningRefusalMessageShown;
  int __fastcall Planning_Selection_Node_State(PlanningNodeClass * node);
-@@ -2065,5 +2065,5 @@
+@@ -2080,5 +2080,5 @@
  					&& Planning_Selection_Node_State(node) == -1) {
  				} else {
--					DAT_00AC4C3C = (int)node;
-+					DAT_00AC4C3C = (std::intptr_t)node;
- 					node = 0;
+-					PlanningRejectedHoverAddress = (int)node;
++					PlanningRejectedHoverAddress = (std::intptr_t)node;
+ 					node = NULL;
  				}
-@@ -3177,5 +3177,5 @@
+@@ -3208,5 +3208,5 @@
  
  
 -extern "C" __declspec(dllimport) unsigned long __stdcall timeGetTime(void);
 +extern "C" __declspec(dllimport) DWORD __stdcall timeGetTime(void);
- bool DAT_00836880[16] = {
+ bool PlanningDashPattern[16] = {
  	true, true, true, true, false, false, false, false, true, true, true, true, false, false, false, false,
 --- a/src/progress.cpp
 +++ b/src/progress.cpp
-@@ -199,5 +199,5 @@
- 		if (Buffer != 0) {
- 			if (background != 0) {
+@@ -204,5 +204,5 @@
+ 		if (Buffer != NULL) {
+ 			if (background != NULL) {
 -				Background = (int)background;
 +				Background = (std::intptr_t)background;
  				Load_Title_Page(background, false);
  			}
-@@ -535,5 +535,5 @@
+@@ -540,5 +540,5 @@
  		Fill_Notice(data, before, Get_Current_Progress());
- 		if (Callback != 0 && IsActive) {
--			Callback->INoticeSink_Unknown(0x11AE, (DWORD)data);
-+			Callback->INoticeSink_Unknown(0x11AE, (DWORD_PTR)data);
+ 		if (Callback != NULL && IsActive) {
+-			Callback->Handle_Notification(NOTICE_LOAD_PROGRESS, (DWORD)data);
++			Callback->Handle_Notification(NOTICE_LOAD_PROGRESS, (DWORD_PTR)data);
  		}
- 		if (Dialog != 0) {
-@@ -566,5 +566,5 @@
+ 		if (Dialog != NULL) {
+@@ -571,5 +571,5 @@
  	Fill_Notice(data, before, Get_Current_Progress());
- 	if (Callback != 0) {
--		Callback->INoticeSink_Unknown(0x11AE, (DWORD)data);
-+		Callback->INoticeSink_Unknown(0x11AE, (DWORD_PTR)data);
+ 	if (Callback != NULL) {
+-		Callback->Handle_Notification(NOTICE_LOAD_PROGRESS, (DWORD)data);
++		Callback->Handle_Notification(NOTICE_LOAD_PROGRESS, (DWORD_PTR)data);
  	}
  }
 --- a/src/queue.cpp
 +++ b/src/queue.cpp
-@@ -2165,5 +2165,5 @@
+@@ -2170,5 +2170,5 @@
  		case WM_CTLCOLORSCROLLBAR:
  		case WM_CTLCOLORSTATIC:
 -			return((BOOL)GetStockObject(BLACK_BRUSH));
 +			return((INT_PTR)GetStockObject(BLACK_BRUSH));
  
- 		case 0x497: {
+ 		case OD_SUBCLASSED: {
 --- a/src/radar.cpp
 +++ b/src/radar.cpp
-@@ -823,7 +823,7 @@
+@@ -840,7 +840,7 @@
  	ToolTip tip;
- 	tip.ID = 242;
+ 	tip.ID = BUTTON_BRIEFING;
 -	tip.Text = (int)"Tip:BriefingButton";
 +	tip.Text = (std::intptr_t)"Tip:BriefingButton";
  	if (Session.Type != GAME_NORMAL) {
 -		tip.Text = (int)"Tip:DiplomacyButton";
 +		tip.Text = (std::intptr_t)"Tip:DiplomacyButton";
  	}
- 	tip.Region.X = RadarStatics::DAT_00B04978.X;
-@@ -835,5 +835,5 @@
+ 	tip.Region.X = RadarStatics::BriefingButton.X;
+@@ -852,5 +852,5 @@
  
- 	tip.ID = 243;
+ 	tip.ID = BUTTON_OPTIONS;
 -	tip.Text = (int)"Tip:OptionsButton";
 +	tip.Text = (std::intptr_t)"Tip:OptionsButton";
- 	tip.Region.X = RadarStatics::DAT_00B04910.X;
- 	tip.Region.Y = RadarStatics::DAT_00B04910.Y;
-@@ -1272,5 +1272,5 @@
+ 	tip.Region.X = RadarStatics::OptionsButton.X;
+ 	tip.Region.Y = RadarStatics::OptionsButton.Y;
+@@ -1289,5 +1289,5 @@
  int RadarTrackingStruct::Hash_Old(RadarTrackingStruct const & s)
  {
 -	return(((unsigned int)s.Object) + 251 * s.Position.X);
 +	return(static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(s.Object)) + 251 * s.Position.X);
  }
  
-@@ -2124,5 +2124,5 @@
+@@ -2100,5 +2100,5 @@
+ namespace OwnerDraw
+ {
+-int Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++LRESULT Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ }
+ void Request_Alliance(int);
+@@ -2141,5 +2141,5 @@
  INT_PTR CALLBACK Diplomacy_Dialog_Proc(HWND dialog, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int handled = UI::StandardWndProc(dialog, message, wparam, lparam);
-+	LRESULT handled = UI::StandardWndProc(dialog, message, wparam, lparam);
+-	int handled = OwnerDraw::Default_Dialog_Proc(dialog, message, wparam, lparam);
++	LRESULT handled = OwnerDraw::Default_Dialog_Proc(dialog, message, wparam, lparam);
  	if (handled) {
  		return handled;
-@@ -2368,5 +2368,5 @@
+@@ -2385,5 +2385,5 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
 --- a/src/radio.cpp
 +++ b/src/radio.cpp
-@@ -65,5 +65,5 @@
+@@ -66,5 +66,5 @@
  
  // FUNCTION: GAMEMD 0x0065A820
 -RadioMessageType RadioClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
 +RadioMessageType RadioClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
  {
  	if (message != Old[0]) {
-@@ -97,5 +97,5 @@
+@@ -98,5 +98,5 @@
  
  // FUNCTION: GAMEMD 0x0065A970
 -RadioMessageType RadioClass::Transmit_Message(RadioMessageType message, int & param, RadioClass * to)
@@ -2907,58 +2765,58 @@
 +++ b/src/restate.cpp
 @@ -59,6 +59,6 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool __fastcall Updated(void);
-@@ -112,5 +112,5 @@
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool __fastcall Dialog_Message_Handler(void);
+@@ -114,5 +114,5 @@
  INT_PTR CALLBACK Restate_Mission_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return rc;
 --- a/src/rocket2.cpp
 +++ b/src/rocket2.cpp
-@@ -67,5 +67,5 @@
+@@ -77,5 +77,5 @@
  	unsigned char Command;
  	signed char ID;
 -	unsigned long Address;
 +	std::uint32_t Address;
  	unsigned char Pad[0x3F8];
  };
-@@ -153,5 +153,5 @@
+@@ -163,5 +163,5 @@
  					NetNodeType node;
  					Session.Players[j]->Address.Get_Address(net, node);
 -					entry->Address = *(unsigned long *)node;
 +					memcpy(&entry->Address, node, 4);
  					entry->Port = Session.PlayerPorts[j];
  					break;
-@@ -180,5 +180,5 @@
+@@ -190,5 +190,5 @@
  	address->Get_Address(net, node);
  	for (int i = 0; i < ConnectionList.Count(); i++) {
 -		if (*(unsigned long *)node == ConnectionList[i]->Address) {
 +		if (memcmp(node, &ConnectionList[i]->Address, 4) == 0) {
  			mask = ConnectionList[i]->Mask;
  			break;
-@@ -298,5 +298,5 @@
+@@ -308,5 +308,5 @@
  				NetNodeType node;
  				memset(node, 0, sizeof(node));
--				*(unsigned long *)node = RouterMessage.Address;
-+				memcpy(node, &RouterMessage.Address, 4);
+-				*(unsigned long *)node = LobbyMessageBuffer.Address;
++				memcpy(node, &LobbyMessageBuffer.Address, 4);
  				IPXAddressClass new_address;
  				new_address.Set_Address(net, node, 0);
-@@ -316,5 +316,5 @@
+@@ -326,5 +326,5 @@
  	for (int i = 0; i < ConnectionList.Count(); i++) {
  		if (ConnectionList[i]->ID == id) {
 -			ConnectionList[i]->Address = *(unsigned long *)node;
 +			memcpy(&ConnectionList[i]->Address, node, 4);
  			break;
  		}
-@@ -334,7 +334,7 @@
+@@ -344,7 +344,7 @@
  	for (int i = 0; i < ConnectionList.Count(); i++) {
  		if (stricmp(ConnectionList[i]->Name, name) == 0) {
 -			NetNodeType found;
@@ -2988,151 +2846,151 @@
 --- a/src/serialed.cpp
 +++ b/src/serialed.cpp
 @@ -38,5 +38,5 @@
- #define ComboBox_GetLBText(h, i, s) ((int)SendMessage((h), 0x4bd, (i), (LPARAM)(s)))
+ #define ComboBox_GetLBText(h, i, s) ((int)SendMessage((h), OD_COMBOGETTEXT, (i), (LPARAM)(s)))
  
--namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
-+namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param); }
+-namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
++namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param); }
  
  // SYNTHETIC: GAMEMD 0x006954C0 SYMBOL
 @@ -125,5 +125,5 @@
  INT_PTR CALLBACK Com_Settings_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc != 0) {
  		return(rc);
 --- a/src/session.cpp
 +++ b/src/session.cpp
-@@ -1924,5 +1924,5 @@
+@@ -1929,5 +1929,5 @@
  
  	for (NodeNameType ** slot = Session.Slots;
--		 (int)slot < (int)&Session.Slots[8];
-+		 slot < Session.Slots + 8;
+-		 (int)slot < (int)&Session.Slots[ARRAY_SIZE(Session.Slots)];
++		 slot < Session.Slots + ARRAY_SIZE(Session.Slots);
  		 i++, slot++) {
  		node = *slot;
-@@ -1940,5 +1940,5 @@
+@@ -1945,5 +1945,5 @@
  {
  	int i = 0;
--	for (NodeNameType ** slot = Session.Slots; (int)slot < (int)&Session.Slots[8]; slot++, i++) {
-+	for (NodeNameType ** slot = Session.Slots; slot < Session.Slots + 8; slot++, i++) {
+-	for (NodeNameType ** slot = Session.Slots; (int)slot < (int)&Session.Slots[ARRAY_SIZE(Session.Slots)]; slot++, i++) {
++	for (NodeNameType ** slot = Session.Slots; slot < Session.Slots + ARRAY_SIZE(Session.Slots); slot++, i++) {
  		if (stricmp(name, ra2::player::bytes((*slot)->Name)) == 0) {
  			return i;
 --- a/src/sidebar.cpp
 +++ b/src/sidebar.cpp
-@@ -2791,10 +2791,10 @@
+@@ -2829,10 +2829,10 @@
  		tooltip.Flag = false;
- 		tooltip.ID = 102;
+ 		tooltip.ID = BUTTON_POWER;
 -		tooltip.Text = (int)"TXT_SELL_MODE";
 +		tooltip.Text = (std::intptr_t)"TXT_SELL_MODE";
  		tooltip.Region.Set(Power.X, Power.Y, Power.Width, Power.Height);
  		ToolTips->Remove(tooltip.ID);
  		ToolTips->Add(&tooltip);
- 		tooltip.ID = 101;
+ 		tooltip.ID = BUTTON_REPAIR;
 -		tooltip.Text = (int)"TXT_REPAIR_MODE";
 +		tooltip.Text = (std::intptr_t)"TXT_REPAIR_MODE";
  		tooltip.Region.Set(Repair.X, Repair.Y, Repair.Width, Repair.Height);
  		ToolTips->Remove(tooltip.ID);
 --- a/src/skirmish.cpp
 +++ b/src/skirmish.cpp
-@@ -645,5 +645,5 @@
+@@ -659,5 +659,5 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -730,5 +730,5 @@
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -744,5 +744,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  
-@@ -749,5 +749,5 @@
+@@ -763,5 +763,5 @@
  INT_PTR CALLBACK Skirmish_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	BOOL result = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (result) {
  		return result;
 --- a/src/sounddlg.cpp
 +++ b/src/sounddlg.cpp
-@@ -24,5 +24,5 @@
+@@ -25,5 +25,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -61,7 +61,7 @@
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -62,7 +62,7 @@
  
  // FUNCTION: GAMEMD 0x006B6300
 -BOOL CALLBACK SoundControlsClass::Sound_Option_Dialog_Func(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 +INT_PTR CALLBACK SoundControlsClass::Sound_Option_Dialog_Func(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  
  	if (rc == 0) {
 --- a/src/stlscore.cpp
 +++ b/src/stlscore.cpp
-@@ -59,7 +59,7 @@
- void FUN_0072D350(void);
- void __fastcall FUN_0072E9F0(Surface * surface, Rect const * rect);
--int __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
-+INT_PTR __fastcall FUN_0060D380(int resource, DLGPROC proc, bool focus);
+@@ -62,7 +62,7 @@
+ void Free_Side_Score_Screen_Art(void);
+ void __fastcall Draw_Side_Score_Screen(Surface * surface, Rect const * rect);
+-int __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
++INT_PTR __fastcall Dialog_Box(int resource, DLGPROC proc, bool focus);
  INT_PTR CALLBACK Score_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--namespace UI { int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
-+namespace UI { LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
+-namespace OwnerDraw { int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
++namespace OwnerDraw { LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam); }
  
  // SYNTHETIC: GAMEMD 0x006C8E50 SYMBOL
-@@ -119,5 +119,5 @@
+@@ -120,5 +120,5 @@
  INT_PTR CALLBACK Score_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int handled = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+-	int handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (handled) {
  		return handled;
 --- a/src/streamer.cpp
 +++ b/src/streamer.cpp
-@@ -36,5 +36,5 @@
- int DAT_00AA0444;
- int DAT_00AA0448;
--int * DAT_00AA044C;
-+HWND * DAT_00AA044C;
- int DAT_00AA0450;
- STM_STREAM * DAT_00AA045C;
-@@ -43,5 +43,5 @@
- FILE * DAT_00AA0468;
- int DAT_00AA046C;
--int DAT_00AA0470;
-+HWND DAT_00AA0470;
- int DAT_00AA0474;
- CRITICAL_SECTION DAT_00AA0400;
-@@ -93,7 +93,6 @@
+@@ -82,5 +82,5 @@
+ int AudioFileMode = AUDIO_FILE_CLOSED;
+ int AudioFileReady = 0;
+-int * AudioFileWindows = NULL;
++HWND * AudioFileWindows = NULL;
+ int AudioFileWindowCount = 0;
+ int AudioFileLocksReady = 0;
+@@ -92,5 +92,5 @@
+ FILE * AudioFileStream = NULL;
+ int AudioFileFillFailed = 0;
+-int AudioFileFoundId = 0;
++HWND AudioFileFoundId = nullptr;
+ int AudioFileFoundIndex = 0;
+ int AudioFileHeaderRead = 0;
+@@ -106,7 +106,6 @@
  	if (count > 0) {
  		if (size < 0x2800) size = 0x2800;
--		DAT_00AA044C = new int[count];
-+		DAT_00AA044C = new HWND[count]();
- 		if (DAT_00AA044C) {
--			memset(DAT_00AA044C, 0, count * 4);
- 			DAT_00AA0450 = 0;
- 			DAT_00AA0374 = count;
-@@ -179,5 +178,5 @@
+-		AudioFileWindows = new int[count];
++		AudioFileWindows = new HWND[count]();
+ 		if (AudioFileWindows) {
+-			memset(AudioFileWindows, 0, count * sizeof(HWND));
+ 			AudioFileWindowCount = 0;
+ 			AudioFileWindowSlots = count;
+@@ -192,5 +191,5 @@
  	}
- 	if (DAT_00AA044C) {
--		delete DAT_00AA044C;
-+		delete[] DAT_00AA044C;
- 		DAT_00AA044C = 0;
+ 	if (AudioFileWindows) {
+-		delete AudioFileWindows;
++		delete[] AudioFileWindows;
+ 		AudioFileWindows = NULL;
  	}
-@@ -214,15 +213,15 @@
+@@ -227,15 +226,15 @@
  {
- 	if (DAT_00AA0448 && window) {
--		int * slot = DAT_00AA044C;
--		int * empty = 0;
-+		HWND *slot = DAT_00AA044C;
+ 	if (AudioFileReady && window) {
+-		int * slot = AudioFileWindows;
+-		int * empty = NULL;
++		HWND *slot = AudioFileWindows;
 +		HWND *empty = nullptr;
- 		for (int i = 1; i < DAT_00AA0374; i++, slot++) {
+ 		for (int i = 1; i < AudioFileWindowSlots; i++, slot++) {
  			if (!*slot) {
  				if (!empty) empty = slot;
 -			} else if (*slot == (int)window) {
@@ -3143,59 +3001,59 @@
  		if (empty) {
 -			*empty = (int)window;
 +			*empty = window;
- 			DAT_00AA0450++;
+ 			AudioFileWindowCount++;
  		}
-@@ -235,7 +234,7 @@
- 	if (DAT_00AA0448 && window) {
- 		int count = DAT_00AA0374;
--		int * slot = DAT_00AA044C;
-+		HWND *slot = DAT_00AA044C;
+@@ -248,7 +247,7 @@
+ 	if (AudioFileReady && window) {
+ 		int count = AudioFileWindowSlots;
+-		int * slot = AudioFileWindows;
++		HWND *slot = AudioFileWindows;
  		for (int i = 1; i < count; i++, slot++) {
 -			if (*slot == (int)window) {
 +			if (*slot == window) {
- 				*slot = 0;
- 				DAT_00AA0450--;
-@@ -247,9 +246,9 @@
+ 				*slot = NULL;
+ 				AudioFileWindowCount--;
+@@ -260,9 +259,9 @@
  
  // FUNCTION: GAMEMD 0x0053E470
 -int __fastcall Audio_File_Find(int value)
 +int __fastcall Audio_File_Find(HWND value)
  {
- 	if (DAT_00AA0448) {
--		int cached = DAT_00AA0470;
--		int * table = DAT_00AA044C;
-+		HWND cached = DAT_00AA0470;
-+		HWND *table = DAT_00AA044C;
- 		if (value == cached) return DAT_00AA0474;
- 		int count = DAT_00AA0374;
-@@ -266,5 +265,5 @@
+ 	if (AudioFileReady) {
+-		int cached = AudioFileFoundId;
+-		int * table = AudioFileWindows;
++		HWND cached = AudioFileFoundId;
++		HWND *table = AudioFileWindows;
+ 		if (value == cached) return AudioFileFoundIndex;
+ 		int count = AudioFileWindowSlots;
+@@ -279,5 +278,5 @@
  
  // FUNCTION: GAMEMD 0x0053E4C0
 -int __fastcall Audio_File_Window(int index)
 +HWND __fastcall Audio_File_Window(int index)
  {
- 	if (DAT_00AA0448 && index >= 0 && index < DAT_00AA0374) return DAT_00AA044C[index];
-@@ -415,5 +414,5 @@
- 			} else {
- 				STM_AccessTransfer(DAT_00AA0464, msg, 0x1c);
--				msg->hwnd = (HWND)Audio_File_Window((int)msg->hwnd);
-+				msg->hwnd = Audio_File_Window((std::intptr_t)msg->hwnd);
- 				if (msg->hwnd) {
- 					result = 1;
-@@ -427,5 +426,5 @@
+ 	if (AudioFileReady && index >= 0 && index < AudioFileWindowSlots) return AudioFileWindows[index];
+@@ -432,5 +431,5 @@
+ 				} else {
+ 					STM_AccessTransfer(AudioFileFlushQueue, msg, sizeof(MSG));
+-					msg->hwnd = (HWND)Audio_File_Window((int)msg->hwnd);
++					msg->hwnd = Audio_File_Window((std::intptr_t)msg->hwnd);
+ 					if (msg->hwnd) {
+ 						result = 1;
+@@ -445,5 +444,5 @@
  
- 	if (DAT_00AA0444 == 1 && result) {
--		int index = Audio_File_Find((int)msg->hwnd);
-+		int index = Audio_File_Find(msg->hwnd);
- 		if (index < 0) {
- 			if (!remove) PeekMessageA(msg, window, filter_min, filter_max, 1);
-@@ -436,5 +435,5 @@
- 		rec.message.Frame = ::Frame;
- 		rec.message.Message = *msg;
--		rec.message.Message.hwnd = (HWND)index;
-+		rec.message.Message.hwnd = (HWND)(std::intptr_t)index;
- 		STM_AccessTransfer(DAT_00AA0460, &rec, 0x28);
- 	}
+ 		if (AudioFileMode == AUDIO_FILE_RECORD && result) {
+-			int index = Audio_File_Find((int)msg->hwnd);
++			int index = Audio_File_Find(msg->hwnd);
+ 			if (index < 0) {
+ 				if (!remove) PeekMessageA(msg, window, filter_min, filter_max, PM_REMOVE);
+@@ -454,5 +453,5 @@
+ 			rec.message.Frame = ::Frame;
+ 			rec.message.Message = *msg;
+-			rec.message.Message.hwnd = (HWND)index;
++			rec.message.Message.hwnd = (HWND)(std::intptr_t)index;
+ 			STM_AccessTransfer(AudioFileReadQueue, &rec, sizeof(rec));
+ 		}
 --- a/src/swizzle.cpp
 +++ b/src/swizzle.cpp
 @@ -43,5 +43,5 @@
@@ -3232,52 +3090,52 @@
  	}
 --- a/src/tab.cpp
 +++ b/src/tab.cpp
-@@ -277,7 +277,7 @@
+@@ -287,7 +287,7 @@
  void TabClass::Add_Command_Buttons(void)
  {
--	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + BUTTON_COUNT); p += sizeof(ShapeButtonClass)) {
 -		((ShapeButtonClass *)p)->Zap();
 -		Add_A_Button(*(ShapeButtonClass *)p);
-+	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + BUTTON_COUNT; ++p) {
 +		p->Zap();
 +		Add_A_Button(*p);
  	}
  }
-@@ -286,6 +286,6 @@
+@@ -296,6 +296,6 @@
  void TabClass::Remove_Command_Buttons(void)
  {
--	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + BUTTON_COUNT); p += sizeof(ShapeButtonClass)) {
 -		Remove_A_Button(*(ShapeButtonClass *)p);
-+	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + BUTTON_COUNT; ++p) {
 +		Remove_A_Button(*p);
  	}
  }
-@@ -421,5 +421,5 @@
+@@ -432,5 +432,5 @@
  		ToolTip tip;
  		tip.ID = button->ID;
 -		tip.Text = (int)text;
 +		tip.Text = (std::intptr_t)text;
  		tip.Region.X = button->X;
  		tip.Region.Y = button->Y;
-@@ -597,6 +597,6 @@
+@@ -610,6 +610,6 @@
  void TabClass::Setup_Command_Buttons(void)
  {
--	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + 25); p += sizeof(ShapeButtonClass)) {
+-	for (int p = (int)CommandBarStatics::Buttons; p < (int)(CommandBarStatics::Buttons + BUTTON_COUNT); p += sizeof(ShapeButtonClass)) {
 -		((ShapeButtonClass *)p)->ShapeButtonClass::Set_Shape(NULL, 0, 0);
-+	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + 25; ++p) {
++	for (auto *p = CommandBarStatics::Buttons; p < CommandBarStatics::Buttons + BUTTON_COUNT; ++p) {
 +		p->ShapeButtonClass::Set_Shape(NULL, 0, 0);
  	}
  
-@@ -733,5 +733,5 @@
+@@ -746,5 +746,5 @@
  
  // FUNCTION: GAMEMD 0x006D1770
--bool TabClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
-+bool TabClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+-bool TabClass::Handle_Notification(DWORD message, DWORD extra)
++bool TabClass::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
- 	if (unknown == 0x11C7) {
+ 	if (message == NOTICE_PLANNING_BEGIN) {
 --- a/src/tactical.cpp
 +++ b/src/tactical.cpp
-@@ -344,5 +344,5 @@
+@@ -350,5 +350,5 @@
  	if (LastAIFrame != Frame) {
  		if (ScenarioActive) {
 -			if (MoveTo != COORD_NONE && MoveSpeed != 0) {
@@ -3286,7 +3144,7 @@
  				if (MoveFactor > 1.0) {
 --- a/src/techno.cpp
 +++ b/src/techno.cpp
-@@ -940,5 +940,5 @@
+@@ -955,5 +955,5 @@
  
  // FUNCTION: GAMEMD 0x006F4AB0
 -RadioMessageType TechnoClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
@@ -3295,7 +3153,7 @@
  	WeaponDataStruct const * weapon;
 --- a/src/uicmnds.cpp
 +++ b/src/uicmnds.cpp
-@@ -768,5 +768,6 @@
+@@ -779,5 +779,6 @@
  
  // FUNCTION: GAMEMD 0x00732190
 -bool __fastcall All_Of(TechnoList * list, bool (__fastcall * test)(TechnoClass *, int), int arg)
@@ -3303,7 +3161,7 @@
 +bool All_Of(TechnoList *list, Predicate test, Argument arg)
  {
  	int count = list->Count();
-@@ -780,5 +781,6 @@
+@@ -791,5 +792,6 @@
  
  // FUNCTION: GAMEMD 0x007321D0
 -bool __fastcall Any_Of(TechnoList * list, bool (__fastcall * test)(TechnoClass *, int), int arg)
@@ -3311,50 +3169,50 @@
 +bool Any_Of(TechnoList *list, Predicate test, Argument arg)
  {
  	int count = list->Count();
-@@ -976,5 +978,5 @@
+@@ -983,5 +985,5 @@
  }
  
 -static bool __fastcall Named_Selection_Test(TechnoClass * techno, int context)
 +static bool __fastcall Named_Selection_Test(TechnoClass * techno, NameList *context)
  {
  	bool selectable = Is_Named_Selectable(techno, (NameList *)context);
-@@ -1000,5 +1002,5 @@
+@@ -1007,5 +1009,5 @@
  	} else {
  		list = Collect_Owned_Visible();
 -		if (!Any_Of(list, Named_Selection_Test, (int)names)) {
 +		if (!Any_Of(list, Named_Selection_Test, names)) {
- 			DAT_00B0FE64 = true;
+ 			SelectAcrossMap = true;
  		}
-@@ -1332,5 +1334,5 @@
+@@ -1338,5 +1340,5 @@
  	wchar_t const * name = NULL;
  	SmartPtr<TechnoList> all(Collect_Selected());
--	if (!All_Of(all, (bool (__fastcall *)(TechnoClass *, int))FUN_00733C60, (int)type)) {
-+	if (!All_Of(all, FUN_00733C60, type)) {
+-	if (!All_Of(all, (bool (__fastcall *)(TechnoClass *, int))Is_Selectable_Of_Type, (int)type)) {
++	if (!All_Of(all, Is_Selectable_Of_Type, type)) {
  		name = StringTable::LoadString("MSG:Mixed", NULL, "D:\\ra2mdpost\\UICmnds.cpp", 0x6c3);
  	}
 --- a/src/unit.cpp
 +++ b/src/unit.cpp
-@@ -755,5 +755,5 @@
+@@ -759,5 +759,5 @@
  
  // FUNCTION: GAMEMD 0x00737430
 -RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType message, int & param)
 +RadioMessageType UnitClass::Receive_Message(RadioClass * from, RadioMessageType message, std::intptr_t & param)
  {
  	int maxpass;
-@@ -874,5 +874,5 @@
+@@ -878,5 +878,5 @@
  				if (!Locomotion->Is_Moving() && !IsRotating && !IsTethered) {
  					if (Transmit_Message(RADIO_NEED_TO_MOVE, from) == RADIO_ROGER) {
 -						param = (int)this;
 +						param = reinterpret_cast<std::intptr_t>(this);
  						if (Transmit_Message(RADIO_MOVE_HERE, param, from) != RADIO_ROGER) {
  							Transmit_Message(RADIO_OVER_OUT, from);
-@@ -5089,5 +5089,5 @@
+@@ -5092,5 +5092,5 @@
  extern BulletClass * __fastcall Create_Bullet(BulletTypeClass const * type, AbstractClass * target, TechnoClass * payback, int strength, WarheadTypeClass const * warhead, int max_speed, bool bright);
  // FUNCTION: GAMEMD 0x00746100
--bool UnitClass::INoticeSink_Unknown(DWORD unknown, DWORD unknown2)
-+bool UnitClass::INoticeSink_Unknown(DWORD unknown, DWORD_PTR unknown2)
+-bool UnitClass::Handle_Notification(DWORD message, DWORD extra)
++bool UnitClass::Handle_Notification(DWORD message, DWORD_PTR extra)
  {
- 	if ((Class->BalloonHover || Class->JumpJet) && unknown == 0x117b && HasAnyLink()) {
+ 	if ((Class->BalloonHover || Class->JumpJet) && message == NOTICE_LEFT_FACTORY && HasAnyLink()) {
 --- a/src/unvqtblc.cpp
 +++ b/src/unvqtblc.cpp
 @@ -103,5 +103,5 @@
@@ -3414,20 +3272,11 @@
 +++ b/src/voc.cpp
 @@ -539,5 +539,5 @@
  
- 	ListInit(&DAT_00B1D320);
--	DAT_00B1D3A4 = MemoryPoolCreate(200, 60);
-+	DAT_00B1D3A4 = MemoryPoolCreate(200, sizeof(SoundNode));
+ 	ListInit(&Audio_Static_Sound_List);
+-	Audio_Static_Sound_Pool = MemoryPoolCreate(200, 60);
++	Audio_Static_Sound_Pool = MemoryPoolCreate(200, sizeof(SoundNode));
  	Audio_Static_Sound_Count = 0;
  	Audio_Static_Sound_Maximum = 0;
---- a/src/vox.cpp
-+++ b/src/vox.cpp
-@@ -220,5 +220,5 @@
- void __fastcall Speech_Enqueue(VoxClass * vox, int type, int priority)
- {
--	VoxNode * node = (VoxNode *)operator new(0x20);
-+	VoxNode * node = new VoxNode;
- 	ListNodeInit(node);
- 	node->Vox = vox;
 --- a/src/vqa.cpp
 +++ b/src/vqa.cpp
 @@ -281,5 +281,5 @@
@@ -3673,20 +3522,20 @@
  	uint16_t * src = (uint16_t *)pointers;
 --- a/src/webbrowser.cpp
 +++ b/src/webbrowser.cpp
-@@ -68,6 +68,6 @@
+@@ -69,6 +69,6 @@
  namespace OwnerDraw { void Display_Dialog(HWND window); }
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
--	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	HWND __fastcall BeginDialog(int resource, DLGPROC proc, LPARAM param);
- 	void __fastcall EndDialog(HWND window);
- 	bool Updated(void);
-@@ -397,5 +397,5 @@
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+-	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, LPARAM param);
+ 	void __fastcall End_Dialog(HWND window);
+ 	bool Dialog_Message_Handler(void);
+@@ -398,5 +398,5 @@
  INT_PTR CALLBACK Web_Page_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
 --- a/src/wincomm.cpp
@@ -3700,14 +3549,14 @@
  				dest_ptr -= copy_bytes;
 --- a/src/windlg.cpp
 +++ b/src/windlg.cpp
-@@ -70,5 +70,5 @@
+@@ -74,5 +74,5 @@
  	g_Dialogs[g_DialogCount].id = 0;
  
 -	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource((LPCSTR)id, (LPCSTR)RT_DIALOG);
 +	LPCDLGTEMPLATE templ = (LPCDLGTEMPLATE)Fetch_Resource(MAKEINTRESOURCE(id), RT_DIALOG);
  
  	if (templ == NULL) {
-@@ -276,10 +276,10 @@
+@@ -280,10 +280,10 @@
  
  // FUNCTION: GAMEMD 0x00775B50
 -BOOL Get_Dialog_Resolution(unsigned short template_id, BOOL (__stdcall *dialog_proc)(HWND, UINT, WPARAM, LPARAM), int, POINT &pt)
@@ -3738,14 +3587,14 @@
  
 --- a/src/winstub.cpp
 +++ b/src/winstub.cpp
-@@ -173,5 +173,5 @@
+@@ -182,5 +182,5 @@
  
  // FUNCTION: GAMEMD 0x007775C0
 -LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lParam)
 +LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
  {
  	if (PacketTransport) {
-@@ -498,11 +498,11 @@
+@@ -504,11 +504,11 @@
  
  struct IMECandidateList {
 -	unsigned long Size;
@@ -3764,14 +3613,14 @@
 +	DWORD Offset[1];
  };
  
-@@ -622,5 +622,5 @@
+@@ -628,5 +628,5 @@
  namespace OwnerDraw {
  	int GetIMEResult(void);
 -	wchar_t ConvertIMECharToWide(unsigned int wparam, long lparam);
 +	wchar_t ConvertIMECharToWide(WPARAM wparam, LPARAM lparam);
  }
  
-@@ -668,5 +668,5 @@
+@@ -674,5 +674,5 @@
  
  // FUNCTION: GAMEMD 0x007781B0
 -wchar_t OwnerDraw::ConvertIMECharToWide(unsigned int wparam, long lparam)
@@ -3780,117 +3629,117 @@
  	char mb[4];
 --- a/src/wonline.cpp
 +++ b/src/wonline.cpp
-@@ -518,5 +518,5 @@
+@@ -635,5 +635,5 @@
  
- namespace UI {
--	HWND __fastcall BeginDialog(int id, DLGPROC proc, int extra);
-+	HWND __fastcall BeginDialog(int id, DLGPROC proc, LPARAM extra);
- 	bool Updated(void);
+ namespace OwnerDraw {
+-	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, int extra);
++	HWND __fastcall Begin_Dialog(int id, DLGPROC proc, LPARAM extra);
+ 	bool Dialog_Message_Handler(void);
  }
-@@ -717,5 +717,5 @@
+@@ -834,5 +834,5 @@
  {
  	char exeName[MAX_PATH + 1];
 -	int result = (int)FindExecutable("ra2.html", NULL, exeName);
 +	INT_PTR result = (INT_PTR)FindExecutable("ra2.html", NULL, exeName);
  
- 	if ((result > 32) && (no_ask || (ODMessageBox(StringTable::LoadString("TXT_LAUNCHBROWSER", NULL, "D:\\ra2mdpost\\wonline.cpp", 0x576), 4, FUN_0077D710, 0) == IDYES))) {
-@@ -6927,5 +6927,5 @@
- 		FUN_0072C600();
+ 	if ((result > 32) && (no_ask || (ODMessageBox(StringTable::LoadString("TXT_LAUNCHBROWSER", NULL, "D:\\ra2mdpost\\wonline.cpp", 0x576), MB_YESNO, Wait_Callback_Thunk, false) == IDYES))) {
+@@ -7041,5 +7041,5 @@
+ 		Load_Login_Screen_Art();
  		Darken_Surface(NULL, true);
--		HWND window = UI::BeginDialog(dialog_id, Wonline_Account_Dialog_Proc, (int)&control);
-+		HWND window = UI::BeginDialog(dialog_id, Wonline_Account_Dialog_Proc, (LPARAM)&control);
+-		HWND window = OwnerDraw::Begin_Dialog(dialog_id, Wonline_Account_Dialog_Proc, (int)&control);
++		HWND window = OwnerDraw::Begin_Dialog(dialog_id, Wonline_Account_Dialog_Proc, (LPARAM)&control);
  		OwnerDraw::Display_Dialog(window);
  		if (g_NickName.length() > 0 && g_LoginPassword.length() == 0) {
-@@ -8146,5 +8146,5 @@
+@@ -8261,5 +8261,5 @@
  
- namespace UI {
--	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-+	LRESULT __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+ namespace OwnerDraw {
+-	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
++	LRESULT __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
  }
  namespace OwnerDraw {
-@@ -8171,5 +8171,5 @@
+@@ -8290,5 +8290,5 @@
  INT_PTR CALLBACK WOL_Main_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -8793,5 +8793,5 @@
+@@ -8912,5 +8912,5 @@
  {
  	User user;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -8993,7 +8993,7 @@
+@@ -9112,7 +9112,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -9048,7 +9048,7 @@
+@@ -9167,7 +9167,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -9172,7 +9172,7 @@
+@@ -9291,7 +9291,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -9462,5 +9462,5 @@
+@@ -9581,5 +9581,5 @@
  {
  	bool play;
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -9856,5 +9856,5 @@
+@@ -9979,5 +9979,5 @@
  {
  	int i;
--	int handled = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT handled = UI::StandardWndProc(window, message, wparam, lparam);
+-	int handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT handled = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (handled)
  		return handled;
-@@ -10693,5 +10693,5 @@
+@@ -10815,5 +10815,5 @@
  INT_PTR CALLBACK WOL_Guest_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int result = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT result = UI::StandardWndProc(window, message, wparam, lparam);
+-	int result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (result) return result;
  	switch (message) {
-@@ -11344,5 +11344,5 @@
+@@ -11469,5 +11469,5 @@
  		case WM_CTLCOLORSCROLLBAR:
  		case WM_CTLCOLORSTATIC:
 -			return (BOOL)GetStockObject(BLACK_BRUSH);
 +			return (INT_PTR)GetStockObject(BLACK_BRUSH);
  
- 		case 0x497:
-@@ -11741,5 +11741,5 @@
+ 		case OD_SUBCLASSED:
+@@ -11871,5 +11871,5 @@
  						peek_packet = 0;
  					}
--					if (Ipx.Global_Channel_Op(peek_packet, (int)&receive_packet, (int)&packet_len, (int)&address, (int)&product_id, 0) && product_id == 0xaa04) {
-+					if (Ipx.Global_Channel_Op(peek_packet, &receive_packet, &packet_len, &address, &product_id, 0) && product_id == 0xaa04) {
+-					if (Ipx.Peek_Global_Message(peek_packet, (int)&receive_packet, (int)&packet_len, (int)&address, (int)&product_id, NULL) && product_id == IPXGlobalConnClass::COMMAND_AND_CONQUER4) {
++					if (Ipx.Peek_Global_Message(peek_packet, &receive_packet, &packet_len, &address, &product_id, NULL) && product_id == IPXGlobalConnClass::COMMAND_AND_CONQUER4) {
  						if (receive_packet.Command == NET_PING || receive_packet.Command == NET_PORT_PROBE) {
  							if (receive_packet.Command == NET_PORT_PROBE) {
-@@ -11801,7 +11801,7 @@
+@@ -11932,7 +11932,7 @@
  struct tConnInfoStruct {
  	unsigned int State;
 -	unsigned long LocalIP;
@@ -3900,9 +3749,9 @@
 +	std::uint32_t RemoteIP;
  	unsigned short RemotePort;
  };
-@@ -12210,7 +12210,8 @@
+@@ -12349,7 +12349,8 @@
  
- 	memcpy(server_address, &host_info->h_addr_list[0][0], 4);
+ 	memcpy(server_address, &host_info->h_addr_list[0][0], sizeof(server_address));
 -	unsigned long temp = *((unsigned long *)(&server_address[0]));
 +	std::uint32_t temp;
 +	memcpy(&temp, server_address, 4);
@@ -3911,148 +3760,148 @@
 +	memcpy(server_address, &temp, 4);
  
  	DebugString("Host address is %d.%d.%d.%d\n", server_address[3], server_address[2], server_address[1], server_address[0]);
-@@ -12306,5 +12307,5 @@
+@@ -12445,5 +12446,5 @@
  
  			case tcpConnLocalAddress:
 -				connection_list[index]->LocalIP = *((unsigned long *)bind_ptr->value.asnValue.address.stream);
 +				memcpy(&connection_list[index]->LocalIP, bind_ptr->value.asnValue.address.stream, 4);
  				index++;
  				break;
-@@ -12316,5 +12317,5 @@
+@@ -12455,5 +12456,5 @@
  
  			case tcpConnRemAddress:
 -				connection_list[index]->RemoteIP = *((unsigned long *)bind_ptr->value.asnValue.address.stream);
 +				memcpy(&connection_list[index]->RemoteIP, bind_ptr->value.asnValue.address.stream, 4);
  				index++;
  				break;
-@@ -12613,5 +12614,5 @@
+@@ -12751,5 +12752,5 @@
  		Call_Back();
  		packet_len = sizeof(packet);
--		if (Ipx.Global_Channel_Op(0, (int)&packet, (int)&packet_len, (int)&sender_address, (int)&product_id, 0) && packet.Command == NET_PREVIEW_MODE) {
-+		if (Ipx.Global_Channel_Op(0, &packet, &packet_len, &sender_address, &product_id, 0) && packet.Command == NET_PREVIEW_MODE) {
- 			HWND dialog = WS_Find_Dialog(0xC9);
+-		if (Ipx.Peek_Global_Message(0, (int)&packet, (int)&packet_len, (int)&sender_address, (int)&product_id, NULL) && packet.Command == NET_PREVIEW_MODE) {
++		if (Ipx.Peek_Global_Message(0, &packet, &packet_len, &sender_address, &product_id, NULL) && packet.Command == NET_PREVIEW_MODE) {
+ 			HWND dialog = WS_Find_Dialog(IDD_WOL_GUEST);
  			if (dialog) {
-@@ -12688,8 +12689,8 @@
+@@ -12826,8 +12827,8 @@
  	if (message == WM_INITDIALOG) {
  		if (lparam) {
 -			SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -		}
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +			SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +		}
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -12849,5 +12850,5 @@
+@@ -12987,5 +12988,5 @@
  {
  	char computer[0x3F8];
 -	unsigned long size;
 +	DWORD size;
  	bool flag;
  
-@@ -13327,7 +13328,7 @@
+@@ -13452,7 +13453,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -13478,7 +13479,7 @@
+@@ -13603,7 +13604,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -13702,8 +13703,8 @@
+@@ -13827,8 +13828,8 @@
  	if (message == WM_INITDIALOG) {
  		if (lparam) {
 -			SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -		}
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +			SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +		}
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -14036,7 +14037,7 @@
+@@ -14161,7 +14162,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -14376,7 +14377,7 @@
+@@ -14501,7 +14502,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -14959,5 +14960,5 @@
+@@ -15084,5 +15085,5 @@
  INT_PTR CALLBACK WOL_Page_Buddy_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -15073,5 +15074,5 @@
- INT_PTR CALLBACK FUN_0079DB50(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+@@ -15198,5 +15199,5 @@
+ INT_PTR CALLBACK WOL_Page_Reply_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -15188,7 +15189,7 @@
- {
- 	if (message == WM_INITDIALOG && lparam) {
--		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
--	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
-+		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
-+	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
- 	if (rc) {
- 		return rc;
-@@ -15261,7 +15262,7 @@
+@@ -15313,7 +15314,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -15479,5 +15480,5 @@
+@@ -15386,7 +15387,7 @@
+ {
+ 	if (message == WM_INITDIALOG && lparam) {
+-		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
+-	}
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
++	}
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
+ 	if (rc) {
+ 		return rc;
+@@ -15604,5 +15605,5 @@
  		SimpleWonlineDialogControl control;
  		Reset_Wait_Events();
--		HWND dialog = UI::BeginDialog(0x116, Buddy_Dialog_Proc, (int)&control);
-+		HWND dialog = UI::BeginDialog(0x116, Buddy_Dialog_Proc, (LPARAM)&control);
+-		HWND dialog = OwnerDraw::Begin_Dialog(IDD_WOL_BUDDY_LIST, Buddy_Dialog_Proc, (int)&control);
++		HWND dialog = OwnerDraw::Begin_Dialog(IDD_WOL_BUDDY_LIST, Buddy_Dialog_Proc, (LPARAM)&control);
  		OwnerDraw::Display_Dialog(dialog);
  		while (!control.F2()) {
-@@ -16421,12 +16422,10 @@
+@@ -16546,12 +16547,10 @@
  
  // FUNCTION: GAMEMD 0x007A2230
 -void __fastcall Set_Player_Endpoint(char * name, char * ip, unsigned long second, unsigned long third)
@@ -4069,62 +3918,62 @@
 +	unsigned second, third, third_value;
  	second = 0;
  	third = 0;
-@@ -16437,8 +16436,8 @@
- 	for (int i = 0; i < 8; i++) {
- 		if (stricmp(name, FUN_007350C0(Session.Slots[i]->Name)) == 0) {
+@@ -16562,8 +16561,8 @@
+ 	for (int i = 0; i < ARRAY_SIZE(Session.Slots); i++) {
+ 		if (stricmp(name, Wide_To_Narrow(Session.Slots[i]->Name)) == 0) {
 -			unsigned long net = 0;
 +			std::uint32_t net = 0;
  			unsigned char node[6];
- 			memset(node, 0, 6);
+ 			memset(node, 0, sizeof(node));
 -			*(unsigned long *)node = second;
 +			memcpy(node, &second, 4);
  			Session.PlayerLocalAddress[i].Set_Address((unsigned char *)&net, node, 0);
  			Session.PlayerFirewall[i] = third;
-@@ -16464,5 +16463,5 @@
+@@ -16589,5 +16588,5 @@
  	char * second = strtok(NULL, ",");
  	char * third = strtok(NULL, ",");
 -	Set_Player_Endpoint(name, ip, (unsigned long)second, (unsigned long)third);
 +	Set_Player_Endpoint(name, ip, second, third);
- 	Assign_House_And_Color(name, country, color, -2, -2);
+ 	Assign_House_And_Color(name, country, color, LOBBY_RANDOM, LOBBY_RANDOM);
  	char * name2 = strtok(NULL, ",");
-@@ -16474,5 +16473,5 @@
+@@ -16599,5 +16598,5 @@
  	char * second2 = strtok(NULL, ",");
  	char * third2 = strtok(NULL, ",");
 -	Set_Player_Endpoint(name2, ip2, (unsigned long)second2, (unsigned long)third2);
 +	Set_Player_Endpoint(name2, ip2, second2, third2);
- 	Assign_House_And_Color(name2, country2, color2, -2, -2);
+ 	Assign_House_And_Color(name2, country2, color2, LOBBY_RANDOM, LOBBY_RANDOM);
  	RandomMapGen.SeedData.NumPlayers = 4;
-@@ -16507,5 +16506,5 @@
- INT_PTR CALLBACK FUN_007A2600(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
+@@ -16632,5 +16631,5 @@
+ INT_PTR CALLBACK WOL_Match_Found_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
  {
--	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
-@@ -16644,7 +16643,7 @@
+@@ -16769,7 +16768,7 @@
  {
  	if (message == WM_INITDIALOG && lparam) {
 -		SetWindowLongPtr(window, DWLP_USER, ((int *)lparam)[1]);
 -	}
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc) {
  		return rc;
 --- a/src/worlddom.cpp
 +++ b/src/worlddom.cpp
-@@ -183,8 +183,8 @@
+@@ -200,8 +200,8 @@
  {
  	if (message == WM_INITDIALOG && lparam != 0) {
 -		SetWindowLongPtr(window, DWLP_USER, ((LONG *)lparam)[1]);
 -	}
 -
--	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+-	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 +		SetWindowLongPtr(window, DWLP_USER, ((LPARAM *)lparam)[1]);
 +	}
 +
-+	LRESULT rc = UI::StandardWndProc(window, message, wparam, lparam);
++	LRESULT rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
  	if (rc == 0) {
  		WorldDominationTour::FactionSelectDialogControl * control = (WorldDominationTour::FactionSelectDialogControl *)GetWindowLongPtr(window, DWLP_USER);
 --- a/src/wpaudio/audcache.cpp
@@ -4183,7 +4032,7 @@
  	mi->next = pool->next;
 --- a/src/wpaudio/audplay.cpp
 +++ b/src/wpaudio/audplay.cpp
-@@ -30,27 +30,5 @@
+@@ -32,27 +32,5 @@
  #include "audstrm.h"
  
 -struct AudioChannel
@@ -4212,7 +4061,7 @@
 +#include "audchan.h"
  
  struct AudioStreamer
-@@ -316,5 +294,5 @@
+@@ -318,5 +296,5 @@
  	channel->bytesInFrame = as->pending_bytes;
  	channel->bytesRemaining = channel->bytesInFrame;
 -	channel->frameData = as->out->Block.Data;

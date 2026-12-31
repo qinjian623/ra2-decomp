@@ -55,7 +55,7 @@
 // SYNTHETIC: GAMEMD 0x005BEC80 SYMBOL
 // _$E42
 
-bool DAT_00ABF35C;
+bool MovieStreamsSuspended;
 extern AudioAttribs * AudioGroupAttribs1;
 extern AudioAttribs * AudioGroupAttribs2;
 
@@ -120,7 +120,7 @@ void Play_Movie(char const * name, ThemeType theme, bool clrscrn_after, bool str
 		Movie_Audio_Suspend();
 		Audio_Pause_Channels();
 		AudioSetPrimaryFormat(0xAC44, 0x10, 2);
-		bink.FUN_00432C70();
+		bink.Play();
 		AudioSetDeviceFormat();
 		Audio_Resume_Channels();
 		Movie_Audio_Resume();
@@ -135,7 +135,7 @@ void Play_Movie(char const * name, ThemeType theme, bool clrscrn_after, bool str
 	}
 
 	Keyboard->Clear();
-	VQHandle * vqa = Movie_Create(buffer, AlternateSurface, Rect(0,0,0,0), Rect(0,0,0,0), int(Options.VoiceVolume * 255.0), 1);
+	VQHandle * vqa = Movie_Create(buffer, AlternateSurface, Rect(0,0,0,0), Rect(0,0,0,0), int(Options.VoiceVolume * 255.0), true);
 	if (vqa != NULL) {
 		if (vqa->VQA->Get_VQA_Width() < 320 && vqa->VQA->Get_VQA_Height() < 200) {
 			Movie_Destroy(vqa);
@@ -218,11 +218,14 @@ void __fastcall Play_Ingame_Movie(char const * name, bool loop)
 	}
 }
 
+#include "subtitle.h"
+
 // FUNCTION: GAMEMD 0x005BF360
 void __fastcall Ingame_Movie_Subtitle(void * data)
 {
 	if (data != NULL) {
-		Session.Messages.Add_Message(NULL, 0, ((wchar_t **)data)[5], 0, (TextPrintType)0x4046, ((int *)data)[1], false);
+		SubTitle * subtitle = (SubTitle *)data;
+		Session.Messages.Add_Message(NULL, 0, subtitle->Get_Caption(), 0, TextPrintType(TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW), subtitle->Get_Display_Duration(), false);
 	}
 }
 
@@ -272,26 +275,26 @@ bool Has_Ingame_Movies(void)
 // FUNCTION: GAMEMD 0x005BF530
 void Movie_Audio_Resume(void)
 {
-	if (DAT_00ABF35C) {
+	if (MovieStreamsSuspended) {
 		AudioStreamerUnlockAllStreams();
 		AudioStreamerResumeAllStreams();
 		AudioStreamerFadeInAllStreams();
-		AudioLevelAdjust(&AudioGroupAttribs1->VolumeLevel, 0x4000);
-		AudioLevelAdjust(&AudioGroupAttribs2->VolumeLevel, 0x4000);
+		AudioLevelAdjust(&AudioGroupAttribs1->VolumeLevel, AUDIO_LEVEL_MAX);
+		AudioLevelAdjust(&AudioGroupAttribs2->VolumeLevel, AUDIO_LEVEL_MAX);
 		Theme_Resume();
-		DAT_00ABF35C = false;
+		MovieStreamsSuspended = false;
 	}
 }
 
 // FUNCTION: GAMEMD 0x005BF580
 void Movie_Audio_Suspend(void)
 {
-	if (!DAT_00ABF35C) {
+	if (!MovieStreamsSuspended) {
 		Theme_Suspend();
 		AudioStreamerLockAllStreams();
 		AudioStreamerPauseAllStreams();
-		AudioLevelAdjust(&AudioGroupAttribs1->VolumeLevel, 0x2000);
-		AudioLevelAdjust(&AudioGroupAttribs2->VolumeLevel, 0x2000);
-		DAT_00ABF35C = true;
+		AudioLevelAdjust(&AudioGroupAttribs1->VolumeLevel, AUDIO_LEVEL_MAX / 2);
+		AudioLevelAdjust(&AudioGroupAttribs2->VolumeLevel, AUDIO_LEVEL_MAX / 2);
+		MovieStreamsSuspended = true;
 	}
 }

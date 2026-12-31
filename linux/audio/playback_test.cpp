@@ -23,8 +23,8 @@
 #include "../native/game_archive.h"
 
 extern HWND MainWindow;
-extern int __fastcall FUN_00406B10(int enable);
-extern void FUN_007510D0(INIClass&);
+extern int __fastcall Audio_Init(int enable);
+extern void Init_Vocs(INIClass&);
 extern void Audio_Shutdown();
 extern void Audio_Focus_Lose();
 extern void Audio_Focus_Regain();
@@ -114,10 +114,10 @@ void sound_events(const Output& output)
     CCFileClass file("soundmd.ini");
     INIClass ini;
     CHECK(ini.Load(file));
-    FUN_007510D0(ini);
+    Init_Vocs(ini);
     CHECK(VocArray.Count() == 2);
-    const int first = VocClass::FindIndex("first");
-    const int second = VocClass::FindIndex("SECOND");
+    const int first = VocClass::From_Name("first");
+    const int second = VocClass::From_Name("SECOND");
     CHECK(first >= 0 && second >= 0);
     AudioController handle{};
     handle.Init();
@@ -400,7 +400,7 @@ int main(int argc, char** argv)
             CHECK(again.items().size() == 7 && again.play(0));
         }
     } else {
-        CHECK(FUN_00406B10(1) && AudioEnabled);
+        CHECK(Audio_Init(1) && AudioEnabled);
         CHECK(AudioMainDevice && AudioIDX && AudioIDX->SampleCount == 2);
         CHECK(AudioIDX->FindSampleIndex("plain") == 1 && AudioIDX->FindSampleIndex("compressed") == 0);
         // A full-width IDX name has no trailing NUL in the record.

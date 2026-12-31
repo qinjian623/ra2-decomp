@@ -46,7 +46,7 @@
 #include "vox.h"
 
 void Init_Commands();
-extern bool DAT_00A8EDDC;
+extern bool SpeedControlEnabled;
 
 namespace {
 using namespace ra2::factory;
@@ -110,7 +110,7 @@ Mission::Mission(bool skirmish)
     Debug_Map = false;
     Session.Type = skirmish ? GAME_SKIRMISH : GAME_NORMAL;
     Init_Commands();
-    DAT_00A8EDDC = true;
+    SpeedControlEnabled = true;
     GameActive = true;
 }
 
@@ -192,7 +192,7 @@ Offer describe(TechnoTypeClass *type)
         }
         if (building && factory->Has_Production_Target()) return out;
     }
-    if (type->Fetch_RTTI() == RTTI_AIRCRAFTTYPE && PlayerPtr->FUN_0050B370(type)) return out;
+    if (type->Fetch_RTTI() == RTTI_AIRCRAFTTYPE && PlayerPtr->Is_Build_Limited(type)) return out;
     if (PlayerPtr->Can_Build(type, false, true) > 0 && type->Who_Can_Build_Me(false, true, true, PlayerPtr))
         out.phase = Phase::available;
     return out;
@@ -207,7 +207,7 @@ bool post(Item item, EventClass::EventType command)
     const auto rtti = type->Fetch_RTTI();
     if (command == EventClass::PRODUCE) {
         if (offer.phase == Phase::locked || offer.phase == Phase::ready) return false;
-        if (rtti == RTTI_AIRCRAFTTYPE && offer.phase != Phase::paused && PlayerPtr->FUN_0050B370(type))
+        if (rtti == RTTI_AIRCRAFTTYPE && offer.phase != Phase::paused && PlayerPtr->Is_Build_Limited(type))
             return false;
         if (rtti == RTTI_BUILDINGTYPE) {
             if (offer.phase != Phase::available && offer.phase != Phase::paused) return false;

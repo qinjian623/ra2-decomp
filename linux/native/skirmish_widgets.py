@@ -82,7 +82,7 @@ def controls(root):
                 name = ("g" if dim else "") + direction + "arrow" + state
                 (root / f"{name}.pcx").write_bytes(arrow(up, pressed, dim))
 
-    # TrackBarHandler paints the value and the beveled border itself. It
+    # TrackBarCtrlProc paints the value and the beveled border itself. It
     # needs all three sections of the number field before drawing anything.
     grip = canvas(12, 20, ACTIVE)
     frame(grip, 0, LIGHT, INK)
@@ -123,7 +123,7 @@ def band(height):
 
 
 def button(height, index):
-    # OwnerDrawButtonHandler uses frames 2, 3 and 4 for ordinary, hover
+    # ButtonCtrlProc uses frames 2, 3 and 4 for ordinary, hover
     # and pressed. The title screen fills spare button slots with frame 10.
     rows = band(height)
     if index == 10:

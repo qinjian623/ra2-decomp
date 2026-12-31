@@ -31,8 +31,6 @@
 #include "session.h"
 #include "side.h"
 
-extern bool UserInputLocked;
-
 namespace ra2::bot {
 namespace {
 bool fail(const char* message)
@@ -219,7 +217,7 @@ bool restart_match(int seed, int seat)
         bool(Scen->Special.IsFogOfWar) != bool(Session.Options.FogOfWar))
         return fail("unexpected player, opponent, difficulty or fog");
     Keyboard->Clear();
-    UserInputLocked = Scen->IsInputLocked;
+    IgnoreInput = Scen->IsInputLocked;
     TacticalActive = ScenarioActive = true;
     Scen->ElapsedTimer.Start();
     Session.Resume();
@@ -239,7 +237,7 @@ bool start_match(const std::string& map, int seed, bool swap, const std::string&
     Session.Read_MultiPlayer_Settings();
     Session.Suspended = false;
     Session.MPGameMode = MultiplayerGameMode::Get(1);
-    if (!Session.MPGameMode || !Session.MPGameMode->IsAIAllowed()) return fail("Battle mode unavailable");
+    if (!Session.MPGameMode || !Session.MPGameMode->AreRandomMapsAllowed()) return fail("Battle mode unavailable");
     const auto field = select_map(*Session.MPGameMode, map);
     if (field.index < 0) return fail("no matching official two-player Battle map");
     if (!Set_Scenario_Info_From_Index(field.index) || Session.ScenarioMaxPlayers != 2)
@@ -254,7 +252,7 @@ bool start_match(const std::string& map, int seed, bool swap, const std::string&
     // Init_Rules already loaded the installation's credits, units and checkboxes.
     // Only fill the slots and the fixed settings of the skirmish dialog.
     auto& options = Session.Options;
-    options.FUN_0069B540();
+    options.Reset_AI();
     options.MPModeIndex = Session.Skirmish.MPGameMode = Session.MPGameMode->MPModeIndex;
     options.ScenarioIndex = Session.Skirmish.ScenIndex = field.index;
     options.FogOfWar = fog;

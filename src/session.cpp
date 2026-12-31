@@ -31,6 +31,7 @@
 #include "rules.h"
 #include "scenario.h"
 #include "special.h"
+#include "lobcolor.hh"
 #include "wonline.h"
 #include "stringtable.h"
 #include "narrow.h"
@@ -40,11 +41,13 @@
 #include <ctime> // for station ID computation
 #include <dos.h> // for station ID computation
 #include <math.h>
+#include "wolopt.h"
+#include "skirslot.hh"
 
 extern unsigned char const DAT_007F11A0[16] = {0};
 
 MultiplayerGameMode * First_Game_Mode(void);
-extern CCINIClass RA2MDINI;
+extern CCINIClass ConfigINI;
 // One wide description per scenario slot.
 wchar_t SessionClass::Descriptions[100][40];
 
@@ -57,13 +60,13 @@ char const * SessionClass::CallWaitStringIDs[CALL_WAIT_STRINGS_NUM] = {
 	"TXT_CWAIT_STAR70", "TXT_CWAIT_70NUM", "TXT_CWAIT_1170", "TXT_CUSTOM"
 };
 
-signed char PlayerColorToColorSchemeLUT[9] = {
+signed char PlayerColorToColorSchemeLUT[LOBBY_COLOR_COUNT] = {
 	3, 11, 21, 29, 13, 25, 17, 15, 5,
 };
 
-int DAT_0083ED20 = -1;
-void __fastcall FUN_00735060(wchar_t * dest, char const * source, int length);
-char * __fastcall FUN_007350C0(wchar_t const * text);
+int SavedGameSpeed = -1;
+void __fastcall Char_To_Wide(wchar_t * dest, char const * source, int length);
+char * __fastcall Wide_To_Narrow(wchar_t const * text);
 void __cdecl DebugString(char const * format, ...);
 void __fastcall Lock_Scenario_Input(void);
 extern AudioAttribs * AudioGroupAttribs1;
@@ -73,7 +76,7 @@ void Stop_Ingame_Movie(void);
 void Audio_Stop_Events(void);
 void Sound_Clear_Static(void);
 void Speech_Reset(void);
-void FUN_00752CA0(void);
+void Aux_Stream_Stop(void);
 
 void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
 
@@ -109,46 +112,46 @@ void __fastcall WideToCharString(char * dest, wchar_t const * src, int count);
 // FUNCTION: GAMEMD 0x00696F10
 int NodeNameType::Get_Country(void)
 {
-	return (Slot.InitialCountry == -2) ? -2 : Slot.Country;
+	return (Slot.InitialCountry == LOBBY_RANDOM) ? LOBBY_RANDOM : Slot.Country;
 }
 
 // FUNCTION: GAMEMD 0x00696F20
 int NodeNameType::Get_Color(void)
 {
-	return (Slot.InitialColor == -2) ? -2 : Slot.ColorIdx;
+	return (Slot.InitialColor == LOBBY_RANDOM) ? LOBBY_RANDOM : Slot.ColorIdx;
 }
 
 // FUNCTION: GAMEMD 0x00696F30
 int NodeNameType::Get_Color_Or_Random(void)
 {
-	if (Slot.InitialColor != -2 || Slot.ColorIdx != -1) {
+	if (Slot.InitialColor != LOBBY_RANDOM || Slot.ColorIdx != -1) {
 		return Slot.ColorIdx;
 	}
-	return -2;
+	return LOBBY_RANDOM;
 }
 
 // FUNCTION: GAMEMD 0x00696F50
 int NodeNameType::Get_Start(void)
 {
-	if (Slot.InitialStart != -2 || Slot.Start != -1) {
+	if (Slot.InitialStart != LOBBY_RANDOM || Slot.Start != -1) {
 		return Slot.Start;
 	}
-	return -2;
+	return LOBBY_RANDOM;
 }
 
 // FUNCTION: GAMEMD 0x00696F70
 int NodeNameType::Get_Team(void)
 {
-	if (Slot.InitialTeam != -2 || Slot.Team != -1) {
+	if (Slot.InitialTeam != LOBBY_RANDOM || Slot.Team != -1) {
 		return Slot.Team;
 	}
-	return -2;
+	return LOBBY_RANDOM;
 }
 
 // FUNCTION: GAMEMD 0x00696F90
 void NodeNameType::Set_Country(int value)
 {
-	if (value == -2) {
+	if (value == LOBBY_RANDOM) {
 		Slot.Country = 0;
 		Slot.InitialCountry = value;
 	} else {
@@ -160,7 +163,7 @@ void NodeNameType::Set_Country(int value)
 // FUNCTION: GAMEMD 0x00696FC0
 void NodeNameType::Set_Color(int value)
 {
-	if (value == -2) {
+	if (value == LOBBY_RANDOM) {
 		Slot.ColorIdx = -1;
 		Slot.InitialColor = value;
 	} else {
@@ -172,7 +175,7 @@ void NodeNameType::Set_Color(int value)
 // FUNCTION: GAMEMD 0x00696FF0
 void NodeNameType::Set_Start(int value)
 {
-	if (value == -2) {
+	if (value == LOBBY_RANDOM) {
 		Slot.Start = -1;
 		Slot.InitialStart = value;
 	} else {
@@ -184,7 +187,7 @@ void NodeNameType::Set_Start(int value)
 // FUNCTION: GAMEMD 0x00697020
 void NodeNameType::Set_Team(int value)
 {
-	if (value == -2) {
+	if (value == LOBBY_RANDOM) {
 		Slot.Team = -1;
 		Slot.InitialTeam = value;
 	} else {
@@ -206,7 +209,7 @@ SessionOptionsClass::SessionOptionsClass(void)
 	BuildOffAlly = true;
 	MCVRepacks = true;
 	CratesAppear = true;
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < ARRAY_SIZE(SlotData); i++) {
 		SlotData[i][0] = 0;
 		SlotData[i][1] = 0;
 		SlotData[i][2] = 0;
@@ -215,7 +218,7 @@ SessionOptionsClass::SessionOptionsClass(void)
 
 // FUNCTION: GAMEMD 0x006970A0
 SessionClass::SessionClass(void) :
-	MPGameMode(0)
+	MPGameMode(NULL)
 {
 	Type = GAME_NORMAL;
 	CommProtocol = DEFAULT_COMM_PROTOCOL;
@@ -241,7 +244,7 @@ SessionClass::SessionClass(void) :
 
 	UniqueID = 0;
 	Handle[0] = 0;
-	House = 0;
+	House = HOUSE_FIRST;
 	idxSide2 = -1;
 	PrefColor = 2;
 	ColorIdx = -1;
@@ -255,42 +258,42 @@ SessionClass::SessionClass(void) :
 	WOLScrollText = true;
 	LANScrollText = true;
 
-	for (int p = 0; p < 8; p++) {
+	for (int p = 0; p < MAX_PLAYERS; p++) {
 		PlayerPorts[p] = 0;
 	}
-	unknown_3078 = false;
-	unknown_306C = false;
-	unknown_306E = 0;
-	unknown_3070 = 0;
+	IsExitQueued = false;
+	PortProbeDue = false;
+	RouterProbePort = 0;
+	RouterProbePort2 = 0;
 	PortBase = 1250;
 	ForcePortBase = 0;
-	unknown_3018 = true;
+	RotatePortBase = true;
 	SendDelay = false;
 	PortNumberOverride = 0;
-	memset(DAT_00B73E44, 0, sizeof(DAT_00B73E44));
-	memset(DAT_00B76338, 0, sizeof(DAT_00B76338));
+	memset(ManglerServerNames, 0, sizeof(ManglerServerNames));
+	memset(ManglerServerPorts, 0, sizeof(ManglerServerPorts));
 
-	MultiplayerObserver = 0;
+	MultiplayerObserver = FALSE;
 	Unknown_304 = 0;
 	LastNicknameSlot = -1;
 	WOLLimitResolution = false;
 	ViaPacketRouter = false;
 	MasterPlayerID = -1;
 	memset(MasterPlayerName, 0, sizeof(MasterPlayerName));
-	unknown_308C = 0;
+	SlowestResponse = 0;
 	UsePacketRouter = true;
 	FallbackHost = -1;
-	unknown_3098 = false;
+	IsChangingMaster = false;
 	RouterResponseTime = 20;
-	unknown_30A0 = 0;
-	unknown_30A4 = 0;
-	unknown_30A8 = -1;
+	MasterChangeFrame = 0;
+	ExitEventFrame = 0;
+	ExitEventPlayer = -1;
 	PacketRouterPort = 0;
 
 	SquadAlliances = false;
 	SawGameCompletion = false;
 	OutOfSync = false;
-	MaxPlayers = 8;
+	MaxPlayers = MAX_PLAYERS;
 	NumPlayers = 0;
 	FrameSendRate = DEFAULT_FRAME_SEND_RATE;
 	MaxAhead = FrameSendRate * 3;
@@ -343,14 +346,14 @@ SessionClass::SessionClass(void) :
 	TrapCheckHeap = 0;
 	TrapPrintCRC = 0;
 
-	unknown_2878 = false;
+	IsStartReminded = false;
 	Options.AIPlayers = 0;
-	for (int i = 0; i < 8; i++) {
+	for (int i = 0; i < ARRAY_SIZE(Options.AISlots.Countries); i++) {
 		Options.AISlots.Countries[i] = -1;
 		Options.AISlots.Colors[i] = -1;
 	}
-	WOLWelcomeChoice = 0;
-	unknown_10 = 0;
+	WOLWelcomeChoice = WOL_CHOICE_NONE;
+	WOLReturnChoice = WOL_CHOICE_NONE;
 	ScenarioFileName[0] = 0;
 	ScenarioFileLength = 0;
 	ScenarioIsOfficial = false;
@@ -361,7 +364,7 @@ SessionClass::SessionClass(void) :
 void SessionClass::Load_Call_Wait_Strings(void)
 {
 	for (int i = 0; i < CALL_WAIT_STRINGS_NUM; i++) {
-		CallWaitStrings.Add(_wcsdup(StringTable::LoadString(CallWaitStringIDs[i], NULL, "D:\\ra2mdpost\\Session.CPP", 593)));
+		CallWaitStrings.Add(wcsdup(StringTable::LoadString(CallWaitStringIDs[i], NULL, "D:\\ra2mdpost\\Session.CPP", 593)));
 	}
 }
 
@@ -443,7 +446,7 @@ int SessionClass::Create_Connections(void)
 		}
 	}
 
-	for (i = 0; i < 8; i++) {
+	for (i = 0; i < ARRAY_SIZE(Session.LastPortProbeTime); i++) {
 		Session.LastPortProbeTime[i] = TickCount;
 	}
 
@@ -462,7 +465,7 @@ int SessionClass::Create_Connections(void)
 		zero_node[5] = 0;
 		Session.PacketRouterAddressTranslate.Set_Address(zero_net, zero_node, 0);
 		ViaPacketRouter = true;
-		unknown_308C = 0;
+		SlowestResponse = 0;
 		RouterResponseTime = 20;
 		FallbackHost = -1;
 		Ipx.Create_Multicast_Connection();
@@ -535,11 +538,11 @@ void SessionOptionsClass::Read(CCINIClass & ini, char const * section, int defau
 	MCVRepacks = ini.Get_Bool(section, "MCVRepacks", Rule->MCVRedeploys);
 	CratesAppear = ini.Get_Bool(section, "CratesAppear", Rule->IsMPCrates);
 
-	for (int i = 1; i < 8; i++) {
+	for (int i = 1; i < ARRAY_SIZE(SlotData); i++) {
 		sprintf(entry, "Slot%02d", i);
 		int first = (i == 1) ? default_first_slot : default_slot;
-		int second = -2;
-		int third = -2;
+		int second = LOBBY_RANDOM;
+		int third = LOBBY_RANDOM;
 		ini.Get_Int3(section, entry, &first, &second, &third);
 		SlotData[i][0] = first;
 		SlotData[i][1] = second;
@@ -548,8 +551,8 @@ void SessionOptionsClass::Read(CCINIClass & ini, char const * section, int defau
 }
 
 #include "_rand.h"
-int ScenarioInputUnlockFrame;
-bool DAT_00B07788;
+int ScenarioInputUnlockFrame = 0;
+bool SessionPortSettingsRead;
 
 // FUNCTION: GAMEMD 0x006980C0
 void SessionClass::Read_MultiPlayer_Settings(void)
@@ -574,76 +577,76 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 
 	CCFileClass file("RA2MD.INI");
 
-	if (!DAT_00B07788) {
-		PortBase = RA2MDINI.Get_Int("MultiPlayer", "PortBase", 0x4E2);
-		ForcePortBase = RA2MDINI.Get_Int("MultiPlayer", "ForcePortBase", 0);
+	if (!SessionPortSettingsRead) {
+		PortBase = ConfigINI.Get_Int("MultiPlayer", "PortBase", 0x4E2);
+		ForcePortBase = ConfigINI.Get_Int("MultiPlayer", "ForcePortBase", 0);
 		FirewallHelper.Port =
-			RA2MDINI.Get_Int("MultiPlayer", "PortPool", NonCriticalRandomNumber(0, 0x8000) + 0x1000);
-		DAT_00B07788 = true;
+			ConfigINI.Get_Int("MultiPlayer", "PortPool", NonCriticalRandomNumber(0, 0x8000) + 0x1000);
+		SessionPortSettingsRead = true;
 		FirewallHelper.Read_Settings();
 	}
-	Session.SendDelay = RA2MDINI.Get_Bool("MultiPlayer", "SendDelay", false);
-	Session.PortNumberOverride = RA2MDINI.Get_Int("MultiPlayer", "PortNumberOverride", 0);
+	Session.SendDelay = ConfigINI.Get_Bool("MultiPlayer", "SendDelay", false);
+	Session.PortNumberOverride = ConfigINI.Get_Int("MultiPlayer", "PortNumberOverride", 0);
 
 	buf[0] = 0;
-	CurPhoneIdx = RA2MDINI.Get_Int("MultiPlayer", "PhoneIndex", -1);
-	TrapCheckHeap = RA2MDINI.Get_Int("MultiPlayer", "CheckHeap", 0);
-	WOLLimitResolution = RA2MDINI.Get_Bool("MultiPlayer", "WOLLimitResolution", WOLLimitResolution);
-	LastNicknameSlot = RA2MDINI.Get_Int("MultiPlayer", "LastNickSlot", -1);
+	CurPhoneIdx = ConfigINI.Get_Int("MultiPlayer", "PhoneIndex", -1);
+	TrapCheckHeap = ConfigINI.Get_Int("MultiPlayer", "CheckHeap", 0);
+	WOLLimitResolution = ConfigINI.Get_Bool("MultiPlayer", "WOLLimitResolution", WOLLimitResolution);
+	LastNicknameSlot = ConfigINI.Get_Int("MultiPlayer", "LastNickSlot", -1);
 
-	wchar_t handle[20];
-	RA2MDINI.Get_UnicodeString(
+	wchar_t handle[MPLAYER_NAME_MAX];
+	ConfigINI.Get_UnicodeString(
 		"MultiPlayer", "Handle",
-		StringTable::LoadString("TXT_NONAME", 0, "D:\\ra2mdpost\\Session.CPP", 0x4ee), handle, 20);
+		StringTable::LoadString("TXT_NONAME", NULL, "D:\\ra2mdpost\\Session.CPP", 0x4ee), handle, ARRAY_SIZE(handle));
 	::WideToCharString(Handle, handle, -1);
 
-	Color = RA2MDINI.Get_Int("MultiPlayer", "Color", Color);
-	Color2 = RA2MDINI.Get_Int("MultiPlayer", "ColorEx", Color2);
-	Side = RA2MDINI.Get_HousesType("MultiPlayer", "Side", (HousesType)Side);
-	Side2 = RA2MDINI.Get_Int("MultiPlayer", "SideEx", Side2);
-	WOLTaunts = RA2MDINI.Get_Bool("MultiPlayer", "WOLTaunts", WOLTaunts);
-	LANTaunts = RA2MDINI.Get_Bool("MultiPlayer", "LANTaunts", LANTaunts);
-	WOLScrollText = RA2MDINI.Get_Bool("MultiPlayer", "WOLScrollText", WOLScrollText);
-	LANScrollText = RA2MDINI.Get_Bool("MultiPlayer", "LANScrollText", LANScrollText);
+	Color = ConfigINI.Get_Int("MultiPlayer", "Color", Color);
+	Color2 = ConfigINI.Get_Int("MultiPlayer", "ColorEx", Color2);
+	Side = ConfigINI.Get_HousesType("MultiPlayer", "Side", (HousesType)Side);
+	Side2 = ConfigINI.Get_Int("MultiPlayer", "SideEx", Side2);
+	WOLTaunts = ConfigINI.Get_Bool("MultiPlayer", "WOLTaunts", WOLTaunts);
+	LANTaunts = ConfigINI.Get_Bool("MultiPlayer", "LANTaunts", LANTaunts);
+	WOLScrollText = ConfigINI.Get_Bool("MultiPlayer", "WOLScrollText", WOLScrollText);
+	LANScrollText = ConfigINI.Get_Bool("MultiPlayer", "LANScrollText", LANScrollText);
 
 	House = Side;
-	if (House == -2) {
-		House = 0;
+	if (House == LOBBY_RANDOM) {
+		House = HOUSE_FIRST;
 	}
 	idxSide2 = Side2;
 
-	MPGameMode = MultiplayerGameMode::Get(RA2MDINI.Get_Int("MultiPlayer", "GameMode", 1));
+	MPGameMode = MultiplayerGameMode::Get(ConfigINI.Get_Int("MultiPlayer", "GameMode", 1));
 	if (!MPGameMode) {
 		MPGameMode = First_Game_Mode();
 	}
-	Skirmish.Read(RA2MDINI, "Skirmish", 1, 6);
-	LAN.Read(RA2MDINI, "LAN", 2, 2);
-	WOL.Read(RA2MDINI, "WonlinePref", 2, 2);
+	Skirmish.Read(ConfigINI, "Skirmish", SKIRMISH_SLOT_EMPTY, SKIRMISH_SLOT_EASY_AI);
+	LAN.Read(ConfigINI, "LAN", 2, 2);
+	WOL.Read(ConfigINI, "WonlinePref", 2, 2);
 
-	RA2MDINI.Get_String("SerialDefaults", "ModemName", buf, SerialDefaults.ModemName, 0x3F);
+	ConfigINI.Get_String("SerialDefaults", "ModemName", buf, SerialDefaults.ModemName, MODEM_NAME_MAX);
 	if (strcmp(SerialDefaults.ModemName, buf) == 0) {
 		SerialDefaults.ModemName[0] = 0;
 	}
-	SerialDefaults.Port = RA2MDINI.Get_Int("SerialDefaults", "Port", 0);
-	SerialDefaults.IRQ = RA2MDINI.Get_Int("SerialDefaults", "IRQ", -1);
-	SerialDefaults.Baud = RA2MDINI.Get_Int("SerialDefaults", "Baud", -1);
-	SerialDefaults.Compression = RA2MDINI.Get_Int("SerialDefaults", "Compression", 0);
-	SerialDefaults.ErrorCorrection = RA2MDINI.Get_Int("SerialDefaults", "ErrorCorrection", 0);
+	SerialDefaults.Port = ConfigINI.Get_Int("SerialDefaults", "Port", 0);
+	SerialDefaults.IRQ = ConfigINI.Get_Int("SerialDefaults", "IRQ", -1);
+	SerialDefaults.Baud = ConfigINI.Get_Int("SerialDefaults", "Baud", -1);
+	SerialDefaults.Compression = ConfigINI.Get_Int("SerialDefaults", "Compression", 0);
+	SerialDefaults.ErrorCorrection = ConfigINI.Get_Int("SerialDefaults", "ErrorCorrection", 0);
 
-	RA2MDINI.Get_String("SerialDefaults", "DialMethod", "T", buf, 2);
-	for (i = 0; i < 2; i++) {
+	ConfigINI.Get_String("SerialDefaults", "DialMethod", "T", buf, 2);
+	for (i = 0; i < DIAL_METHODS; i++) {
 		if (!_stricmp(buf, DialMethodCheck[i])) {
 			SerialDefaults.DialMethod = (DialMethodType)i;
 			break;
 		}
 	}
-	if (i == 2) {
+	if (i == DIAL_METHODS) {
 		SerialDefaults.DialMethod = DIAL_TOUCH_TONE;
 	}
 
-	SerialDefaults.InitStringIndex = RA2MDINI.Get_Int("SerialDefaults", "InitStringIndex", -1);
-	SerialDefaults.CallWaitStringIndex = RA2MDINI.Get_Int("SerialDefaults", "CallWaitStringIndex", 3);
-	RA2MDINI.Get_String("SerialDefaults", "CallWaitString", "", SerialDefaults.CallWaitString, 0x10);
+	SerialDefaults.InitStringIndex = ConfigINI.Get_Int("SerialDefaults", "InitStringIndex", -1);
+	SerialDefaults.CallWaitStringIndex = ConfigINI.Get_Int("SerialDefaults", "CallWaitStringIndex", CALL_WAIT_CUSTOM);
+	ConfigINI.Get_String("SerialDefaults", "CallWaitString", "", SerialDefaults.CallWaitString, CWAITSTRBUF_MAX);
 
 	if (SerialDefaults.IRQ == 0 || SerialDefaults.Baud == 0) {
 		SerialDefaults.Port = 0;
@@ -651,34 +654,34 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 		SerialDefaults.Baud = -1;
 	}
 
-	int initcount = RA2MDINI.Entry_Count("InitStrings");
+	int initcount = ConfigINI.Entry_Count("InitStrings");
 	int index;
 	for (index = 0; index < initcount; index++) {
-		entry = new char[0x29];
+		entry = new char[INITSTRBUF_MAX];
 		if (entry) {
 			entry[0] = 0;
-			RA2MDINI.Get_String("InitStrings", RA2MDINI.Get_Entry("InitStrings", index), 0, entry,
-									0x29);
+			ConfigINI.Get_String("InitStrings", ConfigINI.Get_Entry("InitStrings", index), NULL, entry,
+									INITSTRBUF_MAX);
 			_strupr(entry);
 			InitStrings.Add(entry);
 		}
 	}
 	SerialDefaults.InitStringIndex = initcount ? 0 : -1;
 
-	int phonecount = RA2MDINI.Entry_Count("PhoneBook");
+	int phonecount = ConfigINI.Entry_Count("PhoneBook");
 	for (index = 0; index < phonecount; index++) {
 		phone = new PhoneEntryClass;
-		RA2MDINI.Get_String("PhoneBook", RA2MDINI.Get_Entry("PhoneBook", index), 0, buf, sizeof(buf));
+		ConfigINI.Get_String("PhoneBook", ConfigINI.Get_Entry("PhoneBook", index), NULL, buf, sizeof(buf));
 
 		tokenptr = strtok(buf, "|");
 		if (tokenptr) {
-			FUN_00735060(phone->Name, tokenptr, -1);
-			_wcsupr(phone->Name);
+			Char_To_Wide(phone->Name, tokenptr, -1);
+			wcsupr(phone->Name);
 		} else {
 			phone->Name[0] = 0;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			strcpy(phone->Number, tokenptr);
 			_strupr(phone->Number);
@@ -686,72 +689,72 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 			phone->Number[0] = 0;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			sscanf(tokenptr, "%x", &phone->Settings.Port);
 		} else {
 			phone->Settings.Port = 0;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.IRQ = atoi(tokenptr);
 		} else {
 			phone->Settings.IRQ = -1;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.Baud = atoi(tokenptr);
 		} else {
 			phone->Settings.Baud = -1;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.Compression = atoi(tokenptr);
 		} else {
 			phone->Settings.Compression = -1;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.ErrorCorrection = atoi(tokenptr);
 		} else {
 			phone->Settings.ErrorCorrection = 0;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			strcpy(buf, tokenptr);
-			for (i = 0; i < 2; i++) {
+			for (i = 0; i < DIAL_METHODS; i++) {
 				if (!_stricmp(buf, DialMethodCheck[i])) {
 					phone->Settings.DialMethod = (DialMethodType)i;
 					break;
 				}
 			}
-			if (i == 2) {
+			if (i == DIAL_METHODS) {
 				phone->Settings.DialMethod = DIAL_TOUCH_TONE;
 			}
 		} else {
 			phone->Settings.DialMethod = DIAL_TOUCH_TONE;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.InitStringIndex = atoi(tokenptr);
 		} else {
 			phone->Settings.InitStringIndex = -1;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			phone->Settings.CallWaitStringIndex = atoi(tokenptr);
 		} else {
-			phone->Settings.CallWaitStringIndex = 3;
+			phone->Settings.CallWaitStringIndex = CALL_WAIT_CUSTOM;
 		}
 
-		tokenptr = strtok(0, "|");
+		tokenptr = strtok(NULL, "|");
 		if (tokenptr) {
 			strcpy(phone->Settings.CallWaitString, tokenptr);
 		} else {
@@ -762,8 +765,8 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 	}
 
 	if (Session.Play) {
-		TrapFrame = RA2MDINI.Get_Int("SyncBug", "Frame", 0x7FFFFFFF);
-		RA2MDINI.Get_String("SyncBug", "Type", "NONE", buf, 0x50);
+		TrapFrame = ConfigINI.Get_Int("SyncBug", "Frame", INT_MAX);
+		ConfigINI.Get_String("SyncBug", "Type", "NONE", buf, 0x50);
 		if (!_stricmp(buf, "AIRCRAFT")) {
 			TrapObjType = RTTI_AIRCRAFT;
 		} else if (!_stricmp(buf, "ANIM")) {
@@ -780,22 +783,22 @@ void SessionClass::Read_MultiPlayer_Settings(void)
 			TrapObjType = RTTI_NONE;
 		}
 
-		RA2MDINI.Get_String("SyncBug", "Coord", "0", buf, 0x50);
+		ConfigINI.Get_String("SyncBug", "Coord", "0", buf, 0x50);
 		int x;
 		int y;
 		int z;
 		sscanf(buf, "%d,%d,%d", &x, &y, &z);
-		int target = RA2MDINI.Get_Int("SyncBug", "Target", -1);
+		int target = ConfigINI.Get_Int("SyncBug", "Target", -1);
 		TrapTarget.Decode(target);
 
-		RA2MDINI.Get_String("SyncBug", "Cell", "0,0", buf, 0x50);
+		ConfigINI.Get_String("SyncBug", "Cell", "0,0", buf, 0x50);
 		sscanf(buf, "%d,%d", &x, &y);
 		Cell cell(x, y);
 		if (cell != CELL_NONE) {
 			TrapCell = &Map[cell];
 		}
 
-		TrapPrintCRC = RA2MDINI.Get_Int("SyncBug", "PrintCRC", 0x7FFFFFFF);
+		TrapPrintCRC = ConfigINI.Get_Int("SyncBug", "PrintCRC", INT_MAX);
 	}
 }
 
@@ -884,7 +887,7 @@ void SessionOptionsClass::Write(CCINIClass & ini, char const * section)
 	ini.Put_Bool(section, "MCVRepacks", MCVRepacks);
 	ini.Put_Bool(section, "CratesAppear", CratesAppear);
 
-	for (int i = 1; i < 8; i++) {
+	for (int i = 1; i < ARRAY_SIZE(SlotData); i++) {
 		sprintf(entry, "Slot%02d", i);
 		ini.Put_Int3(section, entry, SlotData[i][0], SlotData[i][1], SlotData[i][2]);
 	}
@@ -895,45 +898,45 @@ void SessionClass::Write_MultiPlayer_Settings(void)
 {
 	RawFileClass file("RA2MD.INI");
 
-	RA2MDINI.Put_Int("MultiPlayer", "PhoneIndex", CurPhoneIdx);
-	RA2MDINI.Put_Bool("MultiPlayer", "WOLLimitResolution", WOLLimitResolution);
-	RA2MDINI.Put_Int("MultiPlayer", "LastNickSlot", LastNicknameSlot);
-	RA2MDINI.Put_UnicodeString("MultiPlayer", "Handle", Narrow_To_Wide(Handle));
-	RA2MDINI.Put_Int("MultiPlayer", "Color", Color);
-	RA2MDINI.Put_Int("MultiPlayer", "ColorEx", Color2);
-	RA2MDINI.Put_HousesType("MultiPlayer", "Side", (HousesType)Side);
-	RA2MDINI.Put_Int("MultiPlayer", "SideEx", Side2);
+	ConfigINI.Put_Int("MultiPlayer", "PhoneIndex", CurPhoneIdx);
+	ConfigINI.Put_Bool("MultiPlayer", "WOLLimitResolution", WOLLimitResolution);
+	ConfigINI.Put_Int("MultiPlayer", "LastNickSlot", LastNicknameSlot);
+	ConfigINI.Put_UnicodeString("MultiPlayer", "Handle", Narrow_To_Wide(Handle));
+	ConfigINI.Put_Int("MultiPlayer", "Color", Color);
+	ConfigINI.Put_Int("MultiPlayer", "ColorEx", Color2);
+	ConfigINI.Put_HousesType("MultiPlayer", "Side", (HousesType)Side);
+	ConfigINI.Put_Int("MultiPlayer", "SideEx", Side2);
 	if (MPGameMode) {
-		RA2MDINI.Put_Int("MultiPlayer", "GameMode", MPGameMode->MPModeIndex);
+		ConfigINI.Put_Int("MultiPlayer", "GameMode", MPGameMode->MPModeIndex);
 	} else {
-		RA2MDINI.Put_Int("MultiPlayer", "GameMode", 0);
+		ConfigINI.Put_Int("MultiPlayer", "GameMode", 0);
 	}
 
-	Skirmish.Write(RA2MDINI, "Skirmish");
-	LAN.Write(RA2MDINI, "LAN");
-	WOL.Write(RA2MDINI, "WonlinePref");
+	Skirmish.Write(ConfigINI, "Skirmish");
+	LAN.Write(ConfigINI, "LAN");
+	WOL.Write(ConfigINI, "WonlinePref");
 
-	RA2MDINI.Clear("SerialDefaults");
-	RA2MDINI.Put_String("SerialDefaults", "CallWaitString", SerialDefaults.CallWaitString);
-	RA2MDINI.Put_Int("SerialDefaults", "CallWaitStringIndex", SerialDefaults.CallWaitStringIndex);
-	RA2MDINI.Put_Int("SerialDefaults", "InitStringIndex", SerialDefaults.InitStringIndex);
-	RA2MDINI.Put_String("SerialDefaults", "DialMethod", DialMethodCheck[SerialDefaults.DialMethod]);
-	RA2MDINI.Put_Int("SerialDefaults", "Baud", SerialDefaults.Baud);
-	RA2MDINI.Put_Int("SerialDefaults", "IRQ", SerialDefaults.IRQ);
-	RA2MDINI.Put_Int("SerialDefaults", "Port", SerialDefaults.Port, 1);
-	RA2MDINI.Put_Int("SerialDefaults", "Compression", SerialDefaults.Compression);
-	RA2MDINI.Put_Int("SerialDefaults", "ErrorCorrection", SerialDefaults.ErrorCorrection);
-	RA2MDINI.Put_String("SerialDefaults", "ModemName", SerialDefaults.ModemName);
+	ConfigINI.Clear("SerialDefaults");
+	ConfigINI.Put_String("SerialDefaults", "CallWaitString", SerialDefaults.CallWaitString);
+	ConfigINI.Put_Int("SerialDefaults", "CallWaitStringIndex", SerialDefaults.CallWaitStringIndex);
+	ConfigINI.Put_Int("SerialDefaults", "InitStringIndex", SerialDefaults.InitStringIndex);
+	ConfigINI.Put_String("SerialDefaults", "DialMethod", DialMethodCheck[SerialDefaults.DialMethod]);
+	ConfigINI.Put_Int("SerialDefaults", "Baud", SerialDefaults.Baud);
+	ConfigINI.Put_Int("SerialDefaults", "IRQ", SerialDefaults.IRQ);
+	ConfigINI.Put_Int("SerialDefaults", "Port", SerialDefaults.Port, 1);
+	ConfigINI.Put_Int("SerialDefaults", "Compression", SerialDefaults.Compression);
+	ConfigINI.Put_Int("SerialDefaults", "ErrorCorrection", SerialDefaults.ErrorCorrection);
+	ConfigINI.Put_String("SerialDefaults", "ModemName", SerialDefaults.ModemName);
 
-	RA2MDINI.Clear("InitStrings");
+	ConfigINI.Clear("InitStrings");
 
 	for (int index = 0; index < InitStrings.Count(); index++) {
 		char buf[10];
 		wsprintf(buf, "%03d", index);
-		RA2MDINI.Put_String("InitStrings", buf, InitStrings[index]);
+		ConfigINI.Put_String("InitStrings", buf, InitStrings[index]);
 	}
 
-	RA2MDINI.Clear("PhoneBook");
+	ConfigINI.Clear("PhoneBook");
 
 	for (int i = (PhoneBook.Count() - 1); i >= 0; i--) {
 		char buf[128];
@@ -951,10 +954,10 @@ void SessionClass::Write_MultiPlayer_Settings(void)
 			PhoneBook[i]->Settings.CallWaitStringIndex,
 			PhoneBook[i]->Settings.CallWaitString);
 		wsprintf(entrytext, "%03d", i);
-		RA2MDINI.Put_String("PhoneBook", entrytext, buf);
+		ConfigINI.Put_String("PhoneBook", entrytext, buf);
 	}
 
-	RA2MDINI.Save(file, false);
+	ConfigINI.Save(file, false);
 }
 
 // FUNCTION: GAMEMD 0x00699450
@@ -962,18 +965,20 @@ void SessionClass::Write_Chat_Settings(void)
 {
 	RawFileClass file("RA2MD.INI");
 
-	RA2MDINI.Put_Bool("MultiPlayer", "WOLTaunts", WOLTaunts);
-	RA2MDINI.Put_Bool("MultiPlayer", "LANTaunts", LANTaunts);
-	RA2MDINI.Put_Bool("MultiPlayer", "WOLScrollText", WOLScrollText);
-	RA2MDINI.Put_Bool("MultiPlayer", "LANScrollText", LANScrollText);
-	RA2MDINI.Save(file, false);
+	ConfigINI.Put_Bool("MultiPlayer", "WOLTaunts", WOLTaunts);
+	ConfigINI.Put_Bool("MultiPlayer", "LANTaunts", LANTaunts);
+	ConfigINI.Put_Bool("MultiPlayer", "WOLScrollText", WOLScrollText);
+	ConfigINI.Put_Bool("MultiPlayer", "LANScrollText", LANScrollText);
+	ConfigINI.Save(file, false);
 }
 
 #include "mixfile.h"
 #include "cd.h"
+#include "country.hh"
+#include "mapgen.h"
 
 extern PKey FastKey;
-extern DynamicVectorClass<MixFileClass *> ExpandSpeechMix;
+extern DynamicVectorClass<MixFileClass *> ExpandYROMix;
 void __fastcall Read_Map_Header(char const * filename, wchar_t * description, char * digest, char * game_modes, bool * official, int * min_players, int * max_players);
 
 static inline void Add_Missions(DynamicVectorClass<MultiMission *> & scenarios, INIClass & ini, char * name_buffer)
@@ -991,13 +996,13 @@ void __fastcall Read_Map_Header(char const *filename, wchar_t *description, char
                              int *min_players, int *max_players)
 {
 	CCFileClass file(filename);
-	if (!file.Is_Available() || !file.Open(1)) {
+	if (!file.Is_Available() || !file.Open(FileClass::READ)) {
 		return;
 	}
 
 	int percent = 0;
 	int size;
-	char *head = 0;
+	char *head = NULL;
 	char *end;
 	do {
 		percent += 5;
@@ -1009,7 +1014,7 @@ void __fastcall Read_Map_Header(char const *filename, wchar_t *description, char
 		if (!head) {
 			return;
 		}
-		file.Seek(0, 0);
+		file.Seek(0, SEEK_SET);
 		file.Read(head, size);
 		head[size] = '\0';
 		char *start = strstr(head, "[Basic]");
@@ -1028,7 +1033,7 @@ void __fastcall Read_Map_Header(char const *filename, wchar_t *description, char
 	DebugString("Read first %d%% of file looking for [Basic] section\n", percent);
 
 	percent = 0;
-	char *tail = 0;
+	char *tail = NULL;
 	int length;
 	do {
 		percent++;
@@ -1040,7 +1045,7 @@ void __fastcall Read_Map_Header(char const *filename, wchar_t *description, char
 		if (!tail) {
 			return;
 		}
-		file.Seek(-length, 2);
+		file.Seek(-length, SEEK_END);
 		file.Read(tail, length);
 		tail[length] = '\0';
 		if (strstr(tail, "[Digest]")) {
@@ -1067,8 +1072,8 @@ void __fastcall Read_Map_Header(char const *filename, wchar_t *description, char
 	*max_players = max;
 	ini.Get_String("Basic", "GameMode", "", modes, 0x100);
 	char name[0x40];
-	ini.Get_String("Basic", "Name", "No Name", name, 0x40);
-	FUN_00735060(description, name, -1);
+	ini.Get_String("Basic", "Name", "No Name", name, sizeof(name));
+	Char_To_Wide(description, name, -1);
 	digest_ini.Get_String("Digest", "1", "No Digest", digest, 0x20);
 	*official = ini.Get_Bool("Basic", "Official", false);
 	DebugString("MPR %s (%d/%d): official: %d, desc: %s\n", filename, *min_players, *max_players, *official, name);
@@ -1135,9 +1140,9 @@ void SessionClass::Read_Scenario_Descriptions(void)
 			if (stricmp(name, "MISSIONS.YRO")) {
 				MixFileClass * mix = new MixFileClass(name, &FastKey);
 				if (mix != NULL) {
-					ExpandSpeechMix.Add(mix);
+					ExpandYROMix.Add(mix);
 
-					char pkt_name[260];
+					char pkt_name[_MAX_PATH];
 					int length = strlen(name);
 					strncpy(pkt_name, name, length - 3);
 					pkt_name[length - 3] = 0;
@@ -1164,9 +1169,9 @@ void SessionClass::Read_Scenario_Descriptions(void)
 									int length = wcslen(mission->Description());
 									int & used = length;
 									wcscpy(text, mission->Description());
-									wcsncat(text, L" ", 44 - used);
+									wcsncat(text, L" ", ARRAY_SIZE(text) - used);
 									used++;
-									wcsncat(text, players, 44 - used);
+									wcsncat(text, players, ARRAY_SIZE(text) - used);
 									mission->Set_Description(text);
 									Scenarios.Add(mission);
 								}
@@ -1211,7 +1216,7 @@ void SessionClass::Read_Scenario_Descriptions(void)
 
 			ini.Get_String("Basic", "Name", "No Name", name_buffer, sizeof(name_buffer));
 			ini.Get_String("Digest", "1", "No Digest", digest_buffer, sizeof(digest_buffer));
-			FUN_00735060(description, name_buffer, -1);
+			Char_To_Wide(description, name_buffer, -1);
 			official = ini.Get_Bool("Basic", "Official", false);
 			min_players = 2;
 			max_players = 4;
@@ -1262,10 +1267,10 @@ void SessionClass::Trap_Object(void)
 // FUNCTION: GAMEMD 0x0069A310
 int SessionClass::Color_Index_To_Scheme(int id)
 {
-	if (id == -2) {
+	if (id == LOBBY_RANDOM) {
 		id = 8;
 	}
-	if ((unsigned)id < 9) {
+	if ((unsigned)id < ARRAY_SIZE(PlayerColorToColorSchemeLUT)) {
 		return PlayerColorToColorSchemeLUT[id];
 	}
 	return id;
@@ -1315,7 +1320,7 @@ MultiMission::MultiMission(INIClass const & ini, char const * name)
 		if (ini.Is_Present(name, "DescriptionText")) {
 			char text[ARRAY_SIZE(ScenarioDescription)];
 			ini.Get_String(name, "DescriptionText", "", text, sizeof(text));
-			FUN_00735060(ScenarioDescription, text, -1);
+			Char_To_Wide(ScenarioDescription, text, -1);
 		} else {
 			ini.ReadStringtableEntry(name, "Description", ScenarioDescription, ARRAY_SIZE(ScenarioDescription));
 		}
@@ -1345,7 +1350,7 @@ MultiMission::MultiMission(INIClass const & ini, char const * name)
 
 		CCFileClass file(Filename);
 
-		if (!file.Is_Available(0)) {
+		if (!file.Is_Available()) {
 			DebugString("Unable to locate scenario %s - No digest info will be loaded\n", Filename);
 		}else{
 			if (!file.Open(FileClass::READ)) {
@@ -1459,7 +1464,7 @@ void MultiMission::Set_Official(bool official)
 // FUNCTION: GAMEMD 0x0069ADF0
 bool MultiMission::Is_Random_Map(void) const
 {
-	return stricmp(Filename, "RandMap.Sed") == 0;
+	return stricmp(Filename, RANDOM_MAP_FILE_NAME) == 0;
 }
 
 // FUNCTION: GAMEMD 0x0069AE10
@@ -1479,7 +1484,7 @@ bool MultiMission::Supports_Game_Mode(Wstring & mode) const
 // FUNCTION: GAMEMD 0x0069AE70
 bool SessionClass::Is_Random_Map(void) const
 {
-	return stricmp(ScenarioFileName, "RandMap.Sed") == 0;
+	return stricmp(ScenarioFileName, RANDOM_MAP_FILE_NAME) == 0;
 }
 
 extern char WestwoodOnline_Clan1_Players[];
@@ -1487,7 +1492,7 @@ extern char WestwoodOnline_Clan2_Players[];
 
 static inline void Copy_Player_Name(char * destination, wchar_t const * name)
 {
-	strcpy(destination, FUN_007350C0(name));
+	strcpy(destination, Wide_To_Narrow(name));
 }
 
 // FUNCTION: GAMEMD 0x0069AE90
@@ -1510,7 +1515,7 @@ void SessionClass::Update_Progress(int percent)
 		return;
 	}
 
-	CDTimerClass<SystemTimerClass> timer = 240;
+	CDTimerClass<SystemTimerClass> timer = 4 * TIMER_SECOND;
 
 	switch (Type) {
 		case GAME_IPX:
@@ -1521,14 +1526,14 @@ void SessionClass::Update_Progress(int percent)
 				prog_packet.Command = NET_PROGRESS_REPORT;
 				prog_packet.Progress.Percent = int(100.0 * Progress.Get_Current_Progress(0));
 
-				strcpy(prog_packet.Name, FUN_007350C0(Session.Players[0]->Name));
+				strcpy(prog_packet.Name, Wide_To_Narrow(Session.Players[0]->Name));
 
 				if (prog_packet.Progress.Percent < 99.95) {
-					Ipx.Send_Global_Message(&prog_packet, 0x33, 0, NULL);
+					Ipx.Send_Global_Message(&prog_packet, offsetof(GlobalPacketType, Progress) + sizeof(prog_packet.Progress), 0, NULL);
 				} else {
 					for (int p = 1; p < Session.Players.Count(); p++) {
 						DebugString("Sending guarenteed progress message to all players\n");
-						Ipx.Send_Global_Message_To_Name(&prog_packet, 0x33, 1, Session.Players[p]->Name);
+						Ipx.Send_Global_Message_To_Name(&prog_packet, offsetof(GlobalPacketType, Progress) + sizeof(prog_packet.Progress), 1, Session.Players[p]->Name);
 					}
 				}
 
@@ -1652,10 +1657,10 @@ void SessionClass::Init_Fixed_Alliances(void)
 }
 
 // FUNCTION: GAMEMD 0x0069B540
-void GameOptionsType::FUN_0069B540(void)
+void GameOptionsType::Reset_AI(void)
 {
 	AIPlayers = 0;
-	for (int index = 0; index < 8; index++) {
+	for (int index = 0; index < ARRAY_SIZE(AISlots.Countries); index++) {
 		AISlots.Countries[index] = -1;
 		AISlots.Colors[index] = -1;
 	}
@@ -1701,7 +1706,7 @@ bool GameOptionsType::Load(IStream * stream)
 // FUNCTION: GAMEMD 0x0069B600
 bool SessionClass::Is_Color_Used(int color) const
 {
-	if (color == -2) {
+	if (color == LOBBY_RANDOM) {
 		return false;
 	}
 	for (int index = 0; index < Players.Count(); index++) {
@@ -1709,7 +1714,7 @@ bool SessionClass::Is_Color_Used(int color) const
 			return true;
 		}
 	}
-	for (int slot = 0; slot < 8; slot++) {
+	for (int slot = 0; slot < ARRAY_SIZE(Options.AISlots.Colors); slot++) {
 		if (Options.AISlots.Colors[slot] == color) {
 			return true;
 		}
@@ -1720,7 +1725,7 @@ bool SessionClass::Is_Color_Used(int color) const
 // FUNCTION: GAMEMD 0x0069B670
 int SessionClass::Random_Side(void)
 {
-	return Scen->RandomNumber(0, 9);
+	return Scen->RandomNumber(COUNTRY_AMERICA, COUNTRY_YURI);
 }
 
 // FUNCTION: GAMEMD 0x0069B690
@@ -1736,31 +1741,31 @@ int SessionClass::Random_Color(void)
 // FUNCTION: GAMEMD 0x0069B700
 int SessionClass::Chosen_House(void) const
 {
-	return (idxSide2 == -2) ? -2 : House;
+	return (idxSide2 == LOBBY_RANDOM) ? LOBBY_RANDOM : House;
 }
 
 // FUNCTION: GAMEMD 0x0069B720
 int SessionClass::Chosen_Color(void) const
 {
-	return (ColorIdx == -2) ? -2 : PrefColor;
+	return (ColorIdx == LOBBY_RANDOM) ? LOBBY_RANDOM : PrefColor;
 }
 
 // FUNCTION: GAMEMD 0x0069B740
-int SessionClass::FUN_0069B740(void) const
+int SessionClass::Chosen_Start(void) const
 {
-	return (InitialStart == -2) ? -2 : Start;
+	return (InitialStart == LOBBY_RANDOM) ? LOBBY_RANDOM : Start;
 }
 
 // FUNCTION: GAMEMD 0x0069B760
 void SessionClass::Set_Side(int side, bool random)
 {
-	if (side == -2) {
+	if (side == LOBBY_RANDOM) {
 		if (random) {
-			Side = Scen->RandomNumber(0, 9);
+			Side = Scen->RandomNumber(COUNTRY_AMERICA, COUNTRY_YURI);
 		} else {
-			Side = 0;
+			Side = COUNTRY_AMERICA;
 		}
-		Side2 = -2;
+		Side2 = LOBBY_RANDOM;
 	} else {
 		Side = side;
 		Side2 = -1;
@@ -1772,7 +1777,7 @@ void SessionClass::Set_Side(int side, bool random)
 // FUNCTION: GAMEMD 0x0069B7E0
 void SessionClass::Set_Color(int color, bool random)
 {
-	if (color == -2) {
+	if (color == LOBBY_RANDOM) {
 		if (random) {
 			int pick;
 			do {
@@ -1782,7 +1787,7 @@ void SessionClass::Set_Color(int color, bool random)
 		} else {
 			Color = 0;
 		}
-		Color2 = -2;
+		Color2 = LOBBY_RANDOM;
 	} else {
 		Color = color;
 		Color2 = -1;
@@ -1803,38 +1808,38 @@ void SessionClass::Assign_Random_Choices(void)
 	int count = Session.Players.Count();
 	for (int i = 0; i < count; i++) {
 		NodeNameType * player = Session.Players[i];
-		if (player->Slot.InitialCountry != -3 && player->Slot.Country != -3) {
-			if (player->Slot.InitialCountry == -2) {
+		if (player->Slot.InitialCountry != LOBBY_OBSERVER && player->Slot.Country != LOBBY_OBSERVER) {
+			if (player->Slot.InitialCountry == LOBBY_RANDOM) {
 				player->Slot.InitialCountry = -1;
 				if (MPGameMode != NULL) {
 					player->Slot.Country = MPGameMode->RandomHumanCountryIndex();
 				} else {
-					player->Slot.Country = Scen->RandomNumber(0, 9);
+					player->Slot.Country = Scen->RandomNumber(COUNTRY_AMERICA, COUNTRY_YURI);
 				}
 			}
-			if (player->Slot.InitialColor == -2) {
+			if (player->Slot.InitialColor == LOBBY_RANDOM) {
 				player->Slot.InitialColor = -1;
 				player->Slot.ColorIdx = -1;
 				player->Slot.ColorIdx = Session.Random_Color();
 			}
 		} else {
-			player->Set_Country(-3);
-			player->Set_Color(8);
+			player->Set_Country(LOBBY_OBSERVER);
+			player->Set_Color(LOBBY_COLOR_OBSERVER);
 		}
 		if (i == 0) {
 			Session.PrefColor = player->Slot.ColorIdx;
 		}
-		DebugString("Player %i, %s: Side = %i, Color = %i\n", i, FUN_007350C0(player->Name), player->Get_Country(), player->Get_Color());
+		DebugString("Player %i, %s: Side = %i, Color = %i\n", i, Wide_To_Narrow(player->Name), player->Get_Country(), player->Get_Color());
 	}
-	for (int k = 0; k < 8; k++) {
-		if (Session.Options.AISlots.Countries[k] == -2) {
+	for (int k = 0; k < ARRAY_SIZE(Session.Options.AISlots.Countries); k++) {
+		if (Session.Options.AISlots.Countries[k] == LOBBY_RANDOM) {
 			if (MPGameMode != NULL) {
 				Session.Options.AISlots.Countries[k] = MPGameMode->RandomAICountryIndex();
 			} else {
 				Session.Options.AISlots.Countries[k] = Session.Random_Side();
 			}
 		}
-		if (Session.Options.AISlots.Colors[k] == -2) {
+		if (Session.Options.AISlots.Colors[k] == LOBBY_RANDOM) {
 			Session.Options.AISlots.Colors[k] = Session.Random_Color();
 		}
 		DebugString("AI %i: Side = %i, Color = %i\n", k, Session.Options.AISlots.Countries[k], Session.Options.AISlots.Colors[k]);
@@ -1846,8 +1851,8 @@ void SessionClass::Resume(void)
 {
 	if (!CurrentlyInGame && GameActive) {
 		CurrentlyInGame = true;
-		if (DAT_0083ED20 == -1) {
-			DAT_0083ED20 = ::Options.GameSpeed;
+		if (SavedGameSpeed == -1) {
+			SavedGameSpeed = ::Options.GameSpeed;
 		}
 		if (Type == GAME_NORMAL) {
 			::Options.GameSpeed = 2;
@@ -1859,7 +1864,7 @@ void SessionClass::Resume(void)
 		if (!MouseCursor->Is_Captured()) {
 			MouseCursor->Capture_Mouse();
 		}
-		AudioLevelSet(&AudioGroupAttribs1->VolumeLevel, 0x4000);
+		AudioLevelSet(&AudioGroupAttribs1->VolumeLevel, AUDIO_LEVEL_MAX);
 	}
 }
 
@@ -1868,17 +1873,17 @@ void SessionClass::Pause(void)
 {
 	if (CurrentlyInGame) {
 		CurrentlyInGame = false;
-		if (DAT_0083ED20 != -1) {
-			::Options.GameSpeed = DAT_0083ED20;
-			DAT_0083ED20 = -1;
+		if (SavedGameSpeed != -1) {
+			::Options.GameSpeed = SavedGameSpeed;
+			SavedGameSpeed = -1;
 		}
 		FUN_00532130();
 		Stop_Ingame_Movie();
 		Audio_Stop_Events();
 		Sound_Clear_Static();
 		Speech_Reset();
-		FUN_00752CA0();
-		AudioLevelSet(&AudioGroupAttribs1->VolumeLevel, 0x4000);
+		Aux_Stream_Stop();
+		AudioLevelSet(&AudioGroupAttribs1->VolumeLevel, AUDIO_LEVEL_MAX);
 		if (ToolTips) {
 			ToolTips->Activate(false);
 		}
@@ -1925,11 +1930,11 @@ int SessionClass::Player_To_Slot(int index)
 	char * b;
 
 	for (NodeNameType ** slot = Session.Slots;
-		 (int)slot < (int)&Session.Slots[8];
+		 (int)slot < (int)&Session.Slots[ARRAY_SIZE(Session.Slots)];
 		 i++, slot++) {
 		node = *slot;
-		a = FUN_007350C0(Session.Players[index]->Name);
-		b = FUN_007350C0(node->Name);
+		a = Wide_To_Narrow(Session.Players[index]->Name);
+		b = Wide_To_Narrow(node->Name);
 		if (stricmp(a, b) == 0) {
 			return i;
 		}
@@ -1941,8 +1946,8 @@ int SessionClass::Player_To_Slot(int index)
 int SessionClass::Name_To_Slot(char const * name)
 {
 	int i = 0;
-	for (NodeNameType ** slot = Session.Slots; (int)slot < (int)&Session.Slots[8]; slot++, i++) {
-		if (stricmp(name, FUN_007350C0((*slot)->Name)) == 0) {
+	for (NodeNameType ** slot = Session.Slots; (int)slot < (int)&Session.Slots[ARRAY_SIZE(Session.Slots)]; slot++, i++) {
+		if (stricmp(name, Wide_To_Narrow((*slot)->Name)) == 0) {
 			return i;
 		}
 	}
@@ -1964,7 +1969,7 @@ int SessionClass::Slot_To_Player(int slot)
 extern WinsockInterfaceClass * PacketTransport;
 
 // FUNCTION: GAMEMD 0x0069BD60
-void SessionClass::FUN_0069BD60(void)
+void SessionClass::Allocate_Player_Ports(void)
 {
 	int player;
 	unsigned short port_offset = 1;
@@ -1976,8 +1981,8 @@ void SessionClass::FUN_0069BD60(void)
 	}
 
 	int local_count = 0;
-	memset(unknown_2E28, 0, sizeof(unknown_2E28));
-	unknown_3018 = true;
+	memset(NatPeerNames, 0, sizeof(NatPeerNames));
+	RotatePortBase = true;
 
 	for (player = 0; player < Players.Count(); player++) {
 		int slot = Player_To_Slot(player);
@@ -2023,9 +2028,9 @@ void SessionClass::FUN_0069BD60(void)
 				if (j != i && !used[j] &&
 					address.Is_Same_Node(ordered[j]->Address)) {
 					int peer_slot =
-						Name_To_Slot(FUN_007350C0(ordered[j]->Name));
+						Name_To_Slot(Wide_To_Narrow(ordered[j]->Name));
 					int local_slot =
-						Name_To_Slot(FUN_007350C0(ordered[i]->Name));
+						Name_To_Slot(Wide_To_Narrow(ordered[i]->Name));
 
 					if (PlayerPortBase[peer_slot] == PlayerPortBase[local_slot]) {
 						ordered[j]->Address.Set_Port(
@@ -2034,7 +2039,7 @@ void SessionClass::FUN_0069BD60(void)
 						DebugString(
 							"Adjusted port number to %d for player %s\n",
 							port_offset - 1,
-							FUN_007350C0(ordered[j]->Name));
+							Wide_To_Narrow(ordered[j]->Name));
 					} else {
 						DebugString(
 							"Two player behand the same NAT but they are using different port bases anyway\n");
@@ -2042,12 +2047,12 @@ void SessionClass::FUN_0069BD60(void)
 
 					if (stricmp(Narrow_Text(ordered[i]->Name), g_NickName.get()) == 0) {
 						Copy_Player_Name(
-							unknown_2E28[local_count++], ordered[j]->Name);
+							NatPeerNames[local_count++], ordered[j]->Name);
 					}
 
 					if (stricmp(Narrow_Text(ordered[j]->Name), g_NickName.get()) == 0) {
 						Copy_Player_Name(
-							unknown_2E28[local_count++], ordered[i]->Name);
+							NatPeerNames[local_count++], ordered[i]->Name);
 					}
 				}
 			}
@@ -2075,7 +2080,7 @@ void SessionClass::FUN_0069BD60(void)
 		if (own_address.Is_Same_Node(Players[i]->Address)) {
 			DebugString(
 				"%s has the same IP address as me\n",
-				FUN_007350C0(Players[i]->Name));
+				Wide_To_Narrow(Players[i]->Name));
 
 			for (int j = 0; j < MAX_PLAYERS; j++) {
 				if (stricmp(Narrow_Text(Players[i]->Name), Narrow_Text(Slots[j]->Name)) == 0) {

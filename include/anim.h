@@ -27,8 +27,8 @@ class AnimClass : public ObjectClass, public StageClass
 	public:
 		AnimTypeClass * Type;
 		ObjectClass * OwnerObject;
-		unsigned int unknown_D0;
-		LightConvertClass * LightConvert;
+		unsigned int OwnerHouse;
+		LightConvertClass * AlternativeDrawer;
 		int LightConvertIndex;
 		char PaletteName[32];
 		int TintColor;
@@ -49,20 +49,20 @@ class AnimClass : public ObjectClass, public StageClass
 		bool TimeToDie;
 		BulletClass * AttachedBullet;
 		HouseClass * Owner;
-		int LoopDelay;
+		int Delay;
 		double Accum;
-		ShapeFlags_Type AnimFlags;
-		bool HasExtras;
-		unsigned char RemainingIterations;
-		bool UseCellLightConvert;
-		bool DeleteOnMapCleanup;
+		ShapeFlags_Type ShapeFlags;
+		bool IsBouncing;
+		unsigned char Loops;
+		bool IsAttachedToCell;
+		bool IsToDeleteOnOverpass;
 		bool IsInert;
 		bool IsFogged;
-		bool FlamingGuyExpire;
-		bool UnableToContinue;
-		bool SkipProcessOnce;
+		bool IsFlamingGuyEnd;
+		bool IsToDelete;
+		bool IsBrandNew;
 		bool Invisible;
-		bool PowerOff;
+		bool IsDisabled;
 		unsigned char unused_19F;
 
 		AudioController StartSoundAudioController;
@@ -116,8 +116,8 @@ class AnimClass : public ObjectClass, public StageClass
 
 		Coord Next_Flaming_Guy_Coord(void);
 		bool Is_Valid_Flaming_Guy_Cell(Cell const & cell);
-		void FUN_00424C90(BulletClass * bullet);
-		void FUN_00424CA0(HouseClass * house);
+		void Set_Attached_Bullet(BulletClass * bullet);
+		void Set_Owner_House(HouseClass * house);
 
 		virtual BounceResultType Bounce_AI(void);
 		virtual int Stage_Count(void) const;

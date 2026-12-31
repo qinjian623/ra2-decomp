@@ -12,8 +12,8 @@ namespace WorldDominationTour
 		public:
 			Territory(int id, INIClass const & ini, Wstring const & section, Wstring const & fileprefix, Wstring const & labelprefix);
 			virtual ~Territory(void);
-			void FUN_0076FB90(Selection * engine, ConvertClass * drawer, Point2D const & pos);
-			void FUN_0076FC50(Selection * engine, ConvertClass * drawer, Point2D const & pos);
+			void Create_Owner_Anim(Selection * engine, ConvertClass * drawer, Point2D const & pos);
+			void Create_Highlight_Anim(Selection * engine, ConvertClass * drawer, Point2D const & pos);
 			void Set_Highlight(bool active, Selection * engine);
 			MSShapeAnim * Remove_Target_Anim(void);
 			void Set_Target_Anim(MSShapeAnim * anim);
@@ -33,7 +33,7 @@ namespace WorldDominationTour
 	typedef DynamicVectorClass<rc_ptr<Territory> > TERR_LIST;
 	typedef VectorCursor<rc_ptr<Territory>, TERR_LIST> TERR_ITER;
 
-	rc_ptr<Territory> __fastcall FUN_0076F910(int id, INIClass const & ini, Wstring const & section, Wstring const & fileprefix, Wstring const & labelprefix);
+	rc_ptr<Territory> __fastcall WDT_New_Map_Territory(int id, INIClass const & ini, Wstring const & section, Wstring const & fileprefix, Wstring const & labelprefix);
 	rc_ptr<Territory> __fastcall Find_Territory_By_ID(TERR_LIST * list, int id);
 
 	class Map : public ReferenceCounted {
@@ -56,7 +56,7 @@ namespace WorldDominationTour
 			void Set_Back_Down(Selection * selection, bool hovered);
 			void Load(INIClass const & ini, Selection * selection, bool value);
 			void Start_Intro(Selection * selection, Voices * voices);
-			rc_ptr<Territory> FUN_0076F000(int id) { return(Find_Territory_By_ID(&Territories, id)); }
+			rc_ptr<Territory> Find_Territory(int id) { return(Find_Territory_By_ID(&Territories, id)); }
 			ConvertClass * Get_Drawer(Wstring const & name);
 			MSShapeAnim * Load_Anim(INIClass const & ini, Wstring const & section, Wstring const & entry, ConvertClass * fallback);
 
@@ -109,10 +109,7 @@ namespace WorldDominationTour
 
 	typedef DynamicVectorClass<unsigned int> VOICEINDEX_LIST;
 
-	Wstring const * __fastcall FUN_007AF2A0(int faction);
-
 	struct YRVoiceStream {
-		void FUN_00407A90(void);
 	};
 
 	class Voices {
@@ -148,6 +145,22 @@ namespace WorldDominationTour
 				VOICEINDEX_LIST VoiceIndexes[OUTCOME_COUNT][2];
 			};
 
+			enum VoiceCategoryType {
+				VOICECAT_OLD_CYCLE,
+				VOICECAT_HISTORY,
+				VOICECAT_STATUS,
+				VOICECAT_TERRITORY,
+				VOICECAT_GAME,
+				VOICECAT_EVACUATE,
+				VOICECAT_COUNT
+			};
+
+			enum StandaloneVoiceType {
+				VOICE_STARTUP,
+				VOICE_TERRITORY_SELECT,
+				VOICE_COUNT
+			};
+
 			Voices(int side);
 			~Voices(void);
 			void Init(INIClass const & ini, Wstring const & section);
@@ -165,8 +178,8 @@ namespace WorldDominationTour
 
 		public:
 			int Side;
-			Category Categories[6];
-			VOICEINDEX_LIST StandaloneVoices[2];
+			Category Categories[VOICECAT_COUNT];
+			VOICEINDEX_LIST StandaloneVoices[VOICE_COUNT];
 			CDTimerClass<SystemTimerClass> Timer;
 			bool IsIdle;
 			int QueuedSampleCount;
@@ -174,7 +187,7 @@ namespace WorldDominationTour
 			YRVoiceStream * Stream;
 	};
 
-	rc_ptr<Map> __fastcall FUN_00767FB0(int map_id, int vq_anim, int faction);
+	rc_ptr<Map> __fastcall WDT_New_Map(int map_id, int vq_anim, int faction);
 
 	class YRTextAnim : public MSAnim {
 		public:
@@ -183,7 +196,6 @@ namespace WorldDominationTour
 			virtual bool Advance(Surface * surface, Rect & rect);
 			virtual void Redraw(Surface * surface, Rect const * rect = NULL);
 			virtual Rect Get_Rect(void) const;
-			void FUN_005CD3C0(bool value);
 
 		public:
 			WideWstring Text;
@@ -228,7 +240,6 @@ namespace WorldDominationTour
 			bool Present_Ticks(int tick_from, int tick_to);
 			void Presentation(int index);
 			bool Present_History(int tick_from, int tick_to);
-			void FUN_0076EBE0(Wstring const & name);
 			void Start(void);
 
 		public:

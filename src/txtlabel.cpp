@@ -16,6 +16,7 @@
 #include "voc.h"
 #include <mmsystem.h>
 #include <math.h>
+#include "audattr.h"
 
 // SYNTHETIC: GAMEMD 0x0072A230 SYMBOL
 // _$E2
@@ -48,7 +49,7 @@
 
 // FUNCTION: GAMEMD 0x0072A440
 TextLabelClass::TextLabelClass(wchar_t * txt, int x, int y, int color, TextPrintType style) :
-	GadgetClass(x, y, 1, 1, 0, 0),
+	GadgetClass(x, y, 1, 1, 0, false),
 	Text(txt),
 	UserData1(0),
 	UserData2(0),
@@ -65,8 +66,8 @@ TextLabelClass::TextLabelClass(wchar_t * txt, int x, int y, int color, TextPrint
 
 extern RulesClass *Rule;
 
-void __fastcall FUN_00623880(Surface *surface, Rect *rect, wchar_t *text, int cursor, BitFont *font, unsigned color,
-                             int *scroll, int focused, int mask, int draw, int unknown);
+void __fastcall Draw_Edit_Text(Surface *surface, Rect *rect, wchar_t *text, int cursor, BitFont *font, unsigned color,
+                             int *scroll, int focused, int mask, int draw, int reveal);
 
 // FUNCTION: GAMEMD 0x0072A4A0
 int TextLabelClass::Draw_Me(int forced)
@@ -78,13 +79,13 @@ int TextLabelClass::Draw_Me(int forced)
 				index = 0;
 			}
 			ColorScheme *scheme = ColorSchemes[index];
-			if (scheme != 0) {
+			if (scheme != NULL) {
 				BitFont *font = Font_From_TPF(Style);
 				Rect rect;
 				rect.X = X;
 				rect.Y = Y;
 				rect.Width = PixWidth < 0 ? LogicalSurface->Get_Width() : PixWidth;
-				rect.Height = font->field_1C;
+				rect.Height = font->LineHeight;
 				int over = rect.X + rect.Width - LogicalSurface->Get_Width();
 				if (over > 0) {
 					rect.Width -= over;
@@ -107,10 +108,10 @@ int TextLabelClass::Draw_Me(int forced)
 						AnimTiming = now;
 					}
 					if (AnimPos <= length) {
-						VocClass::PlayGlobal(Rule->MessageCharTyped, 1.0f, 0x2000, 0);
+						VocClass::PlayGlobal(Rule->MessageCharTyped, 1.0f, AUDIO_PAN_CENTER, NULL);
 					}
 				}
-				FUN_00623880(LogicalSurface, &rect, Text, length, font, color, &ScrollPosition, Has_Focus(), 0, 1,
+				Draw_Edit_Text(LogicalSurface, &rect, Text, length, font, color, &ScrollPosition, Has_Focus(), 0, 1,
 				             AnimPos);
 				return true;
 			}

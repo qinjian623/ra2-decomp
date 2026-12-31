@@ -11,6 +11,7 @@
 #include <windows.h>
 #undef LoadString
 #include <math.h>
+#include "modeteam.hh"
 
 // SYNTHETIC: GAMEMD 0x005C5AD0 SYMBOL
 // _$E2
@@ -39,14 +40,14 @@
 // SYNTHETIC: GAMEMD 0x005C5CA0 SYMBOL
 // _$E38
 
-int __fastcall FUN_00623840(HWND list);
+int __fastcall Clear_ComboBox(HWND list);
 
 // SYNTHETIC: GAMEMD 0x005C5CC0 SYMBOL
 // _$E41
 
 // FUNCTION: GAMEMD 0x005C5CE0
-FreeForAll::FreeForAll(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool aiallowed, int modeindex) :
-	MultiplayerGameMode(title, tooltip, inifile, mapfilter, aiallowed, modeindex)
+FreeForAll::FreeForAll(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool randommapsallowed, int modeindex) :
+	MultiplayerGameMode(title, tooltip, inifile, mapfilter, randommapsallowed, modeindex)
 {
 }
 
@@ -56,36 +57,36 @@ FreeForAll::~FreeForAll(void)
 }
 
 // FUNCTION: GAMEMD 0x005C5D30
-bool FreeForAll::vt_entry_10(void)
+bool FreeForAll::ApplyModeDefaults(void)
 {
-	return(MultiplayerGameMode::vt_entry_10());
+	return(MultiplayerGameMode::ApplyModeDefaults());
 }
 
 // FUNCTION: GAMEMD 0x005C5D40
-bool FreeForAll::vt_entry_14(WideWstring * message)
+bool FreeForAll::CheckStartConditions(WideWstring * message)
 {
-	if (!MultiplayerGameMode::vt_entry_14(message)) {
+	if (!MultiplayerGameMode::CheckStartConditions(message)) {
 		return(false);
 	}
 	NodeNameType * node;
 	for (int i = 0; i < Session.Players.Count(); i++) {
 		node = Session.Players[i];
-		if (node->Slot.SpectatorFlag != -1) {
-			Session.Players[i]->Slot.SpectatorFlag = i;
+		if (node->Slot.ModeTeamIndex != MODE_TEAM_OBSERVER) {
+			Session.Players[i]->Slot.ModeTeamIndex = i;
 		}
 	}
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005C5D90
-bool FreeForAll::vt_entry_18(void)
+bool FreeForAll::ApplyMapSelection(void)
 {
-	if (!MultiplayerGameMode::vt_entry_18()) {
+	if (!MultiplayerGameMode::ApplyMapSelection()) {
 		return(false);
 	}
 	for (int i = 0; i < Session.Players.Count(); i++) {
-		if (Session.Players[i]->Slot.SpectatorFlag != -1) {
-			Session.Players[i]->Slot.SpectatorFlag = i;
+		if (Session.Players[i]->Slot.ModeTeamIndex != MODE_TEAM_OBSERVER) {
+			Session.Players[i]->Slot.ModeTeamIndex = i;
 		}
 	}
 	return(true);
@@ -94,20 +95,20 @@ bool FreeForAll::vt_entry_18(void)
 // FUNCTION: GAMEMD 0x005C5DD0
 void FreeForAll::PopulateTeamDropdownForPlayer(HWND hwnd, int index)
 {
-	FUN_00623840(hwnd);
-	MultiplayerTeam * team = FUN_005D6620(index);
+	Clear_ComboBox(hwnd);
+	MultiplayerTeam * team = GetTeam(index);
 	if (team) {
 		team->AddToList(hwnd);
 	}
-	team = FUN_005D6620(-1);
+	team = GetTeam(-1);
 	if (team) {
 		team->AddToList(hwnd);
 	}
-	SendMessage(hwnd, 0x14e, 0, 0);
+	SendMessage(hwnd, CB_SETCURSEL, 0, 0);
 }
 
 // FUNCTION: GAMEMD 0x005C5E30
-bool FreeForAll::vt_entry_40(void)
+bool FreeForAll::AreAIPlayersAllowed(void)
 {
 	return(true);
 }

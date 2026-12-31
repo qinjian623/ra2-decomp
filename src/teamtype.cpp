@@ -117,9 +117,9 @@ TeamTypeClass::TeamTypeClass(char const * name) :
 	Script(NULL),
 	TaskForce(NULL),
 	Scope(SCOPE_LOCAL),
-	field_EC(9),
-	field_F0(true),
-	field_F1(false),
+	TaskForceMZone(MZONE_FLYER),
+	IsReachCheckNeeded(true),
+	HasNavalTransport(false),
 	AvoidThreats(false),
 	IsIonImmune(false),
 	TransportsReturnOnUnload(false),
@@ -142,8 +142,8 @@ TeamTypeClass::~TeamTypeClass(void)
 }
 
 void __cdecl DebugString(char const * format, ...);
-bool FUN_00510F60(int index);
-HouseClass * FUN_00510ED0(int index);
+bool Index_IsMP(int index);
+HouseClass * FindByPlayerAt(int index);
 int __fastcall Find_Compatible_Passability_Row(int zone, int other);
 
 // FUNCTION: GAMEMD 0x006F09C0
@@ -153,8 +153,8 @@ TeamClass * TeamTypeClass::Create_One_Of(HouseClass * house) const
 	if (house == NULL) {
 		house = House;
 		if (house == NULL) {
-			if (!FUN_00510F60(idxHouse)) return(NULL);
-			house = FUN_00510ED0(idxHouse);
+			if (!Index_IsMP(idxHouse)) return(NULL);
+			house = FindByPlayerAt(idxHouse);
 			if (house == NULL) return(NULL);
 		}
 	}
@@ -237,7 +237,7 @@ SUGGESTED_TEAM_LIST TeamTypeClass::Suggested_New_Team(HouseClass * house, bool)
 			for (i = 0; i < AITriggerTypes.Count(); i++) {
 				AITriggerTypeClass *trig = AITriggerTypes[i];
 				if (trig != NULL) {
-					if (trig->ConditionMet(house, enemy, skip_base_defense) == true) {
+					if (trig->Process(house, enemy, skip_base_defense) == true) {
 						int weight = (int)trig->Get_Current_Weight();
 						if (weight == 5000) {
 							if (!found_override) {
@@ -336,11 +336,11 @@ bool TeamTypeClass::Read_INI(CCINIClass & ini)
 			house = House->Class->House;
 		}
 		house = ini.Get_HousesType(IniName, "House", house);
-		if (FUN_00510F60(house)) {
+		if (Index_IsMP(house)) {
 			idxHouse = house;
 			House = NULL;
 		} else if (house != HOUSE_NONE) {
-			House = HouseClass::FindByCountryIndex(house);
+			House = HouseClass::House_From_HousesType(house);
 			idxHouse = -1;
 		}
 
@@ -406,7 +406,7 @@ bool TeamTypeClass::Write_INI(CCINIClass & ini) const
 		HousesType house = HOUSE_NONE;
 		if (House != NULL) {
 			house = House->Class->House;
-		} else if (FUN_00510F60(idxHouse)) {
+		} else if (Index_IsMP(idxHouse)) {
 			house = (HousesType)idxHouse;
 		}
 
@@ -677,22 +677,22 @@ TeamClass * TeamTypeClass::Find_First_Of_Type(void)
 // FUNCTION: GAMEMD 0x006F1FA0
 void TeamTypeClass::Process_Task_Force(void)
 {
-	field_F0 = true;
-	field_F1 = false;
-	field_EC = 9;
+	IsReachCheckNeeded = true;
+	HasNavalTransport = false;
+	TaskForceMZone = MZONE_FLYER;
 	for (int index = 0; index < TaskForce->ClassCount; index++) {
 		TechnoTypeClass const * type = TaskForce->Members[index].Class;
 		if (type->Naval) {
 			if (type->MaxPassengers == 0) {
-				field_F0 = false;
+				IsReachCheckNeeded = false;
 			} else {
-				field_F1 = true;
+				HasNavalTransport = true;
 			}
 		}
-		field_EC = Find_Compatible_Passability_Row(type->MZone, field_EC);
+		TaskForceMZone = Find_Compatible_Passability_Row(type->MZone, TaskForceMZone);
 	}
 	if (IsBaseDefense) {
-		field_F0 = false;
+		IsReachCheckNeeded = false;
 	}
 }
 
@@ -710,8 +710,8 @@ HouseClass * TeamTypeClass::Get_House(void) const
 	if (House != NULL) {
 		return(House);
 	}
-	if (FUN_00510F60(idxHouse)) {
-		return(FUN_00510ED0(idxHouse));
+	if (Index_IsMP(idxHouse)) {
+		return(FindByPlayerAt(idxHouse));
 	}
 	return(NULL);
 }

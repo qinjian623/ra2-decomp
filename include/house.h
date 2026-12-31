@@ -159,8 +159,8 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		bool IsPlayerControl;
 		bool IsStarted;
 		bool IsAlerted;
-		bool NodeLogic_1F0;
-		bool ShipYardConst_1F1;
+		bool CanBuildNaval;
+		bool MCVDeploysByWater;
 		bool IsAITriggersOn;
 		bool IsBaseBuilding;
 		bool IsDiscovered;
@@ -416,7 +416,7 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 
 		Cell Random_Cell_In_Zone(ZoneType zone) const;
 		static void Computer_Paranoid(void);
-		static HouseClass * FindByCountryIndex(int index);
+		static HouseClass * House_From_HousesType(int index);
 		static int FindIndexByName(char const * name);
 		bool Add_Wall_Nodes(int node);
 		bool Is_Allowed_To_Ally(HouseClass * house) const;
@@ -425,14 +425,14 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		int Factory_Count(RTTIType rtti) const;
 		void CalculateCostMultipliers(void);
 		double Speed_Multiplier(TechnoTypeClass const * type) const;
-		double FUN_0050C0A0(TechnoTypeClass const * type) const;
-		bool FUN_0050B370(TechnoTypeClass const * type);
-		void FUN_0050E010(UnitTypeClass * type);
+		double Buildtime_Multiplier(TechnoTypeClass const * type) const;
+		bool Is_Build_Limited(TechnoTypeClass const * type);
+		void GainedPoweredCenter(UnitTypeClass * type);
 		void LostPoweredCenter(UnitTypeClass * type);
-		void FUN_0050E1C0(UnitTypeClass * type);
-		void FUN_0050E280(UnitTypeClass * type);
-		bool GainedPoweredCenter(TechnoTypeClass const * type);
-		int FUN_00500910(RTTIType rtti, bool naval) const;
+		void Deactivate_Powered_Units(UnitTypeClass * type);
+		void Reactivate_Powered_Units(UnitTypeClass * type);
+		bool Has_Powered_Center(TechnoTypeClass const * type);
+		int Count_Factories(RTTIType rtti, bool naval) const;
 		DiffType Assign_Handicap(DiffType handicap);
 		AbstractClass * Find_Juicy_Target(Coord const & coord) const;
 		Cell Where_To_Go(FootClass const * object) const;
@@ -442,15 +442,15 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		ZoneType Which_Zone(Cell const & cell) const;
 		Cell Find_Cell_In_Zone(TechnoClass const * techno, ZoneType zone) const;
 		ProdFailType Begin_Production(RTTIType type, int id, bool naval, bool resume);
-		void FUN_005007A0(RTTIType type, bool naval, int buildcat, bool flag);
+		void Assign_Production_Pending(RTTIType type, bool naval, int buildcat, bool pending);
 		ProdFailType Suspend_Production(RTTIType type, int id, bool naval);
 		ProdFailType Abandon_Production(RTTIType type, int id, bool naval, bool all);
 		bool Place_Object(RTTIType type, int id, bool naval, Cell const & cell);
 		bool Manual_Place(BuildingClass * builder, BuildingClass * object);
 		void Just_Built(TechnoClass * product);
 		void Special_Weapon_AI(SuperWeaponType id);
-		void FUN_004FAF00(SuperClass * super, Cell const * cell);
-		void FUN_0050D6D0(Cell cell);
+		void Defend_Against_Super(SuperClass * super, Cell const * cell);
+		void Teleport_Units(Cell cell);
 		bool Place_Special_Blast(SuperWeaponType id, Cell const & cell);
 		bool Flag_Attach(Cell const & cell, bool set_home = false);
 		bool Flag_Attach(UnitClass * object, bool set_home = false);
@@ -470,17 +470,17 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		void Destroy_All_Non_Buildings_Non_Naval(void);
 		void Destroy_All_Non_Buildings_Naval(void);
 		void Cheer(void);
-		void FUN_0050C920(void);
-		bool FUN_0050CAD0(BaseNodeClass * node);
-		void FUN_0050D250(Cell offset);
+		void Recall_Units_To_Base(void);
+		bool Can_Rebuild_Node(BaseNodeClass * node);
+		void Shift_Base_Nodes(Cell offset);
 		void FUN_0050D290(HouseClass * other);
 		void FUN_0050D2D0(HouseClass * other);
 		void RespawnStartingForces(void);
-		void FUN_0050D560(TechnoTypeClass const * type, Cell cell);
-		void FUN_0050D5D0(void);
-		void FUN_0050D610(void);
-		bool FUN_0050D9C0(void) const;
-		bool FUN_0050D9D0(void) const;
+		void Add_Starting_Force(TechnoTypeClass const * type, Cell cell);
+		void Clear_Starting_Forces(void);
+		void Record_Starting_Forces(void);
+		bool Has_Infantry_Self_Heal(void) const;
+		bool Has_Unit_Self_Heal(void) const;
 		int GetInfSelfHealStep(void) const;
 		int GetUnitSelfHealStep(void) const;
 		void RespawnStartingBuildings(void);
@@ -494,7 +494,6 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		bool Is_Ally(HouseClass const * house) const;
 		bool Is_Ally(ObjectClass const * object) const;
 		bool Is_Ally(AbstractClass const * target) const;
-		bool CanOverpower(AbstractClass const * target) const;
 #ifdef _DEBUG
 		void Debug_Dump(MonoClass *mono) const;
 		void Print_Zone_Stats(int x, int y, ZoneType zone, MonoClass * mono) const;
@@ -503,7 +502,7 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 
 		void Add_Anger(int level, HouseClass const * house);
 		void Mark_Scouted(HouseClass const * house);
-		void FUN_005048A0(int index);
+		void Plan_Naval_Yard_Path(int index);
 
 		void Begin_Construction(void);
 		BuildingTypeClass const * Get_First_Ownable(DynamicVectorClass<BuildingTypeClass const *> const & owned) const;
@@ -527,7 +526,6 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		void ReshroudMap(void);
 
 		void Update_Present_Super_Weapons(void);
-		void AISupers(void);
 		void Enable_Available_Super_Weapons(void);
 
 		void Calculate_Enemy_Predictions(void);
@@ -552,9 +550,9 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 
 		FactoryClass * Fetch_Factory(RTTIType rtti, bool naval, int buildcat) const;
 		void Set_Factory(FactoryClass * factory, RTTIType rtti, bool naval, int buildcat);
-		void FUN_005005B0(RTTIType rtti, bool naval, int buildcat);
-		void FUN_00500660(RTTIType rtti, bool naval, int buildcat);
-		unsigned char FUN_00500700(RTTIType rtti, bool naval, int buildcat) const;
+		void Set_Production_Pending(RTTIType rtti, bool naval, int buildcat);
+		void Clear_Production_Pending(RTTIType rtti, bool naval, int buildcat);
+		unsigned char Is_Production_Pending(RTTIType rtti, bool naval, int buildcat) const;
 		void Update_Production_Mode(RTTIType type);
 		void Production_Status_Changed(void) {IsRecalcNeeded = true;}
 
@@ -565,7 +563,7 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		BuildingTypeClass const * Suggest_New_Building(void) const;
 		void Recalc_Center(void);
 		void Set_Base_Spawn_Cell(Cell cell);
-		void FUN_0050C210(void);
+		void Begin_Construction_At_Yard(void);
 		bool Does_Enemy_Building_Exist(StructType) const;
 		void Harvested(int tiberium, TiberiumType slot);
 		float Give_Tiberium(float amount, int slot);
@@ -609,7 +607,7 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		void Fire_LightningStorm(SuperClass * super);
 		void Fire_PsyDom(SuperClass * super);
 		void Fire_GenMutator(SuperClass * super);
-		void FUN_00509EC0(SuperClass * super);
+		void Fire_ForceShield(SuperClass * super);
 		void AI_Strike_Best_Building(SuperClass * super);
 		Cell PickIonCannonTarget(void);
 		Cell PickTargetByType(QuarryType quarry);
@@ -629,27 +627,26 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		static AnimClass * PsiWarn(HouseClass * house, CellClass * target, BulletClass * bullet, char const * name);
 
 		void Invalidate_Base_Node_Position(BuildingClass * building);
-		SourceType FUN_0050DB00(BuildingClass * building);
-		bool Is_Build_Limited(TechnoTypeClass const * type) const;
+		SourceType Update_Edge(BuildingClass * building);
 
 		bool Is_Player_Control(void) const;
-		SourceType FUN_0050DAA0(void) const;
-		void FUN_0050DA00(Cell cell);
-		void FUN_0050DA10(void);
-		void FUN_0050DA20(Cell cell);
-		void FUN_0050DA40(Cell cell);
-		void FUN_0050DA50(void);
-		SourceType FUN_0050DA80(void) const;
-		SourceType FUN_0050DAC0(void) const;
-		Coord FUN_0050DF30(void) const;
-		void FUN_0050DFE0(Cell cell);
-		void FUN_0050DFF0(void);
+		SourceType Get_Control_Edge(void) const;
+		void Set_Preferred_Target_Cell(Cell cell);
+		void Clear_Preferred_Target_Cell(void);
+		void Set_Preferred_Defensive_Cell(Cell cell);
+		void Set_Preferred_Defensive_Cell2(Cell cell);
+		void Clear_Preferred_Defensive_Cells(void);
+		SourceType Get_Edge(void) const;
+		SourceType Get_Opposite_Edge(void) const;
+		Coord Center_Of_Base(void) const;
+		void Set_Base_Center(Cell cell);
+		void Clear_Base_Center(void);
 		bool Is_Human_Player(void) const;
 
 		bool Can_Build_Here(BuildingTypeClass *building,  Cell const & cell);
 		double GetArmorMultiplier(TechnoTypeClass const * type) const;
-		float FUN_0050BDF0(TechnoTypeClass const * type) const;
-		float FUN_0050BEB0(TechnoTypeClass const * type) const;
+		float Cost_Multiplier(TechnoTypeClass const * type) const;
+		float Factory_Plant_Cost_Multiplier(TechnoTypeClass const * type) const;
 		bool FUN_0050B730(void) const;
 		bool FUN_0050B760(BuildingTypeClass const * type, Cell const & cell);
 		float Income_Multiplier(void) const;
@@ -670,7 +667,6 @@ class HouseClass : public AbstractClass, public IHouse, public IPublicHouse, pub
 		RGBClass RemapColorRGB;
 		RGBClass LaserColor;
 		void Initialize_Radar_Color(void);
-		void FUN_0050B840(void);
 		void Update_Laser_Color(void);
 
 		BaseClass Base;

@@ -54,11 +54,11 @@
 // _$E54
 
 
-extern int FUN_00407000(void);
+extern int AudioDeviceAvailable(void);
 extern AudioDevice * AudioGetDevice(void);
 #include "cd.h"
 extern void __cdecl DebugString(char const * format, ...);
-char DAT_00B0F1F8[_MAX_FNAME + _MAX_EXT];
+char ThemeAudioPath[_MAX_FNAME + _MAX_EXT];
 extern bool Debug_Quiet;
 extern AudioAttribs * AudioScoreAttribs;
 extern AudioAttribs * AudioFadeAttribs;
@@ -93,7 +93,7 @@ bool ThemeControl::Fill_In(CCINIClass & ini)
 		Repeat = ini.Get_Bool(Name, "Repeat", Repeat);
 		Owner = ini.Get_Side(Name, "Side", (SideType)Owner);
 		if (Normal) {
-			ini.ReadStringtableEntry(Name, "Name", UIName, 64);
+			ini.ReadStringtableEntry(Name, "Name", UIName, ARRAY_SIZE(UIName));
 		}
 		return(true);
 	}
@@ -153,16 +153,16 @@ void ThemeClass::Scan(void)
 {
 	char name[512];
 
-	if (ScoresPresent && FUN_00407000() && !Debug_Quiet) {
+	if (ScoresPresent && AudioDeviceAvailable() && !Debug_Quiet) {
 		for (ThemeType theme = THEME_FIRST; theme < Themes.Count(); theme++) {
 			_makepath(name, NULL, NULL, Themes[theme]->Sound, ".WAV");
 			CCFileClass file(name);
-			Themes[theme]->Available = file.Is_Available(0);
+			Themes[theme]->Available = file.Is_Available();
 			if (Themes[theme]->Available) {
 				AudioFormat format;
 				int length;
 				AudioFormatInit(&format);
-				file.Open(1);
+				file.Open(FileClass::READ);
 				if (AudioFormatReadWaveFile(&file, &format, &length)) {
 					Themes[theme]->Duration = (int)(AudioFormatTime(&format, length) / 1000);
 				}
@@ -205,7 +205,7 @@ wchar_t const * ThemeClass::Full_Name(ThemeType theme) const
 // FUNCTION: GAMEMD 0x007209D0
 void ThemeClass::AI(void)
 {
-	if (FUN_00407000() && !Debug_Quiet) {
+	if (AudioDeviceAvailable() && !Debug_Quiet) {
 		if (ScoresPresent && Volume > 0 && !Still_Playing()) {
 			if (Pending != THEME_NONE && Pending != THEME_QUIET && !ScenarioInit) {
 				if (Pending == THEME_PICK_ANOTHER) {
@@ -259,7 +259,7 @@ ThemeType ThemeClass::Next_Song(ThemeType theme) const
 void ThemeClass::Queue_Song(ThemeType theme)
 {
 	if (!ScoresPresent) return;
-	if (!FUN_00407000() || Debug_Quiet) return;
+	if (!AudioDeviceAvailable() || Debug_Quiet) return;
 
 	Pending = theme;
 	if (theme == THEME_NONE || theme == THEME_PICK_ANOTHER || theme == Score) return;
@@ -274,7 +274,7 @@ void ThemeClass::Queue_Song(ThemeType theme)
 // FUNCTION: GAMEMD 0x00720BB0
 int ThemeClass::Play_Song(ThemeType theme)
 {
-	if (ScoresPresent && FUN_00407000() && !Debug_Quiet) {
+	if (ScoresPresent && AudioDeviceAvailable() && !Debug_Quiet) {
 		if (Still_Playing() && Score == theme) return(Current);
 		Stop(false);
 		IsFading = false;
@@ -282,12 +282,12 @@ int ThemeClass::Play_Song(ThemeType theme)
 			if (theme > THEME_NONE && Volume > 0) {
 				Score = theme;
 				int cd = CD::Is_Override_Swap() ? 0 : CD::Get_Current_Disk(0);
-				if (Stream && cd > -1) {
-					AudioStreamerPlayWAV(Stream, Theme_File_Name(theme), 1);
+				if (Stream && cd > DISK_ANY) {
+					AudioStreamerPlayWAV(Stream, Theme_File_Name(theme), true);
 					Current = theme;
 				} else {
-					Current = -1;
-					if (Stream && cd <= -1 && Pending == THEME_NONE) {
+					Current = THEME_NONE;
+					if (Stream && cd <= DISK_ANY && Pending == THEME_NONE) {
 						Theme.Queue_Song(theme);
 					}
 				}
@@ -307,8 +307,8 @@ int ThemeClass::Play_Song(ThemeType theme)
 char const * ThemeClass::Theme_File_Name(ThemeType theme)
 {
 	if ((unsigned)theme < (unsigned)Themes.Count()) {
-		_makepath(DAT_00B0F1F8, NULL, NULL, Themes[theme]->Sound, ".WAV");
-		return(DAT_00B0F1F8);
+		_makepath(ThemeAudioPath, NULL, NULL, Themes[theme]->Sound, ".WAV");
+		return(ThemeAudioPath);
 	}
 	return("");
 }
@@ -332,7 +332,7 @@ void ThemeClass::Fade_Stream(void)
 // FUNCTION: GAMEMD 0x00720EA0
 void ThemeClass::Stop(bool fade)
 {
-	if (ScoresPresent && FUN_00407000() && !Debug_Quiet && Current != -1) {
+	if (ScoresPresent && AudioDeviceAvailable() && !Debug_Quiet && Current != THEME_NONE) {
 		if (fade && Still_Playing() == true) {
 			DebugString("Theme::Stop(%d) - Fading\n", Score);
 			if (Stream) AudioStreamerFadeOut(Stream);
@@ -350,7 +350,7 @@ void ThemeClass::Stop(bool fade)
 // FUNCTION: GAMEMD 0x00720F70
 void ThemeClass::Suspend(void)
 {
-	if (ScoresPresent && FUN_00407000() && !Debug_Quiet && Current != -1) {
+	if (ScoresPresent && AudioDeviceAvailable() && !Debug_Quiet && Current != THEME_NONE) {
 		DebugString("Theme::Suspend(%d)\n", Score);
 		if (Stream) AudioStreamerStop(Stream);
 		Current = -1;
@@ -374,9 +374,9 @@ bool ThemeClass::Still_Playing(void) const
 // FUNCTION: GAMEMD 0x00721010
 long ThemeClass::Save(IStream * stream)
 {
-	long hr = stream->Write(&Score, 4, 0);
-	if (hr >= 0) {
-		hr = stream->Write(&Pending, 4, 0);
+	long hr = stream->Write(&Score, sizeof(Score), NULL);
+	if (SUCCEEDED(hr)) {
+		hr = stream->Write(&Pending, sizeof(Pending), NULL);
 	}
 	return hr;
 }
@@ -386,10 +386,10 @@ long ThemeClass::Load(IStream * stream)
 {
 	int score;
 	int pending;
-	long hr = stream->Read(&score, 4, 0);
-	if (hr >= 0) {
-		hr = stream->Read(&pending, 4, 0);
-		if (hr >= 0 && Options.InGameMusic) {
+	long hr = stream->Read(&score, sizeof(score), NULL);
+	if (SUCCEEDED(hr)) {
+		hr = stream->Read(&pending, sizeof(pending), NULL);
+		if (SUCCEEDED(hr) && Options.InGameMusic) {
 			Theme.Play_Song((ThemeType)score);
 			Theme.Queue_Song((ThemeType)pending);
 		}
@@ -404,7 +404,7 @@ bool ThemeClass::Is_Allowed(ThemeType index) const
 	if ((unsigned)index >= (unsigned)Themes.Count()) return false;
 	if (!Themes[index]->Available) return false;
 	if (!Themes[index]->Normal) return false;
-	if (PlayerPtr != NULL && Themes[index]->Owner != -1 && PlayerPtr->Class->Side != Themes[index]->Owner) return false;
+	if (PlayerPtr != NULL && Themes[index]->Owner != SIDE_NONE && PlayerPtr->Class->Side != Themes[index]->Owner) return false;
 	if (Session.Type == GAME_NORMAL && Scen->Scenario < Themes[index]->Scenario) return false;
 	return true;
 }
@@ -434,7 +434,7 @@ ThemeType ThemeClass::From_Name(char const * name) const
 }
 
 // FUNCTION: GAMEMD 0x00721270
-char const * ThemeClass::GetID(ThemeType index) const
+char const * ThemeClass::INI_Name(ThemeType index) const
 {
 	if (index >= 0 && index < Themes.Count()) {
 		return Themes[index]->Name;

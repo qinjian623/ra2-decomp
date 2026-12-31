@@ -14,7 +14,7 @@
 
 bool RegisterClasses();
 extern DynamicVectorClass<DWORD> RegisteredClasses;
-extern DWORD DAT_00B0BCEC;
+extern DWORD dwRegisterTiberianSun;
 
 #define CHECK(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "component check %d: %s\n", __LINE__, #expr); \
@@ -52,7 +52,7 @@ int main()
         for (int i = 0; i < RegisteredClasses.Count(); ++i)
             CHECK(CoRevokeClassObject(RegisteredClasses[i]) == S_OK);
         RegisteredClasses.Clear();
-        CHECK(RevokeActiveObject(DAT_00B0BCEC, nullptr) == S_OK);
+        CHECK(RevokeActiveObject(dwRegisterTiberianSun, nullptr) == S_OK);
         CHECK(object.CreateInstance(CLSID_WalkLocomotion) == REGDB_E_CLASSNOTREG);
     }
     CHECK(object.CreateInstance(CLSID_BlowfishObject) == REGDB_E_CLASSNOTREG);

@@ -8,7 +8,7 @@ def apply(tree: Path):
     text = path.read_bytes().decode("latin1")
     text = text.replace('#include "ovrlight.h"', '#include "ovrlight.h"\n#include "surface_ops.h"')
     for index, args in (("i", "i * 2 + 1, 12, true"),
-                        ("i+64", "i - int(int(60 * Rule->SpotlightRadius) / -358.4), 128 - i * 6, false")):
+                        ("i+SPOTLIGHT_SURFACE_COUNT", "i - int(int(ISO_TILE_PIXEL_W * Rule->SpotlightRadius) / -358.4), 128 - i * 6, false")):
         start = f"SpotLightSurfaces[{index}]->Fill(0);"
         assert text.count(start) == 1
         text = text.replace(start, f'''ra2::gpu::Verify compare;
@@ -45,8 +45,8 @@ def apply(tree: Path):
         ('void * buffer = surface->Lock(Point2D(0, 0));',
          '''ra2::gpu::Verify compare;
     void * buffer = ra2::gpu::lock_for_draw(*surface, Point2D(0, 0));'''),
-        ('unsigned short alpha = DAT_00A9FA98 * 255 / DAT_00A9FAA8;',
-         '''unsigned short alpha = DAT_00A9FA98 * 255 / DAT_00A9FAA8;
+        ('unsigned short alpha = TimeWarpTicksLeft * 255 / TimeWarpDuration;',
+         '''unsigned short alpha = TimeWarpTicksLeft * 255 / TimeWarpDuration;
     if (ra2::gpu::active()) {
         if (DSurface::Get_Primary_Color_Mode() == COLORMODE_565 &&
             ra2::gpu::whiteout(buffer, surface->Stride(), width, height, alpha)) {
@@ -56,9 +56,9 @@ def apply(tree: Path):
         ('unsigned short * dest = (unsigned short *)CompositeSurface->Lock(Point2D(0, 0));',
          '''ra2::gpu::Verify compare;
     unsigned short * dest = (unsigned short *)ra2::gpu::lock_for_draw(*CompositeSurface, Point2D(0, 0));'''),
-        ('unsigned short const * source = (unsigned short const *)DAT_00A9FA9C->Lock(Point2D(0, 0));',
-         'unsigned short const * source = (unsigned short const *)ra2::gpu::lock_for_draw(*DAT_00A9FA9C, Point2D(0, 0));'),
-        ('DAT_00A9FAA0, sin_tab)) {', '''DAT_00A9FAA0, sin_tab) || ra2::gpu::verifying()) {
+        ('unsigned short const * source = (unsigned short const *)TimeWarpSnapshot->Lock(Point2D(0, 0));',
+         'unsigned short const * source = (unsigned short const *)ra2::gpu::lock_for_draw(*TimeWarpSnapshot, Point2D(0, 0));'),
+        ('TimeWarpTwist, sin_tab)) {', '''TimeWarpTwist, sin_tab) || ra2::gpu::verifying()) {
                 ra2::gpu::sync();'''),
     ]:
         if text.count(old) != 1:

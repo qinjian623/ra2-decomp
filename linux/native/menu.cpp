@@ -50,17 +50,17 @@
 
 extern GameOptionsClass TempOptions;
 extern KeyboardClass* Keyboard;
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
-void RegisterComboDropAndNewEditClasses();
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Register_Control_Classes();
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 BOOL CALLBACK Main_Menu_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
 BOOL CALLBACK Single_Player_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
-BOOL CALLBACK FUN_0052D790(HWND, UINT, WPARAM, LPARAM);
-BOOL CALLBACK FUN_0055FDB0(HWND, UINT, WPARAM, LPARAM);
+BOOL CALLBACK Extras_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+BOOL CALLBACK Main_Options_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
 void Apply_Game_Settings(HWND);
 void Restore_Game_Settings(GameOptionsClass const&);
 int play_movie(const char*, bool);
@@ -276,7 +276,7 @@ void update_browse(HWND hwnd)
 
 INT_PTR CALLBACK file_proc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
 {
-    if (auto rc = UI::StandardWndProc(hwnd, msg, w, l)) return rc;
+    if (auto rc = OwnerDraw::Default_Dialog_Proc(hwnd, msg, w, l)) return rc;
     if (msg != WM_COMMAND) return FALSE;
     auto* choice = reinterpret_cast<int*>(GetWindowLongA(hwnd, DWL_USER));
     if (!choice) return FALSE;
@@ -316,7 +316,7 @@ INT_PTR CALLBACK media_proc(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
         if (auto* choice = reinterpret_cast<int*>(GetWindowLongA(hwnd, DWL_USER))) *choice = LOWORD(w);
         return TRUE;
     }
-    return FUN_0052D790(hwnd,msg,w,l);
+    return Extras_Dialog_Proc(hwnd,msg,w,l);
 }
 
 DLGPROC procedure(Page page)
@@ -325,7 +325,7 @@ DLGPROC procedure(Page page)
     case Page::main: return DLGPROC(Main_Menu_Dialog_Proc);
     case Page::single: case Page::trials: return single_proc;
     case Page::movies: return media_proc;
-    case Page::options: return DLGPROC(FUN_0055FDB0);
+    case Page::options: return DLGPROC(Main_Options_Dialog_Proc);
     case Page::keys: return ra2::game::Shortcuts::process;
     case Page::network: return NetworkDialog::process;
     case Page::sounds: return OptionsDialog::process;
@@ -477,7 +477,7 @@ struct Dialog {
                                installation || installed || media_files(page);
         const bool lan = page == Page::network_saves;
         const auto resource = page == Page::trials ? Page::single : use_files ? Page::files : lan ? Page::saves : page;
-        handle = UI::BeginDialog(int(resource), procedure(page), 0);
+        handle = OwnerDraw::Begin_Dialog(int(resource), procedure(page), 0);
         if (!handle) return;
         SetWindowLongA(handle, DWL_USER, LONG(&result));
         auto disable = [&](int id) { EnableWindow(GetDlgItem(handle, id), FALSE); };
@@ -795,7 +795,7 @@ struct Dialog {
         OwnerDraw::Display_Dialog(handle);
         if (list.control) SetFocus(GetDlgItem(handle, list.control));
     }
-    ~Dialog() { audio_options.reset(); if (handle) UI::EndDialog(handle); }
+    ~Dialog() { audio_options.reset(); if (handle) OwnerDraw::End_Dialog(handle); }
 
     bool click(int id)
     {
@@ -1309,7 +1309,7 @@ int menu_view(bool self_test)
 {
     if (Options.ScreenWidth < 0) Options.ScreenWidth = 800;
     if (Options.ScreenHeight < 0) Options.ScreenHeight = 600;
-    UI::RegisterComboDropAndNewEditClasses();
+    OwnerDraw::Register_Control_Classes();
     auto data = std::make_unique<MenuData>(self_test);
     Preferences options{ra2::game::load_settings(true, !self_test)};
     check_resolution();

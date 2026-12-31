@@ -8,47 +8,48 @@
 #include "vector.h"
 
 DynamicVectorClass<MFCD *> ExpandMix;
-DynamicVectorClass<MFCD *> ExpandSpeechMix;
-DynamicVectorClass<MFCD *> ExpandSideMix;
+DynamicVectorClass<MFCD *> ExpandYROMix;
+DynamicVectorClass<MFCD *> ExpandMapsMix;
 DynamicVectorClass<MFCD *> MoviesMixLocal;
 
 struct VirtualObject;
 
-MFCD * DAT_00884DD8;
-MFCD * DAT_00884DDC;
-MFCD * DAT_00884DF8;
-MFCD * DAT_00884DFC;
-MFCD * DAT_00884E00;
-MFCD * DAT_00884E04;
-MFCD * DAT_00884E08;
-MFCD * DAT_00884E0C;
-MFCD * DAT_00884E10;
-MFCD * DAT_00884E14;
-MFCD * DAT_00884E18;
-MFCD * DAT_00884E1C;
-MFCD * DAT_00884E20;
-MFCD * DAT_00884E24;
-MFCD * DAT_00884E28;
-MFCD * DAT_00884E2C;
-VirtualObject * DAT_00884E30;
-MFCD * DAT_00884E34;
-MFCD * DAT_00884E38;
-MFCD * DAT_00884E3C;
-MFCD * DAT_00884E40;
-MFCD * DAT_00884E44;
-MFCD * DAT_00884E48;
-MFCD * DAT_00884E4C;
-MFCD * DAT_00884E50;
-MFCD * DAT_00884E54;
-MFCD * DAT_00884E58;
-MFCD * DAT_00884E5C;
-MFCD * DAT_00884E60;
-MFCD * DAT_00884E64;
-MFCD * DAT_00884E68;
-VirtualObject * DAT_00884E6C;
-MFCD * DAT_00884E70;
-MFCD * DAT_00884E74;
-MFCD * DAT_00884E78;
+MFCD * MultiMDMix;
+MFCD * MultiMix;
+
+MFCD * GameMDMix = NULL;
+MFCD * GameMix = NULL;
+MFCD * LanguageMix = NULL;
+MFCD * LanguageMDMix = NULL;
+MFCD * TheaterData = NULL;
+MFCD * TheaterMDData = NULL;
+MFCD * TheaterDat = NULL;
+MFCD * GenericMix = NULL;
+MFCD * GenericMDMix = NULL;
+MFCD * IsometricTheaterData = NULL;
+MFCD * IsometricTheaterMDData = NULL;
+MFCD * IsoGenericMix = NULL;
+MFCD * IsoGenericMDMix = NULL;
+MFCD * MoviesMix = NULL;
+VirtualObject * DAT_00884E30 = NULL;
+MFCD * MainMix = NULL;
+MFCD * ConquerMDMix = NULL;
+MFCD * ConquerMix = NULL;
+MFCD * CameoMDMix = NULL;
+MFCD * CameoMix = NULL;
+MFCD * CacheMDMix = NULL;
+MFCD * CacheMix = NULL;
+MFCD * LocalMDMix = NULL;
+MFCD * LocalMix = NULL;
+MFCD * NeutralMDMix = NULL;
+MFCD * NeutralMix = NULL;
+MFCD * MapsMDMix = NULL;
+MFCD * MapsMix = NULL;
+MFCD * SideMix = NULL;
+VirtualObject * DAT_00884E6C = NULL;
+MFCD * SideCMDMix = NULL;
+MFCD * SideCMix = NULL;
+MFCD * SideNCMix = NULL;
 
 // SYNTHETIC: GAMEMD 0x0040D340 SYMBOL
 // _$E4

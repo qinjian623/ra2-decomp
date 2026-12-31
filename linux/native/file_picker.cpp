@@ -22,12 +22,12 @@
 #include "../font/localization.h"
 #include <commctrl.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -107,7 +107,7 @@ struct Picker {
     bool installation = false;
 
     explicit Picker(FileKind type) : kind(type) {}
-    ~Picker() { if (handle) UI::EndDialog(handle); }
+    ~Picker() { if (handle) OwnerDraw::End_Dialog(handle); }
 
     void message(const char* value) { SetDlgItemTextA(handle, hint, value); }
 
@@ -255,7 +255,7 @@ struct Picker {
     static INT_PTR CALLBACK process(HWND hwnd, UINT msg, WPARAM w, LPARAM l)
     {
         auto* p = reinterpret_cast<Picker*>(GetWindowLongPtrA(hwnd, GWLP_USERDATA));
-        if (msg != WM_COMMAND || !p) return UI::StandardWndProc(hwnd, msg, w, l);
+        if (msg != WM_COMMAND || !p) return OwnerDraw::Default_Dialog_Proc(hwnd, msg, w, l);
         int id = LOWORD(w);
         if (id == list && HIWORD(w) == LBN_SELCHANGE) p->select();
         else if (id == list && HIWORD(w) == LBN_DBLCLK) { p->select(); p->enter(); }
@@ -287,7 +287,7 @@ struct Picker {
                 if (!dir.empty() && p->kind == FileKind::replay) dir = dir.parent_path() / "replays";
             }
             if (dir.empty() || !p->visit(dir)) p->message("Cannot open this folder");
-        } else return UI::StandardWndProc(hwnd, msg, w, l);
+        } else return OwnerDraw::Default_Dialog_Proc(hwnd, msg, w, l);
         return TRUE;
     }
 
@@ -302,7 +302,7 @@ struct Picker {
             c.label(34,41,installation ? "Choose Steam 1.001 game folder" : prompt(kind),paper,3);
             c.box(34,522,552,1,border);
         })) return false;
-        handle = UI::BeginDialog(297, process, 0);
+        handle = OwnerDraw::Begin_Dialog(297, process, 0);
         if (!handle) return false;
         SetWindowLongPtrA(handle, GWLP_USERDATA, LONG_PTR(this));
         ShowWindow(GetDlgItem(handle,1036), SW_HIDE);

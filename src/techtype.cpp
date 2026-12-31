@@ -71,6 +71,7 @@
 
 
 #include "filesystem.h"
+#include "vhpscan.hh"
 
 // FUNCTION: GAMEMD 0x00710AF0
 TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
@@ -98,7 +99,7 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	Size(1),
 	SizeLimit(0),
 	HoverAttack(false),
-	VHPScan(0),
+	VHPScan(VHPSCAN_NONE),
 	InitialMission(MISSION_HUNT),
 	RollAngle(DEG_TO_RAD(30)),
 	PitchSpeed(.25),
@@ -129,38 +130,38 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	DieSound(),
 	AuxSound1(VOC_NONE),
 	AuxSound2(VOC_NONE),
-	CreateSound(-1),
-	DamageSound(-1),
-	ImpactWaterSound(-1),
-	ImpactLandSound(-1),
-	CrashingSound(-1),
-	SinkingSound(-1),
-	VoiceFalling(-1),
-	VoiceCrashing(-1),
-	VoiceSinking(-1),
-	VoiceEnter(-1),
-	VoiceCapture(-1),
-	TurretRotateSound(-1),
-	EnterTransportSound(-1),
-	LeaveTransportSound(-1),
-	DeploySound(-1),
-	UndeploySound(-1),
-	ChronoInSound(-1),
-	ChronoOutSound(-1),
-	VoiceHarvest(-1),
-	VoicePrimaryWeaponAttack(-1),
-	VoicePrimaryEliteWeaponAttack(-1),
-	VoiceSecondaryWeaponAttack(-1),
-	VoiceSecondaryEliteWeaponAttack(-1),
-	VoiceDeploy(-1),
-	VoiceUndeploy(-1),
-	EnterGrinderSound(-1),
-	LeaveGrinderSound(-1),
-	EnterBioReactorSound(-1),
-	LeaveBioReactorSound(-1),
-	ActivateSound(-1),
-	DeactivateSound(-1),
-	MindClearedSound(-1),
+	CreateSound(VOC_NONE),
+	DamageSound(VOC_NONE),
+	ImpactWaterSound(VOC_NONE),
+	ImpactLandSound(VOC_NONE),
+	CrashingSound(VOC_NONE),
+	SinkingSound(VOC_NONE),
+	VoiceFalling(VOC_NONE),
+	VoiceCrashing(VOC_NONE),
+	VoiceSinking(VOC_NONE),
+	VoiceEnter(VOC_NONE),
+	VoiceCapture(VOC_NONE),
+	TurretRotateSound(VOC_NONE),
+	EnterTransportSound(VOC_NONE),
+	LeaveTransportSound(VOC_NONE),
+	DeploySound(VOC_NONE),
+	UndeploySound(VOC_NONE),
+	ChronoInSound(VOC_NONE),
+	ChronoOutSound(VOC_NONE),
+	VoiceHarvest(VOC_NONE),
+	VoicePrimaryWeaponAttack(VOC_NONE),
+	VoicePrimaryEliteWeaponAttack(VOC_NONE),
+	VoiceSecondaryWeaponAttack(VOC_NONE),
+	VoiceSecondaryEliteWeaponAttack(VOC_NONE),
+	VoiceDeploy(VOC_NONE),
+	VoiceUndeploy(VOC_NONE),
+	EnterGrinderSound(VOC_NONE),
+	LeaveGrinderSound(VOC_NONE),
+	EnterBioReactorSound(VOC_NONE),
+	LeaveBioReactorSound(VOC_NONE),
+	ActivateSound(VOC_NONE),
+	DeactivateSound(VOC_NONE),
+	MindClearedSound(VOC_NONE),
 	MZone(MZONE_NORMAL),
 	ThreatRange(0),
 	MaxDebris(0),
@@ -226,7 +227,7 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 	UndeployDelay(-1),
 	PreventAttackMove(false),
 	Ownable(0),
-	AIBasePlanningSide(-1),
+	AIBasePlanningSide(SIDE_NONE),
 	StupidHunt(false),
 	IsAllowedToStartInMultiplayer(true),
 	CameoFilename(""),
@@ -399,11 +400,11 @@ TechnoTypeClass::TechnoTypeClass(char const * ininame, SpeedType speed) :
 		EliteWeapons[i].FireFLH = Point3D(0, 0, 0);
 		EliteWeapons[i].TurretLocked = false;
 	}
-	for (i = 0; i < 5; i++) {
+	for (i = 0; i < ARRAY_SIZE(AlternativeFLH); i++) {
 		AlternativeFLH[i] = TPoint3D<int>(0, 0, 0);
 	}
 	SecondSpawnOffset = TPoint3D<int>(0, 0, 0);
-	for (i = 0; i < 6; i++) {
+	for (i = 0; i < ARRAY_SIZE(WeaponStage); i++) {
 		WeaponStage[i] = 0;
 		EliteStage[i] = 0;
 	}
@@ -516,23 +517,23 @@ int TechnoTypeClass::Time_To_Build(void) const
 int TechnoTypeClass::Cost_Of(HouseClass * house) const
 {
 	if (house != NULL) {
-		float a = house->FUN_0050BDF0(this);
-		float b = house->FUN_0050BEB0(this);
+		float a = house->Cost_Multiplier(this);
+		float b = house->Factory_Plant_Cost_Multiplier(this);
 		return(Raw_Cost() * b * a);
 	}
 	return(Raw_Cost());
 }
 
 // FUNCTION: GAMEMD 0x00711F60
-int TechnoTypeClass::GetRefund(HouseClass * house, bool unknown) const
+int TechnoTypeClass::GetRefund(HouseClass * house, bool full) const
 {
 	float refund = Rule->RefundPercent;
-	if (unknown) {
+	if (full) {
 		refund = 1.0f;
 	}
 	if (house != NULL) {
-		float a = house->FUN_0050BDF0(this);
-		float b = house->FUN_0050BEB0(this);
+		float a = house->Cost_Multiplier(this);
+		float b = house->Factory_Plant_Cost_Multiplier(this);
 		if (Soylent != 0) {
 			return(Soylent * a);
 		}
@@ -598,14 +599,14 @@ bool TechnoTypeClass::Is_Two_Shooter(void) const
 int __fastcall Palette_Scheme_Count(void);
 #include "dbgprint.h"
 void Exit_Process(int);
-bool FUN_00717AE0(VoxelLibrary * library);
+bool Is_Voxel_Library_Loaded(VoxelLibrary * library);
 
 static inline int Read_Sound(CCINIClass const & ini, char const * section, char const * key, int fallback)
 {
 	char sound[128];
 	if (ini.Get_String(section, key, "", sound, sizeof(sound)) != 0) {
-		int index = VocClass::FindIndex(sound);
-		if (index != -1)
+		int index = VocClass::From_Name(sound);
+		if (index != VOC_NONE)
 			return index;
 	}
 	return fallback;
@@ -644,10 +645,10 @@ bool TechnoTypeClass::Read_INI(CCINIClass & ini)
 		{
 			const double pitch = ini.Get_Float(IniName, "PitchAngle", -1.0);
 			if (pitch != -1.0)
-				PitchAngle = pitch * (3.14159265358979323846 / 180.0);
+				PitchAngle = pitch * (M_PI / 180.0);
 			const double roll = ini.Get_Float(IniName, "RollAngle", -1.0);
 			if (roll != -1.0)
-				RollAngle = roll * (3.14159265358979323846 / 180.0);
+				RollAngle = roll * (M_PI / 180.0);
 		}
 		PitchSpeed = ini.Get_Float(IniName, "PitchSpeed", PitchSpeed);
 		Locomotor = ini.Get_CLSID(IniName, "Locomotor", Locomotor);
@@ -693,10 +694,10 @@ bool TechnoTypeClass::Read_INI(CCINIClass & ini)
 			EliteWeapons[1].Weapon = TGet_Class(ini, IniName, "EliteSecondary", EliteWeapons[1].Weapon);
 		}
 		if (ClearAllWeapons) {
-			Weapons[0].Weapon = 0;
-			Weapons[1].Weapon = 0;
-			EliteWeapons[0].Weapon = 0;
-			EliteWeapons[1].Weapon = 0;
+			Weapons[0].Weapon = NULL;
+			Weapons[1].Weapon = NULL;
+			EliteWeapons[0].Weapon = NULL;
+			EliteWeapons[1].Weapon = NULL;
 		}
 
 		VoiceMove = ini.Get_VocType_List(ini, IniName, "VoiceMove", VoiceMove);
@@ -941,16 +942,16 @@ bool TechnoTypeClass::Read_INI(CCINIClass & ini)
 		AttackCursorOnFriendlies = ini.Get_Bool(IniName, "AttackCursorOnFriendlies", AttackCursorOnFriendlies);
 		TurretRecoil = ini.Get_Bool(IniName, "TurretRecoil", TurretRecoil);
 		TurretAnimControl * turret = &TurretAnimData;
-		turret->FUN_00717A30(ini.Get_Int(IniName, "TurretTravel", turret->FUN_00717A40()));
-		turret->FUN_00717A50(ini.Get_Int(IniName, "TurretCompressFrames", turret->FUN_00717A70()));
-		turret->FUN_00717AB0(ini.Get_Int(IniName, "TurretHoldFrames", turret->FUN_00717AD0()));
-		turret->FUN_00717A80(ini.Get_Int(IniName, "TurretRecoverFrames", turret->FUN_00717AA0()));
+		turret->Set_Travel(ini.Get_Int(IniName, "TurretTravel", turret->Get_Travel()));
+		turret->Set_Compress_Frames(ini.Get_Int(IniName, "TurretCompressFrames", turret->Get_Compress_Frames()));
+		turret->Set_Hold_Frames(ini.Get_Int(IniName, "TurretHoldFrames", turret->Get_Hold_Frames()));
+		turret->Set_Recover_Frames(ini.Get_Int(IniName, "TurretRecoverFrames", turret->Get_Recover_Frames()));
 		TurretAnimControl * barrel = &BarrelAnimData;
 		*barrel = *turret;
-		barrel->FUN_00717A30(ini.Get_Int(IniName, "BarrelTravel", turret->FUN_00717A40()));
-		barrel->FUN_00717A50(ini.Get_Int(IniName, "BarrelCompressFrames", turret->FUN_00717A70()));
-		barrel->FUN_00717AB0(ini.Get_Int(IniName, "BarrelHoldFrames", turret->FUN_00717AD0()));
-		barrel->FUN_00717A80(ini.Get_Int(IniName, "BarrelRecoverFrames", turret->FUN_00717AA0()));
+		barrel->Set_Travel(ini.Get_Int(IniName, "BarrelTravel", turret->Get_Travel()));
+		barrel->Set_Compress_Frames(ini.Get_Int(IniName, "BarrelCompressFrames", turret->Get_Compress_Frames()));
+		barrel->Set_Hold_Frames(ini.Get_Int(IniName, "BarrelHoldFrames", turret->Get_Hold_Frames()));
+		barrel->Set_Recover_Frames(ini.Get_Int(IniName, "BarrelRecoverFrames", turret->Get_Recover_Frames()));
 		IsTiltsWhenCrushes = ini.Get_Bool(IniName, "TiltsWhenCrushes", IsTiltsWhenCrushes);
 		IsAccelerates = ini.Get_Bool(IniName, "Accelerates", IsAccelerates);
 		ZFudgeCliff = ini.Get_Int(IniName, "ZFudgeCliff", ZFudgeCliff);
@@ -1050,7 +1051,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass & ini)
 			EliteWeapons[1].BarrelLength = ArtINI.Get_Int(GraphicName, "EliteSBarrelLength", Weapons[1].BarrelLength);
 			EliteWeapons[1].BarrelThickness = ArtINI.Get_Int(GraphicName, "EliteSBarrelThickness", Weapons[1].BarrelThickness);
 		}
-		for (int index = 0; index < 5; ++index) {
+		for (int index = 0; index < ARRAY_SIZE(AlternativeFLH); ++index) {
 			char key[0x20];
 			sprintf(key, "AlternateFLH%d", index);
 			AlternativeFLH[index] = ArtINI.Get_Point(GraphicName, key, Weapons[0].FireFLH);
@@ -1066,7 +1067,7 @@ bool TechnoTypeClass::Read_INI(CCINIClass & ini)
 			Fetch_Aux_Voxel_Image();
 		}
 
-		if (Voxel.VoxLib != NULL && FUN_00717AE0(Voxel.VoxLib)) {
+		if (Voxel.VoxLib != NULL && Is_Voxel_Library_Loaded(Voxel.VoxLib)) {
 			VoxelCenterY = Voxel.VoxLib->Get_Layer_Info(0, 0).YSize * 0.5f + 0.5;
 			VoxelCenterX = Voxel.VoxLib->Get_Layer_Info(0, 0).XSize * 0.5f;
 		}
@@ -1424,7 +1425,7 @@ void TechnoTypeClass::Compute_CRC(class CRCEngine & crc) const
 }
 
 // FUNCTION: GAMEMD 0x007177C0
-YRWeaponDataStruct const * TechnoTypeClass::GetWeapon(int index) const
+YRWeaponDataStruct const * TechnoTypeClass::Get_Weapon(int index) const
 {
 	return(&Weapons[index]);
 }
@@ -1436,7 +1437,7 @@ YRWeaponDataStruct * TechnoTypeClass::GetEliteWeapon(int index)
 }
 
 // FUNCTION: GAMEMD 0x00717800
-int TechnoTypeClass::GetFlightLevel(void) const
+int TechnoTypeClass::Flight_Level(void) const
 {
 	if (FlightLevel == -1) {
 		return(Rule->FlightLevel);
@@ -1453,7 +1454,7 @@ void TechnoTypeClass::Load_Palette(void)
 }
 
 // FUNCTION: GAMEMD 0x00717840
-void TechnoTypeClass::FUN_00717840(void)
+void TechnoTypeClass::Load_All_Palettes(void)
 {
 	for (int index = 0; index < TechnoTypes.Count(); index++) {
 		TechnoTypes[index]->Load_Palette();
@@ -1515,55 +1516,55 @@ inline AbilityFlagsType AbilityFlagsType::operator=(AbilityFlagsType const & tha
 }
 
 // FUNCTION: GAMEMD 0x00717A30
-inline void TurretControl::FUN_00717A30(int travel)
+inline void TurretControl::Set_Travel(int travel)
 {
 	Travel = travel;
 }
 
 // FUNCTION: GAMEMD 0x00717A40
-inline int TurretControl::FUN_00717A40(void) const
+inline int TurretControl::Get_Travel(void) const
 {
 	return(Travel);
 }
 
 // FUNCTION: GAMEMD 0x00717A50
-inline void TurretControl::FUN_00717A50(int frames)
+inline void TurretControl::Set_Compress_Frames(int frames)
 {
 	CompressFrames = (frames > 0) ? frames : 1;
 }
 
 // FUNCTION: GAMEMD 0x00717A70
-inline int TurretControl::FUN_00717A70(void) const
+inline int TurretControl::Get_Compress_Frames(void) const
 {
 	return(CompressFrames);
 }
 
 // FUNCTION: GAMEMD 0x00717A80
-inline void TurretControl::FUN_00717A80(int frames)
+inline void TurretControl::Set_Recover_Frames(int frames)
 {
 	RecoverFrames = (frames > 0) ? frames : 1;
 }
 
 // FUNCTION: GAMEMD 0x00717AA0
-inline int TurretControl::FUN_00717AA0(void) const
+inline int TurretControl::Get_Recover_Frames(void) const
 {
 	return(RecoverFrames);
 }
 
 // FUNCTION: GAMEMD 0x00717AB0
-inline void TurretControl::FUN_00717AB0(int frames)
+inline void TurretControl::Set_Hold_Frames(int frames)
 {
 	HoldFrames = (frames > 0) ? frames : 1;
 }
 
 // FUNCTION: GAMEMD 0x00717AD0
-inline int TurretControl::FUN_00717AD0(void) const
+inline int TurretControl::Get_Hold_Frames(void) const
 {
 	return(HoldFrames);
 }
 
 // FUNCTION: GAMEMD 0x00717AE0
-inline bool FUN_00717AE0(VoxelLibrary * library)
+inline bool Is_Voxel_Library_Loaded(VoxelLibrary * library)
 {
 	return(!library->Load_Failed());
 }

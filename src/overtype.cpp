@@ -24,10 +24,8 @@
 #include "data.h"
 #include "dbgprint.h"
 #include "draw.h"
-#include "dsurface.h"
 #include "findmake.h"
 #include "init.h"
-#include "mixfile.h"
 #include "resource.h"
 #include "scenario.h"
 #include "shapeset.h"
@@ -135,12 +133,14 @@ Cell const * OverlayTypeClass::Occupy_List(bool) const
 }
 
 // SYNTHETIC: GAMEMD 0x005FE520 SYMBOL
-// _$E123
+// _$E104
 
+#include "dsurface.h"
+#include "mixfile.h"
 #include "filesystem.h"
 
-void FUN_005F9710(char * name);
-void FUN_005F96B0(char * name, TheaterType theater);
+void Generic_Theater_Name(char * name);
+void Theater_Name_Fixup(char * name, TheaterType theater);
 
 // FUNCTION: GAMEMD 0x005FE530
 bool OverlayTypeClass::Create_And_Place(Cell const & cell, HouseClass *) const
@@ -175,15 +175,15 @@ void OverlayTypeClass::Init(TheaterType theater)
 				_makepath(fullname, NULL, NULL, overlay.GraphicName, Theaters[theater].Suffix);
 				overlay.ImageData = FileSystem::LoadFile(fullname, true);
 				if (overlay.ImageData == NULL) {
-					FUN_005F9710(fullname);
+					Generic_Theater_Name(fullname);
 					overlay.ImageData = FileSystem::LoadFile(fullname, true);
 				}
 			} else if (overlay.IsNewTheater) {
 				_makepath(fullname, NULL, NULL, overlay.GraphicName, ".SHP");
-				FUN_005F96B0(fullname, theater);
+				Theater_Name_Fixup(fullname, theater);
 				overlay.ImageData = FileSystem::LoadFile(fullname, true);
 				if (overlay.ImageData == NULL) {
-					FUN_005F9710(fullname);
+					Generic_Theater_Name(fullname);
 					overlay.ImageData = FileSystem::LoadFile(fullname, true);
 				}
 			}
@@ -222,7 +222,7 @@ bool OverlayTypeClass::Read_INI(CCINIClass & ini)
 		if (IsTiberium) {
 			Armor = ARMOR_WOOD;
 			if (Land == LAND_CLEAR) {
-				Land = (LandType)5;
+				Land = LAND_TIBERIUM;
 			}
 		}
 
@@ -284,7 +284,7 @@ HRESULT STDMETHODCALLTYPE OverlayTypeClass::Load(IStream * stream)
 				_makepath(fullname, NULL, NULL, GraphicName, Theaters[Scen->Theater].Suffix);
 			} else {
 				_makepath(fullname, NULL, NULL, GraphicName, ".SHP");
-				FUN_005F96B0(fullname, Scen->Theater);
+				Theater_Name_Fixup(fullname, Scen->Theater);
 			}
 
 			if (ImageData == NULL) {
@@ -333,10 +333,10 @@ RGBClass OverlayTypeClass::Get_Radar_Color(int shape) const
 		if ((HeapID >= OVERLAY_TIBERIUM2_01 && HeapID <= OVERLAY_TIBERIUM2_12) ||
 			(HeapID >= OVERLAY_TIBERIUM3_01 && HeapID <= OVERLAY_TIBERIUM3_12)) {
 
-			RGBClass color = image->GetColor(shape);
+			RGBClass color = image->Get_Color(shape);
 			return(RGBClass (color.Get_Red(), color.Get_Blue(), color.Get_Green()));
 		}
-		return(image->GetColor(shape));
+		return(image->Get_Color(shape));
 	}
 
 	return(RGBClass(0, 0, 0));
@@ -360,7 +360,7 @@ void const * OverlayTypeClass::Get_Image_Data(void) const
 	} else {
 		if (IsNewTheater) {
 			_makepath(fullname, NULL, NULL, GraphicName, ".SHP");
-			FUN_005F96B0(fullname, Scen->Theater);
+			Theater_Name_Fixup(fullname, Scen->Theater);
 		}
 	}
 

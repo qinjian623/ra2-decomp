@@ -22,12 +22,12 @@
 #include "../net/ipx_addresses.h"
 #include <commctrl.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -116,7 +116,7 @@ struct Dialog {
     std::optional<Result> result;
     bool repaint = false;
 
-    ~Dialog() { if (handle) UI::EndDialog(handle); }
+    ~Dialog() { if (handle) OwnerDraw::End_Dialog(handle); }
     bool manual() const { return SendDlgItemMessageA(handle, mode, CB_GETCURSEL, 0, 0) == 1; }
 
     bool paint()
@@ -223,13 +223,13 @@ struct Dialog {
                 return TRUE;
             }
         }
-        return UI::StandardWndProc(window, msg, w, l);
+        return OwnerDraw::Default_Dialog_Proc(window, msg, w, l);
     }
 
     bool open()
     {
         if (!screen.frame()) return false;
-        handle = UI::BeginDialog(215, process, 0);
+        handle = OwnerDraw::Begin_Dialog(215, process, 0);
         if (!handle) return false;
         SetWindowLongPtrA(handle, GWLP_USERDATA, LONG_PTR(this));
         for (auto h = GetWindow(handle, GW_CHILD); h; h = GetWindow(h, GW_HWNDNEXT)) ShowWindow(h, SW_HIDE);

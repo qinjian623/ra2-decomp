@@ -1,8 +1,8 @@
 # Bugs in the original game
 
-The source reproduces the game as shipped, bugs included, so these stay until the
-decompilation is finished. Each entry gives the address, what the original does, and its
-effect, so it can be fixed in a separate build later.
+The source reproduces the game as shipped, bugs included, so these stay. Each entry gives
+the address, what the original does, and its effect, so a fork built on this source can fix
+it.
 
 - **Ballistic_Move speed clamp (`include/ballistic.h`, inlined into BounceClass::AI, the particle
   behaviours and BulletClass::AI).** When a moving object is faster than its maximum, the clamp
@@ -29,6 +29,12 @@ effect, so it can be fixed in a separate build later.
   mission score, the comparison indexes the nine-entry table with the preceding wipe
   animation's frame counter. That counter is 10, so the game reads past the table
   instead of comparing with the current entry.
+
+- **ScenarioClass::Assign_Secret_Production (0x0068C050).** The game deals secret lab
+  technologies from a list so that no two labs share one, and deletes each pick from it.
+  It then uses the pick's position in that list as the technology instead of the value
+  stored there. Two labs can therefore get the same technology, and each later lab misses
+  one more from the end of the list.
 
 - **Spread_Units_Around_Cell (0x0064CDA0).** When the straight-line cell is blocked,
   the search measures the walk to the fallback cell and is meant to reject it when the
@@ -58,7 +64,7 @@ effect, so it can be fixed in a separate build later.
   Their boxes can therefore show a state unrelated to those players' flags.
 
 - **Wonline user leave (0x00785740).** The ping refresh marks an empty player
-  slot with `-1` but still passes its null name through `FUN_007350C0` to
+  slot with `-1` but still passes its null name through `Wide_To_Narrow` to
   `FUN_007A0EA0` (0x00785DD6–0x00785DE9). The converter returns null, and the
   ping updater's inlined `strcmp` reads that pointer at 0x007A0ECF when it reaches
   a populated slot. A leave event with both empty and populated slots can

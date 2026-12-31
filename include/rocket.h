@@ -52,13 +52,13 @@ class RocketLocomotionClass : public LocomotionClass
 
 		double CurrentSpeed;
 
-		bool Unknown50;
+		bool IsAirborne;
 
 		bool IsElite;
 
 		float CurrentPitch;
 
-		int Unknown58;
+		int CruiseDistance;
 
 		Coord Position_At(int distance);
 		bool Reached_Target(RocketStruct const * data);

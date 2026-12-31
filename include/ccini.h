@@ -215,7 +215,7 @@ inline VocType CCINIClass::Get_VocType(char const * section, char const * key, V
 {
 	char buffer[128];
 	if (Get_String(section, key, "", buffer, sizeof(buffer))) {
-		VocType voc = (VocType)VocClass::FindIndex(buffer);
+		VocType voc = (VocType)VocClass::From_Name(buffer);
 		if (voc != VOC_NONE) return voc;
 	}
 	return fallback;
@@ -231,7 +231,7 @@ inline TypeList<int> CCINIClass::Get_VocType_List(CCINIClass const & ini, const 
 		while (token != NULL && *token != '\0') {
 			VocClass * voc = VocClass_From_Name(token);
 			if (voc != NULL) {
-				list.Add(FUN_007515C0(voc));
+				list.Add(Voc_Index_Of(voc));
 			}
 			token = strtok(NULL, ",");
 		}

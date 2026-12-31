@@ -55,7 +55,7 @@ class RadarClass: public DisplayClass
 
 	public:
 		RadarClass(void);
-		RadarClass(NoInitClass const & x) : BASECLASS(x) { unknown_14C0.Init(); }
+		RadarClass(NoInitClass const & x) : BASECLASS(x) { MovieSound.Init(); }
 		virtual ~RadarClass(void) override;
 
 		int RadX;
@@ -88,7 +88,7 @@ class RadarClass: public DisplayClass
 		virtual void Set_Tactical_Position(Coord const & coord);
 		virtual void Init_For_House(void);
 
-		void Radar_Activate(int control, bool flag);
+		void Radar_Activate(int control, bool sound);
 		void Radar_Background(Cell const & cell);
 		Point2D Coord_To_Radar_Pixel(Coord const & coord, bool clip);
 		bool Cell_On_Radar(Cell const & cell);
@@ -133,9 +133,9 @@ class RadarClass: public DisplayClass
 		void Update_Transmission(void);
 		void Complete_Radar_Refresh(void);
 
-		void FUN_00658330(HWND dialog, int index, HouseClass * house);
+		void Update_Diplomacy_Row(HWND dialog, int index, HouseClass * house);
 		void Update_Diplomacy_Rows(HWND dialog);
-		void FUN_006586D0(void);
+		void Diplomacy_Dialog(void);
 
 		void Queue_Next_Movie(void);
 		void Set_Buttons(bool on);
@@ -148,7 +148,7 @@ class RadarClass: public DisplayClass
 
 		enum RadarClassEnums {
 			RADAR_ACTIVATED_FRAME = 25,
-			MAX_RADAR_FRAMES = 40
+			MAX_RADAR_FRAMES = 32
 		};
 
 		Rect LastDrawRect;
@@ -227,10 +227,10 @@ class RadarClass: public DisplayClass
 
 		int SuspendedRadarMode;
 
-		int unknown_14B8;
+		int TransmissionState;
 		bool IsScenarioHeld;
-		bool unknown_bool_14BD;
-		AudioController unknown_14C0;
+		bool IsMoviePlaying;
+		AudioController MovieSound;
 		int TransmissionVox;
 
 		bool DoesRadarExist;

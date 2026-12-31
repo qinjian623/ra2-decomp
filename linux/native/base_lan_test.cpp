@@ -36,7 +36,7 @@
 #include <cstdio>
 #include <cstdlib>
 
-extern unsigned int DAT_00AC51FC;
+extern unsigned int GameCRC;
 
 namespace ra2::factory {
 namespace {
@@ -712,7 +712,7 @@ void LanExercise::trace(bool host) const
             }
             std::puts("");
         }
-        std::printf("group %d %u %d", Frame, DAT_00AC51FC, int(random()));
+        std::printf("group %d %u %d", Frame, GameCRC, int(random()));
         for (int i = 0; i < seats.total(); ++i) {
             const auto b = base_at(i);
             std::printf(" %d %d %d", b.buildings, b.troops, b.credits);
@@ -722,7 +722,7 @@ void LanExercise::trace(bool host) const
         return;
     }
     const auto red = base(!host), blue = base(host);
-    std::printf("pair %d %u %d %d %d %d %d %d %d\n", Frame, DAT_00AC51FC, int(random()),
+    std::printf("pair %d %u %d %d %d %d %d %d %d\n", Frame, GameCRC, int(random()),
                 red.buildings, red.troops, red.credits, blue.buildings, blue.troops, blue.credits);
     if (engineers()) {
         auto* yard = Map[Cell(37, 37)].Cell_Building();

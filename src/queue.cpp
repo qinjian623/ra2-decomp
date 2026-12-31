@@ -40,6 +40,7 @@
 #include "debugpage.h"
 #include "dsurface.h"
 #include "empulse.h"
+#include "ownrdraw.h"
 #include "factory.h"
 #include "getcpu.h"
 #include "globals.h"
@@ -56,12 +57,12 @@
 #include "mainloop.h"
 #include "msgbox.h"
 #include "msgloop.h"
+#include "netdlg.h"
 #include "netshare.h"
 #include "nulldlg.h"
 #include "nullmgr.h"
 #include "overlay.h"
 #include "overtype.h"
-#include "ownrdraw.h"
 #include "particle.h"
 #include "partsys.h"
 #include "psystype.h"
@@ -98,7 +99,7 @@
 #include "wolapi/wolapi.h"
 #include "wsproto.h"
 #include "special.hh"
-#include "ownertalk.h"
+#include "audpan.hh"
 #include <ctime>
 
 // SYNTHETIC: GAMEMD 0x00646A80 SYMBOL
@@ -129,17 +130,28 @@
 // _$E38
 // SYNTHETIC: GAMEMD 0x00646C70 SYMBOL
 // _$E49
-unsigned int DAT_00B04474[256];
 void Add_CRC(unsigned int *crc, unsigned int val);
 extern int WestwoodOnline_Tournament;
-namespace UI { void __fastcall RegisterWindow(HWND window, int id); }
+namespace OwnerDraw { void __fastcall Show_Dialog(HWND window, int id); }
 #include "mission.h"
-int DAT_00B04468;
-bool DAT_00B04470;
-bool DAT_00B04894;
-HWND DAT_00AC6658;
-int DAT_00B04898;
-long DAT_00AFA418;
+
+bool WasMouseCaptured = false;
+unsigned int CRC[256] = {0};
+int IsMono = 0;
+unsigned char TournamentPingTimeout = 0;
+int SentFrameSyncCount = 0;
+namespace Game { unsigned char EnableMPSyncDebug = 0; }
+int PingMissCount5 = 0;
+int PingMissCount10 = 0;
+unsigned char PingMissCounted5 = 0;
+unsigned char PingMissCounted10 = 0;
+int ReconnectPingTicks = 0;
+bool WasTacticalActive = false;
+int ReconnectDisplayedTime = 0;
+
+int ReconnectResult;
+HWND ReconnectDialog;
+long ReconnectElapsed;
 
 
 #pragma pack(push, 1)
@@ -194,15 +206,15 @@ struct QueueRecord {
 	unsigned int CRC;
 	int Random;
 	int Frame;
-	SyncHouseRecord Houses[8];
+	SyncHouseRecord Houses[MAX_PLAYERS];
 	int Total;
 	int InfantryCount;
 	int UnitCount;
 	int AircraftCount;
 	int BuildingCount;
 	SyncObjectRecord *Objects;
-	int LayerCount[5];
-	SyncLayerRecord *LayerObjects[5];
+	int LayerCount[LAYER_COUNT];
+	SyncLayerRecord *LayerObjects[LAYER_COUNT];
 	int LogicCount;
 	SyncLayerRecord *LogicObjects;
 	char *Buffer;
@@ -213,16 +225,16 @@ struct QueueRecord {
 // FUNCTION: GAMEMD 0x00646C90
 QueueRecord::QueueRecord(void)
 {
-	Objects = 0;
+	Objects = NULL;
 	Total = 0;
-	for (int i = 0; i < 5; i++) {
-		LayerObjects[i] = 0;
+	for (int i = 0; i < ARRAY_SIZE(LayerObjects); i++) {
+		LayerObjects[i] = NULL;
 		LayerCount[i] = 0;
 	}
-	LogicObjects = 0;
+	LogicObjects = NULL;
 	LogicCount = 0;
 	BufferSize = 0x20000;
-	Buffer = 0;
+	Buffer = NULL;
 }
 
 // FUNCTION: GAMEMD 0x00646CE0
@@ -237,8 +249,8 @@ struct FrameSyncStruct {
 	int frame;
 	unsigned int sent;
 	unsigned int recv;
-	unsigned int unknown1;
-	unsigned int unknown2;
+	unsigned int lasttime;
+	unsigned int response;
 	unsigned int timing;
 
 	FrameSyncStruct(void);
@@ -250,23 +262,23 @@ FrameSyncStruct::FrameSyncStruct(void)
 	frame = -1;
 	sent = 0;
 	recv = 0;
-	unknown1 = 0;
-	unknown2 = 0;
+	lasttime = 0;
+	response = 0;
 	timing = 0;
 }
 
 // SYNTHETIC: GAMEMD 0x00646D20 SYMBOL
 // _$E202
-FrameSyncStruct SyncBarFrameSync[7];
+FrameSyncStruct SyncBarFrameSync[MAX_PLAYERS - 1];
 
 
 static inline void Set_Queue_Global_Channel_Flag(bool enabled)
 {
 	if (Session.Type == GAME_INTERNET) {
 		if (enabled) {
-			Ipx.Global_Channel_Set_FieldC8();
+			Ipx.Set_Global_Routed();
 		} else {
-			Ipx.Global_Channel_Clear_FieldC8();
+			Ipx.Clear_Global_Routed();
 		}
 	}
 }
@@ -291,7 +303,7 @@ BasicTimerClass<SystemTimerClass> SentFrameSyncTimer;
 
 // SYNTHETIC: GAMEMD 0x00646DC0 SYMBOL
 // _$E210
-FrameSyncStruct TheirFrameSync[7];
+FrameSyncStruct TheirFrameSync[MAX_PLAYERS - 1];
 
 // FUNCTION: GAMEMD 0x00646DF0
 void __fastcall Stamp_Their_Timing(int index)
@@ -306,7 +318,7 @@ void __fastcall Stamp_Their_Timing(int index)
 QueueRecord QueueRecords[256];
 
 
-extern QueueClass<EventClass, 128> OutList;
+extern QueueClass<EventClass, MAX_EVENTS> OutList;
 
 // FUNCTION: GAMEMD 0x00646E90
 bool Queue_Mission(TargetClass whom, MissionType mission, TargetClass & target, TargetClass & destination)
@@ -373,8 +385,7 @@ bool Queue_Exit(void)
 	}
 }
 
-unsigned int DAT_00AC51FC;
-extern unsigned int DAT_00B04474[256];
+unsigned int GameCRC;
 
 int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClass *net, CDTimerClass<FrameTimerClass> *skip_crc, FrameSyncStruct *their);
 void __fastcall Clean_DoList(ConnManClass *net);
@@ -386,7 +397,6 @@ void __fastcall Print_CRCs(EventClass *ev);
 void __fastcall Write_Sync_File(int index, EventClass *ev);
 void __fastcall Emergency_Exit(void);
 void __fastcall Exit_Process(int code);
-namespace Game { unsigned char EnableMPSyncDebug; }
 
 static void Queue_AI_Normal(void);
 static void Queue_Playback(void);
@@ -429,30 +439,28 @@ enum RetcodeType {
 
 void __fastcall Send_FrameSync(ConnManClass *net, int cmd_count);
 
-DebugPage * __fastcall FUN_005BC450(int index);
-void __cdecl FUN_005BD1F0(DebugPage * page, char const * format, ...);
-int DAT_00B04874;
+DebugPage * __fastcall Debug_Window_Get_Page(int index);
+void __cdecl Debug_Page_Printf(DebugPage * page, char const * format, ...);
 extern bool ConnectionLost;
-void __fastcall Send_Statistics_Packet(bool arg);
+void __fastcall Send_Statistics_Packet(bool wdt);
 void __fastcall Load_Interface_Art(void);
 void Mono_Window_Hide(void);
 void Mono_Window_Show(void);
 namespace FPSCounter { extern unsigned CurrentFrameRate; }
-int DAT_00AFA338[8];
-int DAT_00AFA42C[8];
+int MegamissionCounts[MAX_PLAYERS];
+int MegamissionFrames[MAX_PLAYERS];
 int SavedUnitCounts[64];
 void Reset_Ping_Counters(void);
 int __fastcall Send_Packets(ConnManClass *net, char *multi_packet_buf, int multi_packet_max, int max_ahead, int my_sent);
 RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int resend_delta, int dialog_time, int timeout, char *multi_packet_buf, int my_sent, FrameSyncStruct *their);
 extern unsigned short SentCommandCount;
-int SentFrameSyncCount;
 void __fastcall Clean_DoList(ConnManClass *net);
 static inline void Stop_Game(bool is_cancelled)
 {
-	Session.LoadGame = 0;
-	Session.EmergencySave = 0;
+	Session.LoadGame = false;
+	Session.EmergencySave = false;
 	GameActive = false;
-	if (DAT_00B04874) {
+	if (IsMono) {
 		Mono_Window_Hide();
 	}
 	if (Session.Type == GAME_INTERNET) {
@@ -516,8 +524,8 @@ static void Generate_Real_Timing_Event(ConnManClass *net, int my_sent)
 			resp_time = ((IPXManagerClass *)net)->Multicast_Response_Time();
 			unsigned int worst = 0;
 			for (i = 0; i < net->Num_Connections(); i++) {
-				if (worst <= TheirFrameSync[i].unknown2) {
-					worst = TheirFrameSync[i].unknown2;
+				if (worst <= TheirFrameSync[i].response) {
+					worst = TheirFrameSync[i].response;
 				}
 			}
 			resp_time += worst;
@@ -575,7 +583,7 @@ static void Generate_Real_Timing_Event(ConnManClass *net, int my_sent)
 
 		OutList.Add(ev);
 
-		net->Set_Timing(net_resp + 10, -1, MAX(120, (net_resp * 8) + 15), false);
+		net->Set_Timing(net_resp + TIMER_SECOND / 6, -1, MAX(2 * TIMER_SECOND, (net_resp * 8) + TIMER_SECOND / 4), false);
 	}
 	else {
 		DebugString("Sending precalculated network timings on frame %d\n");
@@ -619,13 +627,13 @@ static void Generate_Process_Time_Event(ConnManClass *net)
 			DebugString("Response time = %d\n", resp_time);
 			break;
 	}
-	net->Set_Timing(resp_time + 10, -1, MAX(120, (resp_time * 8) + 15), false);
+	net->Set_Timing(resp_time + TIMER_SECOND / 6, -1, MAX(2 * TIMER_SECOND, (resp_time * 8) + TIMER_SECOND / 4), false);
 
-	if (DAT_00B04874) {
+	if (IsMono) {
 		Mono_Window_Show();
-		DebugPage * page = FUN_005BC450(4);
+		DebugPage * page = Debug_Window_Get_Page(4);
 		page->Set_Cursor(0, 23);
-		FUN_005BD1F0(page, "Processing Ticks:%03d Frames:%03d\n", Session.ProcessTicks, Session.ProcessFrames);
+		Debug_Page_Printf(page, "Processing Ticks:%03d Frames:%03d\n", Session.ProcessTicks, Session.ProcessFrames);
 		Mono_Window_Hide();
 	}
 
@@ -649,7 +657,7 @@ static int Process_Send_Period(ConnManClass *net)
 {
 	if (Frame != (int)(((Frame + (Session.FrameSendRate - 1)) / Session.FrameSendRate) * Session.FrameSendRate)) {
 		net->Service();
-		if (DAT_00B04874) {
+		if (IsMono) {
 			Mono_Window_Hide();
 		}
 		return(0);
@@ -661,10 +669,10 @@ int NetMonoMode = 1;
 int NewMonoMode = 1;
 
 static int SyncNameButtonControlsIDs[MAX_PLAYERS] = {
-	0x640, 0x642, 0x641, 0x643, 0x644, 0x645, 0x646, 0x647
+	IDC_DISCONNECT_PLAYER1, IDC_DISCONNECT_PLAYER2, IDC_DISCONNECT_PLAYER3, IDC_DISCONNECT_PLAYER4, IDC_DISCONNECT_PLAYER5, IDC_DISCONNECT_PLAYER6, IDC_DISCONNECT_PLAYER7, IDC_DISCONNECT_PLAYER8
 };
 static int SyncBarControlIDs[MAX_PLAYERS] = {
-	0x648, 0x649, 0x64a, 0x64b, 0x64c, 0x64d, 0x64e, 0x64f
+	IDC_DISCONNECT_PLAYER1_BOX, IDC_DISCONNECT_PLAYER2_BOX, IDC_DISCONNECT_PLAYER3_BOX, IDC_DISCONNECT_PLAYER4_BOX, IDC_DISCONNECT_PLAYER5_BOX, IDC_DISCONNECT_PLAYER6_BOX, IDC_DISCONNECT_PLAYER7_BOX, IDC_DISCONNECT_PLAYER8_BOX
 };
 
 // FUNCTION: GAMEMD 0x006475F0
@@ -704,27 +712,27 @@ static void __fastcall Queue_AI_Multiplayer(void)
 	}
 
 	Compute_Game_CRC();
-	DAT_00B04474[Frame & 255] = DAT_00AC51FC;
+	CRC[Frame & (ARRAY_SIZE(CRC) - 1)] = GameCRC;
 
 	if (Frame == 0 || Session.LoadGame) {
 		for (i = 0; i < MAX_PLAYERS - 1; i++) {
 			TheirFrameSync[i].frame = -1;
 			TheirFrameSync[i].sent = 0;
 			TheirFrameSync[i].recv = 0;
-			TheirFrameSync[i].unknown1 = 0;
+			TheirFrameSync[i].lasttime = 0;
 			TheirFrameSync[i].timing = 0;
-			TheirFrameSync[i].unknown2 = 20;
+			TheirFrameSync[i].response = 20;
 		}
 		SentCommandCount = 0;
-		skip_crc = Frame + 256;
-		for (i = 0; i < 256; i++)
-			DAT_00B04474[i] = 0;
+		skip_crc = Frame + ARRAY_SIZE(CRC);
+		for (i = 0; i < ARRAY_SIZE(CRC); i++)
+			CRC[i] = 0;
 		Reset_Ping_Counters();
-		for (i = 0; i < 8; i++) {
-			DAT_00AFA338[i] = 0;
-			DAT_00AFA42C[i] = 0;
-			for (int j = 0; j < 8; j++) {
-				SavedUnitCounts[j * 8 + i] = 0;
+		for (i = 0; i < ARRAY_SIZE(MegamissionCounts); i++) {
+			MegamissionCounts[i] = 0;
+			MegamissionFrames[i] = 0;
+			for (int j = 0; j < MAX_PLAYERS; j++) {
+				SavedUnitCounts[j * MAX_PLAYERS + i] = 0;
 			}
 		}
 
@@ -732,7 +740,7 @@ static void __fastcall Queue_AI_Multiplayer(void)
 			if (Session.EmergencySave)
 				ScenarioCRC = 0;
 			else
-				ScenarioCRC = DAT_00AC51FC;
+				ScenarioCRC = GameCRC;
 		}
 
 		SentFrameSyncCount = 0;
@@ -798,7 +806,7 @@ static void __fastcall Queue_AI_Multiplayer(void)
 
 	if (Session.CommProtocol == COMM_PROTOCOL_MULTI_E_COMP) {
 		if (!Process_Send_Period(net)) {
-			if (DAT_00B04874) {
+			if (IsMono) {
 				Mono_Window_Hide();
 			}
 			return;
@@ -812,7 +820,7 @@ static void __fastcall Queue_AI_Multiplayer(void)
 	}
 
 	if (Frame == 0) {
-		if (DAT_00B04874) {
+		if (IsMono) {
 			Mono_Window_Hide();
 		}
 		return;
@@ -871,7 +879,7 @@ static void __fastcall Queue_AI_Multiplayer(void)
 
 	Clean_DoList(net);
 
-	if (DAT_00B04874) {
+	if (IsMono) {
 		Mono_Window_Hide();
 	}
 }
@@ -883,12 +891,11 @@ static void Check_Mirror(void)
 }
 
 unsigned short SentCommandCount;
-extern int SentFrameSyncCount;
 
 int __fastcall Process_Receive_Packet(ConnManClass *net, char *multi_packet_buf, int id, int packetlen, FrameSyncStruct *their, BasicTimerClass<SystemTimerClass> *timer);
 static int Breakup_Receive_Packet(void * buf, int bufsize);
 static int Extract_Uncompressed_Events(void * buf, int bufsize);
-extern unsigned long DAT_00AC5210[8];
+extern unsigned long RouterResponseTimes[MAX_PLAYERS];
 RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_time);
 
 // FUNCTION: GAMEMD 0x00648350
@@ -1080,7 +1087,7 @@ static int Build_Send_Packet(void *buf, int bufsize, int frame_delay, int num_cm
 		finfo->Frame = Frame + frame_delay;
 	}
 	finfo->ID = PlayerPtr->HeapID;
-	finfo->Data.FrameInfo.CRC = DAT_00AC51FC;
+	finfo->Data.FrameInfo.CRC = GameCRC;
 	finfo->Data.FrameInfo.CommandCount = num_cmds;
 	finfo->Data.FrameInfo.Delay = frame_delay;
 
@@ -1117,19 +1124,18 @@ int __fastcall Handle_Timeout(ConnManClass *net, FrameSyncStruct *their);
 extern int g_PingsSent;
 extern int g_PingsReceived;
 void __fastcall Calc_Frames_Behind(FrameSyncStruct *their, int index);
-extern unsigned char DAT_00B04878;
 void Send_Port_Unreachable(void);
 #define WAIT_TEXT(label, line) StringTable::LoadString(label, NULL, "D:\\ra2mdpost\\Queue.CPP", line)
 
 static inline void Close_Reconnect_Dialog()
 {
-	HWND dialog = WS_Find_Dialog(0xEA);
+	HWND dialog = WS_Find_Dialog(IDD_MPLAYER_DISCONNECT);
 	if (dialog) {
-		if (DAT_00B04470) {
+		if (WasMouseCaptured) {
 			MouseCursor->Capture_Mouse();
 		}
 		WS_Destroy_Dialog(dialog, 0);
-		TacticalActive = DAT_00B04894;
+		TacticalActive = WasTacticalActive;
 		Map.Flag_To_Redraw(GS_REDRAW_ALL);
 		if (TacticalActive) {
 			Map.Render();
@@ -1145,41 +1151,41 @@ static inline int Process_Reconnect_Dialog(ConnManClass *net, CDTimerClass<Syste
 	int i;
 	wchar_t buf[512];
 
-	DAT_00AFA418 = timer->Value();
+	ReconnectElapsed = timer->Value();
 	for (i = 0; i < num_conn; i++) {
 		SyncBarFrameSync[i] = their[i];
 	}
 	if (fresh) {
-		DAT_00B04894 = TacticalActive;
+		WasTacticalActive = TacticalActive;
 		TacticalActive = false;
-		DAT_00B04468 = -1;
-		DAT_00AC6658 = (HWND)WS_Create_Dialog(ProgramInstance, 0xEA, MainWindow,
-			Reconnect_Dialog_Proc, 0);
-		if (DAT_00AC6658) {
-			SetWindowLongA(DAT_00AC6658, 8, (long)&DAT_00B04468);
-			UI::RegisterWindow(DAT_00AC6658, 0xEA);
-			ShowWindow(DAT_00AC6658, SW_SHOWNORMAL);
-			SendMessageA(DAT_00AC6658, 0x4A9, 0, 1);
-			DAT_00B04470 = MouseCursor->Is_Captured();
-			if (DAT_00B04470) {
+		ReconnectResult = -1;
+		ReconnectDialog = (HWND)WS_Create_Dialog(ProgramInstance, IDD_MPLAYER_DISCONNECT, MainWindow,
+			Reconnect_Dialog_Proc, FALSE);
+		if (ReconnectDialog) {
+			SetWindowLongA(ReconnectDialog, DWL_USER, (long)&ReconnectResult);
+			OwnerDraw::Show_Dialog(ReconnectDialog, IDD_MPLAYER_DISCONNECT);
+			ShowWindow(ReconnectDialog, SW_SHOWNORMAL);
+			SendMessageA(ReconnectDialog, OD_SETTOP, 0, TRUE);
+			WasMouseCaptured = MouseCursor->Is_Captured();
+			if (WasMouseCaptured) {
 				MouseCursor->Release_Mouse();
 			}
 			MouseCursor->Show_Mouse();
 		}
 	}
-	if (DAT_00B04468 == 2) {
+	if (ReconnectResult == IDCANCEL) {
 		return 1;
 	}
-	new_time = *timeout_timer / 60;
-	if (fresh || new_time != DAT_00B04898) {
-		DAT_00B04898 = new_time;
-		HWND item = GetDlgItem(DAT_00AC6658, 0x650);
+	new_time = *timeout_timer / TIMER_SECOND;
+	if (fresh || new_time != ReconnectDisplayedTime) {
+		ReconnectDisplayedTime = new_time;
+		HWND item = GetDlgItem(ReconnectDialog, IDC_DISCONNECT_TIME_REMAINING);
 		if (item) {
-			swprintf(buf, WAIT_TEXT("TXT_TIME_ALLOWED", 3853), DAT_00B04898);
-			SendMessageA(item, 0x4B2, 0, (LPARAM)buf);
+			swprintf(buf, WAIT_TEXT("TXT_TIME_ALLOWED", 3853), ReconnectDisplayedTime);
+			SendMessageA(item, OD_SETTEXTW, 0, (LPARAM)buf);
 		}
-		if (!(DAT_00B04898 & 1)) {
-			PostMessageA(DAT_00AC6658, WM_PAINT, 0, 0);
+		if (!(ReconnectDisplayedTime & 1)) {
+			PostMessageA(ReconnectDialog, WM_PAINT, 0, 0);
 		}
 		if (fresh) {
 			while (Session.KickProposals.Count()) {
@@ -1188,10 +1194,10 @@ static inline int Process_Reconnect_Dialog(ConnManClass *net, CDTimerClass<Syste
 			}
 			memset(Session.KickVoteCount, 0, sizeof(Session.KickVoteCount));
 			memset(Session.KickVoteWho, 0xFF, sizeof(Session.KickVoteWho));
-			HWND list = GetDlgItem(DAT_00AC6658, 0x651);
+			HWND list = GetDlgItem(ReconnectDialog, IDC_DISCONNECT_MESSAGES);
 			if (list) {
 				if (reconn) {
-					int oldest = 0x7FFFFFFF;
+					int oldest = INT_MAX;
 					oldest_index = 0;
 					for (i = 0; i < num_conn; i++) {
 						if (their[i].frame < oldest) {
@@ -1250,11 +1256,11 @@ static inline int Process_Reconnect_Dialog(ConnManClass *net, CDTimerClass<Syste
 			if (i == 0) {
 				DebugString("Outvoted player is me!\n");
 				for (i = 1; i < Session.Players.Count(); i++) {
-					Kick_Player_Now(net, net->Connection_Index(Session.Players[i]->Player.ID), their, 0);
+					Kick_Player_Now(net, net->Connection_Index(Session.Players[i]->Player.ID), their, false);
 				}
 				break;
 			}
-			Kick_Player_Now(net, net->Connection_Index(Session.Players[i]->Player.ID), their, 1);
+			Kick_Player_Now(net, net->Connection_Index(Session.Players[i]->Player.ID), their, true);
 		}
 	}
 	return 0;
@@ -1339,8 +1345,8 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 	dialog_timer = dialog_time;
 	timeout_timer = timeout;
 	timer = BasicTimerClass<SystemTimerClass>();
-	progress_timer = 180;
-	CDTimerClass<SystemTimerClass> keepalive_timer = 300;
+	progress_timer = 3 * TIMER_SECOND;
+	CDTimerClass<SystemTimerClass> keepalive_timer = 5 * TIMER_SECOND;
 	loop_count = 0;
 	unsigned long now = timeGetTime();
 	for (i = 0; i < net->Num_Connections(); i++) {
@@ -1353,11 +1359,11 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 			retry_timer = resend_delta;
 			Send_FrameSync(net, my_sent);
 			if (Session.Type == GAME_INTERNET && Session.ViaPacketRouter) {
-				Ipx.Global_Channel_Clear_FieldC8();
+				Ipx.Clear_Global_Routed();
 				DebugString("Time to send IM_STILL_HERE packets\n");
 				StillHerePacketBuffer packet;
 				packet.StillHere.Command = NET_IM_STILL_HERE;
-				strncpy(packet.StillHere.Name, FUN_007350C0(Session.Players[0]->Name), sizeof(packet.StillHere.Name));
+				strncpy(packet.StillHere.Name, Wide_To_Narrow(Session.Players[0]->Name), sizeof(packet.StillHere.Name));
 				packet.StillHere.ID = PlayerPtr->HeapID;
 				IPXAddressClass address = Session.PacketRouterAddress;
 				address.Set_Port(Session.PacketRouterPort);
@@ -1373,16 +1379,16 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 			}
 		}
 		if (keepalive_timer.Value() == 0 && !first_time) {
-			keepalive_timer = 300;
+			keepalive_timer = 5 * TIMER_SECOND;
 		} else if (first_time) {
 			if (progress_timer.Value() == 0) {
 				if (Session.Type == GAME_MODEM || Session.Type == GAME_NULL_MODEM || Session.ViaPacketRouter) {
 					DebugString("Resending progress message\n");
 					if (Session.Type == GAME_INTERNET) {
-						Ipx.Global_Channel_Clear_FieldC8();
+						Ipx.Clear_Global_Routed();
 					}
 					Session.Update_Progress(Scen->IsRandom ? 200 : 100);
-					progress_timer = 180;
+					progress_timer = 3 * TIMER_SECOND;
 				}
 			}
 		}
@@ -1390,29 +1396,29 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 
 		if (dialog_timer.Value() == 0) {
 			if (Session.Type == GAME_INTERNET) {
-				Ipx.Global_Channel_Clear_FieldC8();
+				Ipx.Clear_Global_Routed();
 			}
 			int fresh = reconnect_dlg == 0;
 			int reconn = first_time == 0;
 			if (Process_Reconnect_Dialog(net, &timeout_timer, their, net->Num_Connections(), reconn, fresh, &timer)) {
-				WS_Destroy_Dialog(DAT_00AC6658, 0);
-				if (DAT_00B04470) {
+				WS_Destroy_Dialog(ReconnectDialog, 0);
+				if (WasMouseCaptured) {
 					MouseCursor->Capture_Mouse();
 				}
-				TacticalActive = DAT_00B04894;
+				TacticalActive = WasTacticalActive;
 				Map.Flag_To_Redraw(GS_REDRAW_ALL);
 				if (reconnect_dlg) {
 					Close_Reconnect_Dialog();
 				}
 				if (Session.Type == GAME_INTERNET) {
-					Ipx.Global_Channel_Set_FieldC8();
+					Ipx.Set_Global_Routed();
 				}
-				if (!DAT_00B04878) {
+				if (!TournamentPingTimeout) {
 					Send_Port_Unreachable();
 					return RC_CANCEL;
 				}
 				Send_Port_Unreachable();
-				return (RetcodeType)9;
+				return (RetcodeType)RC_DISCON_ABORT;
 			}
 			reconnect_dlg = 1;
 		}
@@ -1424,7 +1430,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 				}
 				Send_Port_Unreachable();
 				if (Session.Type == GAME_INTERNET) {
-					Ipx.Global_Channel_Set_FieldC8();
+					Ipx.Set_Global_Routed();
 				}
 				return RC_NOT_RESPONDING;
 			}
@@ -1439,7 +1445,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 					Close_Reconnect_Dialog();
 				}
 				if (Session.Type == GAME_INTERNET) {
-					Ipx.Global_Channel_Set_FieldC8();
+					Ipx.Set_Global_Routed();
 				}
 				return RC_NOT_RESPONDING;
 			}
@@ -1473,7 +1479,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 							Close_Reconnect_Dialog();
 						}
 						if (Session.Type == GAME_INTERNET) {
-							Ipx.Global_Channel_Set_FieldC8();
+							Ipx.Set_Global_Routed();
 						}
 						Send_Port_Unreachable();
 						return RC_NOT_RESPONDING;
@@ -1490,7 +1496,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 					Close_Reconnect_Dialog();
 				}
 				if (Session.Type == GAME_INTERNET) {
-					Ipx.Global_Channel_Set_FieldC8();
+					Ipx.Set_Global_Routed();
 				}
 				return RC_SCENARIO_MISMATCH;
 			} else if (rc == RC_DOLIST_FULL) {
@@ -1498,7 +1504,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 					Close_Reconnect_Dialog();
 				}
 				if (Session.Type == GAME_INTERNET) {
-					Ipx.Global_Channel_Set_FieldC8();
+					Ipx.Set_Global_Routed();
 				}
 				Send_Port_Unreachable();
 				return RC_DOLIST_FULL;
@@ -1562,7 +1568,7 @@ RetcodeType __fastcall Wait_For_Players(int first_time, ConnManClass *net, int r
 		surface->Fill_Rect(rect, 0);
 	}
 	if (Session.Type == GAME_INTERNET) {
-		Ipx.Global_Channel_Set_FieldC8();
+		Ipx.Set_Global_Routed();
 	}
 	return RC_NORMAL;
 }
@@ -1706,7 +1712,7 @@ int __fastcall Process_Receive_Packet(ConnManClass * net, char * multi_packet_bu
 						Calc_Frames_Behind(their, player);
 						if (Ipx.Connection_Name(mega->ID)) {
 							DebugString("Got MEGAFRAMEINFO frame update from %s. New frame = %d\n",
-										FUN_007350C0(Ipx.Connection_Name(mega->ID)), their[player].frame);
+										Wide_To_Narrow(Ipx.Connection_Name(mega->ID)), their[player].frame);
 						}
 						if (their[player].sent < mega->CommandCount) {
 							their[player].sent = mega->CommandCount;
@@ -1715,17 +1721,17 @@ int __fastcall Process_Receive_Packet(ConnManClass * net, char * multi_packet_bu
 					} else {
 						if (Ipx.Connection_Name(mega->ID)) {
 							DebugString("Got useless MEGAFRAMEINFO frame update from %s. frame = %d\n",
-										FUN_007350C0(Ipx.Connection_Name(mega->ID)), their[player].frame);
+										Wide_To_Narrow(Ipx.Connection_Name(mega->ID)), their[player].frame);
 						}
 					}
 					if (!(mega->Flags & 1)) {
-						their[player].unknown1 = *timer;
+						their[player].lasttime = *timer;
 					}
 				} else {
 					if (timing->ID == PlayerPtr->HeapID) {
 						unsigned long response = timing->ResponseTime;
 						Session.RouterResponseTime = response;
-						DebugString("My router response time = %d ms\n", response * 1000 / 60);
+						DebugString("My router response time = %d ms\n", response * 1000 / TIMER_SECOND);
 						continue;
 					}
 					int player = net->Connection_Index(timing->ID);
@@ -1733,8 +1739,8 @@ int __fastcall Process_Receive_Packet(ConnManClass * net, char * multi_packet_bu
 						continue;
 					}
 					unsigned long response = timing->ResponseTime;
-					their[player].unknown2 = response;
-					DAT_00AC5210[player] = response;
+					their[player].response = response;
+					RouterResponseTimes[player] = response;
 					if (most <= response) {
 						most = response;
 					}
@@ -1745,7 +1751,7 @@ int __fastcall Process_Receive_Packet(ConnManClass * net, char * multi_packet_bu
 			}
 		}
 		if (count && most) {
-			Session.unknown_308C = most;
+			Session.SlowestResponse = most;
 		}
 	} else {
 		FrameSyncStruct * t = &their[index];
@@ -1779,12 +1785,11 @@ int __fastcall Process_Receive_Packet(ConnManClass * net, char * multi_packet_bu
 			if (event->Data.FrameInfo.CRC != ScenarioCRC) {
 				return RC_SCENARIO_MISMATCH;
 			}
-			t->unknown1 = *timer;
+			t->lasttime = *timer;
 		}
 	}
 	return retcode;
 }
-
 
 // FUNCTION: GAMEMD 0x0064A630
 RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_time)
@@ -1820,9 +1825,9 @@ RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_t
 			Session.Messages.Add_Message(name,
 				serial_packet->ID, serial_packet->Message.Message,
 				serial_packet->ID,
-				TextPrintType(0x4046), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
+				TextPrintType(TPF_6PT_GRAD|TPF_USE_GRAD_PAL|TPF_FULLSHADOW), int(Rule->MessageDelay * TICKS_PER_MINUTE), false);
 
-			VocClass::PlayGlobal(Rule->IncomingMessage, 1.0f, 0x2000);
+			VocClass::PlayGlobal(Rule->IncomingMessage, 1.0f, AUDIO_PAN_CENTER);
 		}
 
 		if (wcslen(serial_packet->Message.Message)) {
@@ -1833,7 +1838,7 @@ RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_t
 		return(RC_SERIAL_PROCESSED);
 	}
 
-	if (serial_packet->Command == 0x78) {
+	if (serial_packet->Command == SERIAL_TAUNT) {
 		if ((Session.LANTaunts && Session.Type == GAME_IPX) || (Session.WOLTaunts && Session.Type == GAME_INTERNET)) {
 			Play_Taunt(*(unsigned char *)&serial_packet->Message.Message[0]);
 			return(RC_SERIAL_PROCESSED);
@@ -1860,12 +1865,6 @@ RetcodeType __fastcall Process_Serial_Packet(char *multi_packet_buf, int first_t
 	return(RC_NORMAL);
 }
 
-int DAT_00B04884;
-int DAT_00B04888;
-unsigned char DAT_00B0488C;
-unsigned char DAT_00B0488D;
-unsigned char DAT_00B04878;
-
 void __fastcall Draw_Sync_Bars(HWND window);
 
 static int Connection_Index(int player)
@@ -1876,7 +1875,7 @@ static int Connection_Index(int player)
 	return Ipx.Connection_Index(player);
 }
 
-extern RGBClass DAT_00A8EAE4;
+extern RGBClass Standard_Red_Color;
 
 // FUNCTION: GAMEMD 0x0064A7B0
 void __fastcall Draw_Sync_Bars(HWND window)
@@ -1892,14 +1891,14 @@ void __fastcall Draw_Sync_Bars(HWND window)
 		if (i == 0) {
 			progress = 0;
 		} else {
-			progress = DAT_00AFA418 - SyncBarFrameSync[playerid].unknown1;
+			progress = ReconnectElapsed - SyncBarFrameSync[playerid].lasttime;
 		}
 		unsigned short color = DSurface::Build_Hicolor_Pixel(0, 200, 0);
 		if (progress > 240) {
 			color = DSurface::Build_Hicolor_Pixel(200, 200, 0);
 			if (progress > 480) {
 				color = DSurface::Build_Hicolor_Pixel(200, 0, 0);
-				unsigned elapsed = (timeGetTime() * 60 - SyncBarFrameSync[playerid].timing * 60) / 1000;
+				unsigned elapsed = (timeGetTime() * TIMER_SECOND - SyncBarFrameSync[playerid].timing * TIMER_SECOND) / 1000;
 				if (elapsed < 420) {
 					progress = elapsed;
 					color = DSurface::Build_Hicolor_Pixel(0, 0, 200);
@@ -1909,7 +1908,7 @@ void __fastcall Draw_Sync_Bars(HWND window)
 		int percent = MAX(100 - (int)(100 * progress / 1200), 0);
 		int w = percent * bar_rect.Width;
 		bar_rect.Width = MAX(6, w / 100);
-		int border_color = DSurface::Build_Hicolor_Pixel(DAT_00A8EAE4);
+		int border_color = DSurface::Build_Hicolor_Pixel(Standard_Red_Color);
 		AlternateSurface->Draw_Rect(AlternateSurface->Get_Rect(), border, border_color);
 		Rect inside = bar_rect;
 		inside.X += 2;
@@ -1934,7 +1933,7 @@ void ListBox_Trim(HWND listbox)
 
 static HWND Reconnect_Message_List(HWND dialog)
 {
-	return GetDlgItem(dialog, 0x651);
+	return GetDlgItem(dialog, IDC_DISCONNECT_MESSAGES);
 }
 
 // FUNCTION: GAMEMD 0x0064AAE0
@@ -1961,7 +1960,7 @@ void __fastcall Propose_Kick_Player(HWND window, int id)
 
 	GlobalPacketType gpacket;
 	gpacket.Command = NET_PROPOSE_KICK;
-	strncpy(gpacket.Name, FUN_007350C0(Session.Players[0]->Name), 20);
+	strncpy(gpacket.Name, Wide_To_Narrow(Session.Players[0]->Name), sizeof(gpacket.Name));
 	gpacket.Kick.KickerID = Session.Players[0]->Player.ID;
 	gpacket.Kick.KickeeID = Session.Players[id]->Player.ID;
 
@@ -2015,18 +2014,18 @@ void __fastcall Cast_Kick_Vote(int kicker, int kickee)
 // FUNCTION: GAMEMD 0x0064AE30
 void Reset_Ping_Counters(void)
 {
-	DAT_00B04884 = 0;
-	DAT_00B04888 = 0;
-	DAT_00B0488C = 0;
-	DAT_00B0488D = 0;
-	DAT_00B04878 = 0;
+	PingMissCount5 = 0;
+	PingMissCount10 = 0;
+	PingMissCounted5 = 0;
+	PingMissCounted10 = 0;
+	TournamentPingTimeout = 0;
 }
 
-extern unsigned char DAT_00A8F900;
-void __fastcall Destroy_Connection(int id, int error);
-
-int DAT_00B04890;
+extern bool GameStatisticsPacketSent;
 extern char g_GameServerHost[];
+
+#define PING_TIMER 1
+#define PING_TIMEOUT 1000
 
 // FUNCTION: GAMEMD 0x0064AE50
 BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
@@ -2046,42 +2045,42 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 			return(TRUE);
 
 		case WM_PAINT:
-			OwnerDraw::Paint(window);
+			OwnerDraw::Draw_Dialog_Back(window);
 			Draw_Sync_Bars(window);
 			ValidateRect(window, NULL);
 			break;
 
 		case WM_COMMAND:
 			switch (LOWORD(wparam)) {
-				case 0x640:
+				case IDC_DISCONNECT_PLAYER1:
 					Propose_Kick_Player(window, 0);
 					break;
 
-				case 0x642:
+				case IDC_DISCONNECT_PLAYER2:
 					Propose_Kick_Player(window, 1);
 					break;
 
-				case 0x641:
+				case IDC_DISCONNECT_PLAYER3:
 					Propose_Kick_Player(window, 2);
 					break;
 
-				case 0x643:
+				case IDC_DISCONNECT_PLAYER4:
 					Propose_Kick_Player(window, 3);
 					break;
 
-				case 0x644:
+				case IDC_DISCONNECT_PLAYER5:
 					Propose_Kick_Player(window, 4);
 					break;
 
-				case 0x645:
+				case IDC_DISCONNECT_PLAYER6:
 					Propose_Kick_Player(window, 5);
 					break;
 
-				case 0x646:
+				case IDC_DISCONNECT_PLAYER7:
 					Propose_Kick_Player(window, 6);
 					break;
 
-				case 0x647:
+				case IDC_DISCONNECT_PLAYER8:
 					Propose_Kick_Player(window, 7);
 					break;
 
@@ -2092,29 +2091,29 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 			break;
 
 		case WM_TIMER:
-			if (Session.Type == GAME_INTERNET && wparam == 1 && g_pNetUtil != NULL) {
+			if (Session.Type == GAME_INTERNET && wparam == PING_TIMER && g_pNetUtil != NULL) {
 				int handle;
 				if (g_PingsSent < 5) {
-					g_pNetUtil->RequestPing(g_GameServerHost, 1000, &handle);
+					g_pNetUtil->RequestPing(g_GameServerHost, PING_TIMEOUT, &handle);
 					g_PingsSent++;
 				}
-				DAT_00B04890++;
+				ReconnectPingTicks++;
 				if (WestwoodOnline_Tournament) {
-					if (!DAT_00B0488C && DAT_00B04890 > 5 && !g_PingsReceived) {
-						DAT_00B0488C = 1;
-						DAT_00B04884++;
+					if (!PingMissCounted5 && ReconnectPingTicks > 5 && !g_PingsReceived) {
+						PingMissCounted5 = true;
+						PingMissCount5++;
 					}
-					else if (!DAT_00B0488D && DAT_00B04890 > 10 && !g_PingsReceived) {
-						DAT_00B0488D = 1;
-						DAT_00B04888++;
+					else if (!PingMissCounted10 && ReconnectPingTicks > 10 && !g_PingsReceived) {
+						PingMissCounted10 = true;
+						PingMissCount10++;
 					}
-					if (DAT_00B04884 > 5 || DAT_00B04888 > 2) {
-						DAT_00B04878 = 1;
+					if (PingMissCount5 > 5 || PingMissCount10 > 2) {
+						TournamentPingTimeout = true;
 						*rc = IDCANCEL;
 						return(FALSE);
 					}
 				}
-				SetTimer(window, 1, 1000, NULL);
+				SetTimer(window, PING_TIMER, PING_TIMEOUT, NULL);
 			}
 			break;
 
@@ -2127,7 +2126,7 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 		case WM_CTLCOLORSTATIC:
 			return((BOOL)GetStockObject(BLACK_BRUSH));
 
-		case 0x497: {
+		case OD_SUBCLASSED: {
 			Add_Modeless_Dialog(window);
 
 			int i;
@@ -2142,7 +2141,7 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 				HWND button = GetDlgItem(window, SyncNameButtonControlsIDs[i]);
 				HWND bar = GetDlgItem(window, SyncBarControlIDs[i]);
 				if (i < Session.Players.Count()) {
-					SendMessage(button, 0x4b2, 0, (LPARAM)Session.Players[i]->Name);
+					SendMessage(button, OD_SETTEXTW, 0, (LPARAM)Session.Players[i]->Name);
 					EnableWindow(button, TRUE);
 					EnableWindow(bar, TRUE);
 				} else {
@@ -2154,11 +2153,11 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 			if (Session.Type == GAME_INTERNET) {
 				g_PingsSent = 0;
 				g_PingsReceived = 0;
-				DAT_00B0488C = 0;
-				DAT_00B0488D = 0;
-				DAT_00B04890 = 0;
-				DAT_00B04878 = 0;
-				SetTimer(window, 1, 1000, NULL);
+				PingMissCounted5 = 0;
+				PingMissCounted10 = 0;
+				ReconnectPingTicks = 0;
+				TournamentPingTimeout = 0;
+				SetTimer(window, PING_TIMER, PING_TIMEOUT, NULL);
 			}
 			MouseCursor->Show_Mouse();
 			break;
@@ -2171,7 +2170,7 @@ BOOL CALLBACK Reconnect_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LP
 // FUNCTION: GAMEMD 0x0064B240
 void __fastcall Kick_Player_Now(ConnManClass *net, int kickee, FrameSyncStruct * their, bool error)
 {
-	static int last_kick_time;
+	static int last_kick_time = 0;
 	bool spamkick = false;
 	if (time(NULL) - last_kick_time >= 60) {
 		last_kick_time = time(NULL);
@@ -2190,7 +2189,7 @@ void __fastcall Kick_Player_Now(ConnManClass *net, int kickee, FrameSyncStruct *
 
 	Houses[id]->LostConnection = true;
 
-	if (CountAliveTeams(Houses[id]) == 1 && Session.Type == GAME_INTERNET && !DAT_00A8F900) {
+	if (CountAliveTeams(Houses[id]) == 1 && Session.Type == GAME_INTERNET && !GameStatisticsPacketSent) {
 		Register_Game_End_Time();
 		ConnectionLost = true;
 		if (!spamkick) {
@@ -2250,9 +2249,9 @@ int __fastcall Handle_Timeout(ConnManClass *net, FrameSyncStruct *their)
 	return(1);
 }
 
-extern int DAT_00AFA338[8];
-extern int DAT_00AFA42C[8];
-xTargetClass DAT_00AC5230[8][128];
+extern int MegamissionCounts[MAX_PLAYERS];
+extern int MegamissionFrames[MAX_PLAYERS];
+xTargetClass MegamissionLists[MAX_PLAYERS][128];
 
 // FUNCTION: GAMEMD 0x0064B4D0
 bool __fastcall Compress_Megamission_List(unsigned char * type, int * size, EventClass::EventData::MegaMissionData * mission, xTargetClass * targets, bool store)
@@ -2261,10 +2260,10 @@ bool __fastcall Compress_Megamission_List(unsigned char * type, int * size, Even
 	bool found = false;
 
 	if (*type > 1) {
-		for (i = 0; i < 8; i++) {
-			if (*type == DAT_00AFA338[i]) {
-				if (memcmp(&DAT_00AC5230[i][0], &mission->Whom, sizeof(xTargetClass)) == 0 &&
-					memcmp(&DAT_00AC5230[i][1], targets, DAT_00AFA338[i] * sizeof(xTargetClass) - sizeof(xTargetClass)) == 0) {
+		for (i = 0; i < ARRAY_SIZE(MegamissionCounts); i++) {
+			if (*type == MegamissionCounts[i]) {
+				if (memcmp(&MegamissionLists[i][0], &mission->Whom, sizeof(xTargetClass)) == 0 &&
+					memcmp(&MegamissionLists[i][1], targets, MegamissionCounts[i] * sizeof(xTargetClass) - sizeof(xTargetClass)) == 0) {
 					if (store) {
 						*size += sizeof(xTargetClass) - *type * sizeof(xTargetClass);
 					}
@@ -2284,12 +2283,12 @@ bool __fastcall Compress_Megamission_List(unsigned char * type, int * size, Even
 	else if (store && *type > 1) {
 		int slot = -1;
 		int oldest = -1;
-		for (i = 0; i < 8; i++) {
-			if (DAT_00AFA42C[i] == 0) {
+		for (i = 0; i < ARRAY_SIZE(MegamissionFrames); i++) {
+			if (MegamissionFrames[i] == 0) {
 				slot = i;
 				break;
 			}
-			int age = Frame - DAT_00AFA42C[i];
+			int age = Frame - MegamissionFrames[i];
 			if (age > oldest) {
 				oldest = age;
 				slot = i;
@@ -2300,17 +2299,17 @@ bool __fastcall Compress_Megamission_List(unsigned char * type, int * size, Even
 		}
 
 		DebugString("Compress: Saving new megamission list with %d units to slot %d\n", *type, slot);
-		DAT_00AFA42C[slot] = Frame;
-		DAT_00AC5230[slot][0] = mission->Whom;
-		memcpy(&DAT_00AC5230[slot][1], targets, *type * sizeof(xTargetClass) - sizeof(xTargetClass));
-		DAT_00AFA338[slot] = *type;
+		MegamissionFrames[slot] = Frame;
+		MegamissionLists[slot][0] = mission->Whom;
+		memcpy(&MegamissionLists[slot][1], targets, *type * sizeof(xTargetClass) - sizeof(xTargetClass));
+		MegamissionCounts[slot] = *type;
 		mission->Slot = slot;
 	}
 	return(found);
 }
 
 extern QueueClass<EventClass, (MAX_EVENTS * 2)> MirrorList;
-unsigned int DAT_008373A0 = 0xffffffff;
+unsigned int LastEventDelay = 0xffffffff;
 int CountOtherUndefeatedHumanHouses(HouseClass * house);
 void __fastcall Spread_Units_Around_Cell(int start, int count);
 void __fastcall Dump_Packet_Too_Late_Stuff(EventClass *event);
@@ -2323,7 +2322,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 	EventClass prevevent;
 	int datasize;
 	int storedsize;
-	unsigned char * unitsptr = 0;
+	unsigned char * unitsptr = NULL;
 	unsigned char numunits = 0;
 	bool missiondup = false;
 	bool cached = false;
@@ -2332,8 +2331,8 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 	char * whom;
 
 	memset(&prevevent, 0, sizeof(EventClass));
-	units = 0;
-	whom = 0;
+	units = NULL;
+	whom = NULL;
 
 	if (Debug_Print_Events) {
 		DebugString("\nFrame %d: Building Send Packet\n", ::Frame);
@@ -2342,14 +2341,14 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 	while (OutList.Count && num < cap) {
 		eventtype = OutList.First().Type;
 		datasize = EventClass::EventLength[eventtype];
-		if (eventtype == 0x1F) {
+		if (eventtype == EventClass::ADDPLAYER) {
 			storedsize = datasize + 1 + OutList.First().Data.Variable.Size;
 		} else {
 			storedsize = datasize + 1;
 		}
 
-		if (prevevent.Type == 4) {
-			if (eventtype == 4) {
+		if (prevevent.Type == EventClass::MEGAMISSION) {
+			if (eventtype == EventClass::MEGAMISSION) {
 				if (!cached &&
 					(mission = OutList.First().Data.MegaMission.Mission) ==
 						(char)prevevent.Data.MegaMission.Mission &&
@@ -2362,7 +2361,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 									OutList.First().Data.MegaMission.Target.Encode(),
 									OutList.First().Data.MegaMission.Destination.Encode());
 					}
-					datasize = 5;
+					datasize = sizeof(prevevent.Data.MegaMission.Whom);
 					storedsize = datasize;
 					numunits++;
 					missiondup = true;
@@ -2376,7 +2375,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 								 (xTargetClass *)units, true);
 					*unitsptr = numunits;
 					unitsptr = (unsigned char *)buf + size + 1;
-					storedsize += 1;
+					storedsize += sizeof(numunits);
 					numunits = 1;
 					missiondup = false;
 				}
@@ -2386,23 +2385,23 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 				Compress_Megamission_List(&numunits, &size, (EventClass::EventData::MegaMissionData *)whom,
 							 (xTargetClass *)units, true);
 				*unitsptr = numunits;
-				unitsptr = 0;
+				unitsptr = NULL;
 				numunits = 0;
 				missiondup = false;
 			}
-		} else if (eventtype == 4) {
+		} else if (eventtype == EventClass::MEGAMISSION) {
 			if (Debug_Print_Events) {
 				DebugString("  New MEGAMISSION run:\n");
 			}
 			unitsptr = (unsigned char *)buf + size + 1;
-			storedsize += 1;
+			storedsize += sizeof(numunits);
 			numunits = 1;
 			missiondup = false;
 		}
 		cached = false;
 
 		if (size + storedsize > bufsize) {
-			if (eventtype == 4 && missiondup) {
+			if (eventtype == EventClass::MEGAMISSION && missiondup) {
 				numunits--;
 				DebugString("Compress: Out of buffer space at %d units\n", numunits);
 				Compress_Megamission_List(&numunits, &size, (EventClass::EventData::MegaMissionData *)whom,
@@ -2412,7 +2411,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 			break;
 		}
 
-		if (Session.CommProtocol == 2) {
+		if (Session.CommProtocol == COMM_PROTOCOL_MULTI_E_COMP) {
 			OutList.First().Frame =
 				((::Frame + frame_delay + (Session.FrameSendRate - 1)) / Session.FrameSendRate) *
 				Session.FrameSendRate;
@@ -2448,7 +2447,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 				}
 			} else {
 				*unitsptr = numunits;
-				*((char *)buf + size) = 4;
+				*((char *)buf + size) = EventClass::MEGAMISSION;
 				whom = (char *)buf + size + 2;
 				memcpy(whom, &OutList.First().Data, datasize);
 				units = whom + datasize;
@@ -2457,13 +2456,13 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 			break;
 
 		case EventClass::RESPONSE_TIME:
-			*((char *)buf + size) = 0x1B;
+			*((char *)buf + size) = EventClass::RESPONSE_TIME;
 			memcpy((char *)buf + size + 1, &OutList.First().Data.FrameInfo.Delay, datasize);
 			size += datasize + 1;
 			break;
 
 		case EventClass::ADDPLAYER:
-			*((char *)buf + size) = 0x1F;
+			*((char *)buf + size) = EventClass::ADDPLAYER;
 			memcpy((char *)buf + size + 1, &OutList.First().Data.Variable.Size, datasize);
 			size += datasize + 1;
 			memcpy((char *)buf + size, (void *)OutList.First().Data.Variable.Pointer,
@@ -2490,7 +2489,7 @@ int __fastcall Add_Compressed_Events(void * buf, int bufsize, int frame_delay, i
 }
 
 
-xTargetClass DAT_00AFA468[64][128];
+xTargetClass MegaMissionTargets[64][128];
 
 
 // FUNCTION: GAMEMD 0x0064BDD0
@@ -2556,8 +2555,8 @@ int __fastcall Extract_Compressed_Events(void * buf, int bufsize)
 					leftover -= (datasize + sizeof(eventdata.Type));
 					datasize = sizeof(eventdata.Data.MegaMission.Whom);
 					DebugString("Decoding new MEGAMISSION\n");
-					index = eventdata.Data.MegaMission.Slot + sender * 8;
-					DAT_00AFA468[index][0] = eventdata.Data.MegaMission.Whom;
+					index = eventdata.Data.MegaMission.Slot + sender * ARRAY_SIZE(MegamissionCounts);
+					MegaMissionTargets[index][0] = eventdata.Data.MegaMission.Whom;
 					units = 1;
 					SavedUnitCounts[index] = units;
 					if (!eventdata.Frame || !eventdata.Type) {
@@ -2565,7 +2564,7 @@ int __fastcall Extract_Compressed_Events(void * buf, int bufsize)
 					}
 					if (numunits) {
 						src = (xTargetClass *)(((char *)buf) + pos);
-						dest = &DAT_00AFA468[index][units];
+						dest = &MegaMissionTargets[index][units];
 						while (numunits) {
 							if (!DoList.Add(eventdata)) {
 								return(-1);
@@ -2591,17 +2590,17 @@ int __fastcall Extract_Compressed_Events(void * buf, int bufsize)
 					}
 				} else if (numunits == 0) {
 					pos += (datasize + sizeof(eventdata.Type));
-					index = eventdata.Data.MegaMission.Slot + sender * 8;
+					index = eventdata.Data.MegaMission.Slot + sender * ARRAY_SIZE(MegamissionCounts);
 					numunits = SavedUnitCounts[index];
 					leftover -= (datasize + sizeof(eventdata.Type));
 					datasize = sizeof(eventdata.Data.MegaMission.Whom);
 					reused = 1;
-					eventdata.Data.MegaMission.Whom = DAT_00AFA468[index][0];
+					eventdata.Data.MegaMission.Whom = MegaMissionTargets[index][0];
 					if (!eventdata.Frame || !eventdata.Type) {
 						DebugString("Frame %d:Empty megamission decoded from slot %d. Player %d\n", Frame, eventdata.Data.MegaMission.Slot, sender);
 					}
 					if (numunits) {
-						from = &DAT_00AFA468[index][reused];
+						from = &MegaMissionTargets[index][reused];
 						while (numunits) {
 							if (!DoList.Add(eventdata)) {
 								return(-1);
@@ -2683,20 +2682,20 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 		}
 	}
 
-	if (Session.unknown_30A0 && Session.unknown_30A4 && Session.unknown_30A8 != -1) {
+	if (Session.MasterChangeFrame && Session.ExitEventFrame && Session.ExitEventPlayer != -1) {
 		for (j = 0; j < event_count; j++) {
 			if (DoList[j].Type == EventClass::EXIT &&
-				DoList[j].ID == Session.unknown_30A8 &&
-				DoList[j].Frame > Session.unknown_30A0 &&
-				DoList[j].Frame < Session.unknown_30A4) {
-				DebugString("DoList: Moving EXIT event from frame %d to frame %d\n", DoList[j].Frame, Session.unknown_30A4);
-				DoList[j].Frame = Session.unknown_30A4;
+				DoList[j].ID == Session.ExitEventPlayer &&
+				DoList[j].Frame > Session.MasterChangeFrame &&
+				DoList[j].Frame < Session.ExitEventFrame) {
+				DebugString("DoList: Moving EXIT event from frame %d to frame %d\n", DoList[j].Frame, Session.ExitEventFrame);
+				DoList[j].Frame = Session.ExitEventFrame;
 			}
 		}
-		if (Frame > Session.unknown_30A4) {
-			Session.unknown_30A0 = 0;
-			Session.unknown_30A4 = 0;
-			Session.unknown_30A8 = -1;
+		if (Frame > Session.ExitEventFrame) {
+			Session.MasterChangeFrame = 0;
+			Session.ExitEventFrame = 0;
+			Session.ExitEventPlayer = -1;
 		}
 	}
 
@@ -2745,12 +2744,12 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 
 						if (CountAliveTeams(quithptr) == 1 &&
 							Session.Type == GAME_INTERNET &&
-							!DAT_00A8F900) {
+							!GameStatisticsPacketSent) {
 							Session.SawGameCompletion = true;
 							Register_Game_End_Time();
 							Send_Statistics_Packet(false);
 						}
-						if (Session.Type == GAME_INTERNET && !DAT_00A8F900 && PlayerPtr != NULL && PlayerPtr == quithptr) {
+						if (Session.Type == GAME_INTERNET && !GameStatisticsPacketSent && PlayerPtr != NULL && PlayerPtr == quithptr) {
 							DebugString("Sending game results because I quit, but didn't see completion");
 							Send_Statistics_Packet(false);
 						}
@@ -2771,7 +2770,7 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 
 					if (DoList[j].ID == PlayerPtr->HeapID) {
 						unsigned long timing = DoList.Timing(j);
-						DAT_008373A0 = timeGetTime() - timing;
+						LastEventDelay = timeGetTime() - timing;
 						DoList[j].Execute();
 					} else if (DoList[j].Type == EventClass::EXIT) {
 						DebugString("Processing EXIT event on frame %d\n", Frame);
@@ -2794,8 +2793,8 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 							HouseClass::Computer_Paranoid();
 							hptr->IniName = TStringID<HOUSE_NAME_MAX>("Computer");
 #line 5672 "D:\\ra2mdpost\\Queue.CPP"
-							wcsncpy(hptr->UIName, StringTable::LoadString("TXT_COMPUTER", NULL, "D:\\ra2mdpost\\Queue.CPP", __LINE__), 21);
-							hptr->UIName[20] = 0;
+							wcsncpy(hptr->UIName, StringTable::LoadString("TXT_COMPUTER", NULL, "D:\\ra2mdpost\\Queue.CPP", __LINE__), ARRAY_SIZE(hptr->UIName));
+							hptr->UIName[ARRAY_SIZE(hptr->UIName) - 1] = 0;
 							DebugString("Removing a player %s:%d\n", __FILE__, __LINE__);
 							Session.NumPlayers--;
 						}
@@ -2810,13 +2809,13 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 					}
 					if (check_crc
 						&& DoList[j].Frame == Frame
-						&& DoList[j].Data.FrameInfo.Delay < 256) {
-						index = ((DoList[j].Frame - DoList[j].Data.FrameInfo.Delay) & 256 - 1);
-						if (DAT_00B04474[index] != DoList[j].Data.FrameInfo.CRC) {
+						&& DoList[j].Data.FrameInfo.Delay < ARRAY_SIZE(CRC)) {
+						index = ((DoList[j].Frame - DoList[j].Data.FrameInfo.Delay) & (ARRAY_SIZE(CRC) - 1));
+						if (CRC[index] != DoList[j].Data.FrameInfo.CRC) {
 							if (Game::EnableMPSyncDebug) {
 								k = 0;
-								for (int n = 256; n; n--) {
-									k &= 0xFF;
+								for (int n = ARRAY_SIZE(CRC); n; n--) {
+									k &= ARRAY_SIZE(CRC) - 1;
 									Write_Sync_File(k, &DoList[j]);
 									k++;
 								}
@@ -2835,7 +2834,7 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 				}
 				else {
 					unsigned long timing = DoList.Timing(j);
-					DAT_008373A0 = timeGetTime() - timing;
+					LastEventDelay = timeGetTime() - timing;
 					if (DoList[j].Type == EventClass::MEGAMISSION) {
 						MirrorList.Add(DoList[j]);
 					} else {
@@ -2848,7 +2847,7 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 		}
 
 		{
-			int prevmission = -1;
+			int prevmission = MISSION_NONE;
 			xTargetClass prevtarget;
 			xTargetClass prevdest;
 			prevtarget.Invalidate();
@@ -2856,7 +2855,7 @@ int __fastcall Execute_DoList(int max_houses, HousesType base_house, ConnManClas
 			int start = 0;
 			for (int m = 0; m < MirrorList.Count; m++) {
 				bool differ = false;
-				if (prevmission != -1) {
+				if (prevmission != MISSION_NONE) {
 					if (MirrorList[m].Data.MegaMission.Mission != (char)prevmission) {
 						differ = true;
 					}
@@ -3044,7 +3043,7 @@ void __fastcall Queue_Record(void)
 	}
 }
 
-extern unsigned int DAT_00AC51FC;
+extern unsigned int GameCRC;
 void __fastcall Fill_Sync_State(int frame);
 
 // FUNCTION: GAMEMD 0x0064DAB0
@@ -3053,25 +3052,25 @@ void Compute_Game_CRC(void)
 	int i, j;
 	ObjectClass *objp;
 
-	DAT_00AC51FC = 0;
+	GameCRC = 0;
 	for (i = 0; i < Infantry.Count(); i++) {
 		InfantryClass *infp = Infantry[i];
-		Add_CRC(&DAT_00AC51FC, (int)infp->PositionCoord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
+		Add_CRC(&GameCRC, (int)infp->PositionCoord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
 	}
 
 	for (i = 0; i < Units.Count(); i++) {
 		UnitClass *unitp = Units[i];
-		Add_CRC(&DAT_00AC51FC, (int)unitp->PositionCoord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
+		Add_CRC(&GameCRC, (int)unitp->PositionCoord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
 			(int)unitp->SecondaryFacing.Current().As_Dir256());
 	}
 
 	for (i = 0; i < Buildings.Count(); i++) {
 		BuildingClass *bldgp = Buildings[i];
-		Add_CRC(&DAT_00AC51FC, (int)bldgp->PositionCoord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
+		Add_CRC(&GameCRC, (int)bldgp->PositionCoord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
 	}
 
 	for (i = 0; i < Houses.Count(); i++) {
-		Add_CRC(&DAT_00AC51FC, Houses[i]->MapIsClear);
+		Add_CRC(&GameCRC, Houses[i]->MapIsClear);
 	}
 
 	for (i = 0; i < LAYER_COUNT; i++) {
@@ -3080,7 +3079,7 @@ void Compute_Game_CRC(void)
 			if (objp->RTTI == RTTI_ANIM && objp->Fetch_ID() == -2) {
 				continue;
 			}
-			Add_CRC(&DAT_00AC51FC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
+			Add_CRC(&GameCRC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
 		}
 	}
 
@@ -3089,11 +3088,11 @@ void Compute_Game_CRC(void)
 		if (objp->RTTI == RTTI_ANIM && objp->Fetch_ID() == -2) {
 			continue;
 		}
-		Add_CRC(&DAT_00AC51FC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
+		Add_CRC(&GameCRC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
 	}
 
-	Add_CRC(&DAT_00AC51FC, Scen->RandomNumber());
-	Fill_Sync_State(Frame % 256);
+	Add_CRC(&GameCRC, Scen->RandomNumber());
+	Fill_Sync_State(Frame % ARRAY_SIZE(CRC));
 }
 
 // FUNCTION: GAMEMD 0x0064DE80
@@ -3131,7 +3130,7 @@ void __fastcall Print_CRCs(EventClass *ev)
 	sprintf(filename, "SYNC%01d.TXT", PlayerPtr->HeapID);
 	DebugString("Writing sync data to file %s\n", filename);
 
-	DebugPage *mono = FUN_005BC450(4);
+	DebugPage *mono = Debug_Window_Get_Page(4);
 	mono->Reset();
 	mono->Set_Cursor(0, 0);
 
@@ -3154,9 +3153,9 @@ void __fastcall Print_CRCs(EventClass *ev)
 	Build_Date_String(date, sizeof(date));
 	fprintf(fp, "Release Build: %s by %s - %s\r\n", Build_Number_String(number, sizeof(number)), Build_By_String(builder, sizeof(builder)), date);
 
-	int cpu_type = 5;
+	int cpu_type = PROC_PENTIUM_PRO;
 	bool mmx = false;
-	Get_CPU_Type(cpu_type, mmx, 0, 0);
+	Get_CPU_Type(cpu_type, mmx, NULL, 0);
 	fprintf(fp, "CPU %s, MMX %s, Vendor: %s\r\n", Get_CPU_Type_Name(), mmx ? "Yes" : "No", &VendorID);
 
 	fprintf(fp, "Frames: %d\n", Frame);
@@ -3194,8 +3193,8 @@ void __fastcall Print_CRCs(EventClass *ev)
 		}
 	}
 
-	for (i = 0; i < 256; i++) {
-		fprintf(fp, "CRC[%d]=%x\n", i, DAT_00B04474[i]);
+	for (i = 0; i < ARRAY_SIZE(CRC); i++) {
+		fprintf(fp, "CRC[%d]=%x\n", i, CRC[i]);
 	}
 
 	fprintf(fp, "\n---Player Details---\n");
@@ -3203,11 +3202,11 @@ void __fastcall Print_CRCs(EventClass *ev)
 	static char _NO_NAME[] = "None";
 
 	for (house = HOUSE_FIRST; house < Houses.Count(); house++) {
-		DAT_00AC51FC = 0;
+		GameCRC = 0;
 		HouseClass *housep = Houses[house];
 		HousesType type = housep->Class->HeapID;
 		int scheme = housep->Scheme;
-		char *name = FUN_007350C0(housep->UIName);
+		char *name = Wide_To_Narrow(housep->UIName);
 		fprintf(fp, "%s: IsHuman:%d  Color:%s  ID:%d  HouseType:%s  Edge:%d  Startallies:%d  Startspot:%d Visionary:%d MapIsClear:%d\n",
 			name,
 			housep->IsHuman,
@@ -3219,17 +3218,17 @@ void __fastcall Print_CRCs(EventClass *ev)
 			housep->StartingPoint,
 			housep->IsVisionary,
 			housep->MapIsClear);
-		FUN_005BD1F0(mono, "House %s:%x\n", housep->Class->Name(), DAT_00AC51FC);
+		Debug_Page_Printf(mono, "House %s:%x\n", housep->Class->Name(), GameCRC);
 	}
 
 	for (house = HOUSE_FIRST; house < Houses.Count(); house++) {
 		HouseClass *housep = Houses[house];
-		DAT_00AC51FC = 0;
+		GameCRC = 0;
 		fprintf(fp, "-------------------- %s (%d) Infantry -------------------\n", housep->Class->Name(), housep->HeapID);
 		for (i = 0; i < Infantry.Count(); i++) {
 			infp = Infantry[i];
 			if (infp->House == housep) {
-				Add_CRC(&DAT_00AC51FC, (int)infp->PositionCoord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
+				Add_CRC(&GameCRC, (int)infp->PositionCoord.As_Int() + (int)infp->PrimaryFacing.Current().As_Dir256());
 
 				AbstractClass *tarcom = infp->TarCom;
 				int tarcom_x = 0;
@@ -3256,17 +3255,17 @@ void __fastcall Print_CRCs(EventClass *ev)
 					infp->Class->HeapID, infp->Class->Name(), tarcom_name, tarcom_x, tarcom_y, int(infp->Speed * (MPH_LIGHT_SPEED + 1.0)), navcom_name, navcom_x, navcom_y);
 			}
 		}
-		FUN_005BD1F0(mono, "%s Infantry:%x\n", housep->Class->Name(), DAT_00AC51FC);
+		Debug_Page_Printf(mono, "%s Infantry:%x\n", housep->Class->Name(), GameCRC);
 	}
 
 	for (house = HOUSE_FIRST; house < Houses.Count(); house++) {
 		HouseClass *housep = Houses[house];
-		DAT_00AC51FC = 0;
+		GameCRC = 0;
 		fprintf(fp, "-------------------- %s (%d) Units -------------------\n", housep->Class->Name(), housep->HeapID);
 		for (i = 0; i < Units.Count(); i++) {
 			UnitClass *unitp = Units[i];
 			if (unitp->House == housep) {
-				Add_CRC(&DAT_00AC51FC, (int)unitp->PositionCoord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
+				Add_CRC(&GameCRC, (int)unitp->PositionCoord.As_Int() + (int)unitp->PrimaryFacing.Current().As_Dir256() +
 					(int)unitp->SecondaryFacing.Current().As_Dir256());
 
 				AbstractClass *tarcom = unitp->TarCom;
@@ -3295,17 +3294,17 @@ void __fastcall Print_CRCs(EventClass *ev)
 					unitp->Locomotion->Get_Track_Number(), unitp->Locomotion->Get_Track_Index(), unitp->Locomotion->Get_Speed_Accum());
 			}
 		}
-		FUN_005BD1F0(mono, "%s Units:%x\n", housep->Class->Name(), DAT_00AC51FC);
+		Debug_Page_Printf(mono, "%s Units:%x\n", housep->Class->Name(), GameCRC);
 	}
 
 	for (house = HOUSE_FIRST; house < Houses.Count(); house++) {
 		HouseClass *housep = Houses[house];
-		DAT_00AC51FC = 0;
+		GameCRC = 0;
 		fprintf(fp, "-------------------- %s (%d) Buildings -------------------\n", housep->Class->Name(), housep->HeapID);
 		for (i = 0; i < Buildings.Count(); i++) {
 			BuildingClass *bldgp = Buildings[i];
 			if (bldgp->House == housep) {
-				Add_CRC(&DAT_00AC51FC, (int)bldgp->PositionCoord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
+				Add_CRC(&GameCRC, (int)bldgp->PositionCoord.As_Int() + (int)bldgp->PrimaryFacing.Current().As_Dir256());
 
 				AbstractClass *tarcom = bldgp->TarCom;
 				int tarcom_x = 0;
@@ -3322,17 +3321,17 @@ void __fastcall Print_CRCs(EventClass *ev)
 					bldgp->Class->HeapID, bldgp->Class->Name(), tarcom_name, tarcom_x, tarcom_y);
 			}
 		}
-		FUN_005BD1F0(mono, "%s Buildings:%x\n", housep->Class->Name(), DAT_00AC51FC);
+		Debug_Page_Printf(mono, "%s Buildings:%x\n", housep->Class->Name(), GameCRC);
 	}
 
 	for (house = HOUSE_FIRST; house < Houses.Count(); house++) {
 		HouseClass *housep = Houses[house];
-		DAT_00AC51FC = 0;
+		GameCRC = 0;
 		fprintf(fp, "-------------------- %s (%d) Aircraft -------------------\n", housep->Class->Name(), housep->HeapID);
 		for (i = 0; i < Aircraft.Count(); i++) {
 			AircraftClass *airp = (AircraftClass *)Aircraft[i];
 			if (airp->House == housep) {
-				Add_CRC(&DAT_00AC51FC, (int)airp->PositionCoord.As_Int() + (int)airp->PrimaryFacing.Current().As_Dir256());
+				Add_CRC(&GameCRC, (int)airp->PositionCoord.As_Int() + (int)airp->PrimaryFacing.Current().As_Dir256());
 
 				AbstractClass *tarcom = airp->TarCom;
 				int tarcom_x = 0;
@@ -3349,10 +3348,10 @@ void __fastcall Print_CRCs(EventClass *ev)
 					airp->Class->HeapID, airp->Class->Name(), tarcom_name, tarcom_x, tarcom_y);
 			}
 		}
-		FUN_005BD1F0(mono, "%s Aircraft:%x\n", housep->Class->Name(), DAT_00AC51FC);
+		Debug_Page_Printf(mono, "%s Aircraft:%x\n", housep->Class->Name(), GameCRC);
 	}
 
-	DAT_00AC51FC = 0;
+	GameCRC = 0;
 	for (i = 0; i < LAYER_COUNT; i++) {
 		fprintf(fp, ">>>> MAP LAYER %d <<<<\n", i);
 		for (j = 0; j < Map.Layer[i].Count(); j++) {
@@ -3360,7 +3359,7 @@ void __fastcall Print_CRCs(EventClass *ev)
 			if (objp->RTTI == RTTI_ANIM && objp->Fetch_ID() == -2) {
 				continue;
 			}
-			Add_CRC(&DAT_00AC51FC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
+			Add_CRC(&GameCRC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
 			fprintf(fp, "Object %d: %x ", j, objp->PositionCoord.As_Int());
 			if (objp->RTTI != RTTI_WAVE && objp->RTTI != RTTI_LIGHT) {
 				fprintf(fp, "%s\t(Type:%d(%s)) ",
@@ -3381,16 +3380,16 @@ void __fastcall Print_CRCs(EventClass *ev)
 
 		}
 	}
-	FUN_005BD1F0(mono, "Map Layers:%x  \n", DAT_00AC51FC);
+	Debug_Page_Printf(mono, "Map Layers:%x  \n", GameCRC);
 
-	DAT_00AC51FC = 0;
+	GameCRC = 0;
 	fprintf(fp, ">>>> LOGIC LAYER <<<<\n");
 	for (i = 0; i < Logic.Count(); i++) {
 		objp = (ObjectClass *)Logic[i];
 		if (objp->RTTI == RTTI_ANIM && objp->Fetch_ID() == -2) {
 			continue;
 		}
-		Add_CRC(&DAT_00AC51FC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
+		Add_CRC(&GameCRC, (int)objp->PositionCoord.As_Int() + (int)objp->RTTI);
 		fprintf(fp, "Object %d: %x ", i, objp->PositionCoord.As_Int());
 
 		if (objp->RTTI == RTTI_AIRCRAFT)
@@ -3438,13 +3437,13 @@ void __fastcall Print_CRCs(EventClass *ev)
 		}
 
 	}
-	FUN_005BD1F0(mono, "Logic:%x  \n", DAT_00AC51FC);
+	Debug_Page_Printf(mono, "Logic:%x  \n", GameCRC);
 
 	int rnd = Scen->RandomNumber();
-	FUN_005BD1F0(mono, "Random Number:%x  \n", rnd);
+	Debug_Page_Printf(mono, "Random Number:%x  \n", rnd);
 	fprintf(fp, "\nRandom Number:%d\n", rnd);
 
-	FUN_005BD1F0(mono, "My Frame:%d  \n", Frame);
+	Debug_Page_Printf(mono, "My Frame:%d  \n", Frame);
 	fprintf(fp, "My Frame:%d\n", Frame);
 
 
@@ -3828,16 +3827,16 @@ static void Queue_Playback(void)
 	my = Get_Mouse_Y();
 
 	Compute_Game_CRC();
-	DAT_00B04474[Frame & 0xff] = DAT_00AC51FC;
+	CRC[Frame & (ARRAY_SIZE(CRC) - 1)] = GameCRC;
 
 	if (Frame >= Session.TrapPrintCRC) {
 		if (Game::EnableMPSyncDebug) {
-			Write_Sync_File(Frame % 256, NULL);
+			Write_Sync_File(Frame % ARRAY_SIZE(CRC), NULL);
 		} else {
 			Print_CRCs(NULL);
 		}
 		Emergency_Exit();
-		Exit_Process(0);
+		Exit_Process(EXIT_SUCCESS);
 	}
 
 	if (Frame == 0 && Session.Type != GAME_NORMAL) {
@@ -3894,19 +3893,18 @@ static void Queue_Playback(void)
 
 
 
-namespace Game { extern unsigned char EnableMPSyncDebug; }
-int DAT_00AFA26C;
+int SyncRandomNumber;
 
 // FUNCTION: GAMEMD 0x00650A90
 void __fastcall Fill_Sync_State(int index)
 {
 	if (!Game::EnableMPSyncDebug) {
-		DAT_00AFA26C = Scen->RandomNumber();
+		SyncRandomNumber = Scen->RandomNumber();
 		return;
 	}
 
 	QueueRecord *state = &QueueRecords[index];
-	state->CRC = DAT_00AC51FC;
+	state->CRC = GameCRC;
 	state->Random = Scen->RandomNumber();
 	state->Frame = ::Frame;
 
@@ -3914,14 +3912,14 @@ void __fastcall Fill_Sync_State(int index)
 	AbstractClass *target;
 	int id;
 	char const *name;
-	for (i = 0; i < 8; i++) {
+	for (i = 0; i < ARRAY_SIZE(state->Houses); i++) {
 		SyncHouseRecord *sh = &state->Houses[i];
 		sh->ID = -1;
 		if (i < Houses.Count()) {
 			sh->Name[0] = 0;
 			for (j = 0; j < Session.Players.Count(); j++) {
 				if (Session.Players[j]->Player.ID == i) {
-					strncpy(sh->Name, FUN_007350C0(Session.Players[j]->Name), sizeof(sh->Name));
+					strncpy(sh->Name, Wide_To_Narrow(Session.Players[j]->Name), sizeof(sh->Name));
 				}
 			}
 			if (sh->Name[0] == 0 && (_stricmp(Houses[i]->Class->IniName, "Neutral") == 0 ||
@@ -3964,7 +3962,7 @@ void __fastcall Fill_Sync_State(int index)
 		obj->Facing = infp->PrimaryFacing.Current().As_Dir256();
 		obj->Mission = infp->Get_Mission();
 		obj->TypeID = infp->Class->HeapID;
-		obj->Speed = infp->Speed * 256.0;
+		obj->Speed = infp->Speed * (MPH_LIGHT_SPEED + 1.0);
 		obj->Owner = infp->House->HeapID;
 		obj->TypeNameEnd = 0;
 		strncpy(obj->TypeName, infp->Class->IniName, sizeof(obj->TypeName));
@@ -4011,7 +4009,7 @@ void __fastcall Fill_Sync_State(int index)
 		obj->Facing2 = unitp->SecondaryFacing.Current().As_Dir256();
 		obj->Mission = unitp->Get_Mission();
 		obj->TypeID = unitp->Class->HeapID;
-		obj->Speed = unitp->Speed * 256.0;
+		obj->Speed = unitp->Speed * (MPH_LIGHT_SPEED + 1.0);
 		obj->Owner = unitp->House->HeapID;
 		obj->TrackNumber = unitp->Locomotion->Get_Track_Number();
 		obj->TrackIndex = unitp->Locomotion->Get_Track_Index();
@@ -4061,7 +4059,7 @@ void __fastcall Fill_Sync_State(int index)
 		obj->Facing = aircraftp->PrimaryFacing.Current().As_Dir256();
 		obj->Mission = aircraftp->Get_Mission();
 		obj->TypeID = aircraftp->Class->HeapID;
-		obj->Speed = aircraftp->Speed * 256.0;
+		obj->Speed = aircraftp->Speed * (MPH_LIGHT_SPEED + 1.0);
 		obj->Owner = aircraftp->House->HeapID;
 		obj->TypeNameEnd = 0;
 		strncpy(obj->TypeName, aircraftp->Class->IniName, sizeof(obj->TypeName));
@@ -4156,7 +4154,7 @@ void __fastcall Fill_Sync_State(int index)
 			if (owner) {
 				obj_layer->Owner = owner->HeapID;
 			} else {
-				obj_layer->Owner = -1;
+				obj_layer->Owner = HOUSE_NONE;
 			}
 			obj_layer++;
 			count++;
@@ -4185,7 +4183,7 @@ void __fastcall Fill_Sync_State(int index)
 		if (owner) {
 			obj_layer->Owner = owner->HeapID;
 		} else {
-			obj_layer->Owner = -1;
+			obj_layer->Owner = HOUSE_NONE;
 		}
 		obj_layer++;
 		count++;
@@ -4226,9 +4224,9 @@ void __fastcall Write_Sync_File(int slot, EventClass *ev)
 	Build_Date_String(date, sizeof(date));
 	fprintf(fp, "Release Build: %s by %s - %s\r\n", Build_Number_String(number, sizeof(number)), Build_By_String(builder, sizeof(builder)), date);
 
-	int cpu_type = 5;
+	int cpu_type = PROC_PENTIUM_PRO;
 	bool mmx = false;
-	Get_CPU_Type(cpu_type, mmx, 0, 0);
+	Get_CPU_Type(cpu_type, mmx, NULL, 0);
 	fprintf(fp, "CPU %s, MMX %s, Vendor: %s\r\n", Get_CPU_Type_Name(), mmx ? "Yes" : "No", &VendorID);
 
 	fprintf(fp, "Frames: %d\n", Frame);
@@ -4268,16 +4266,16 @@ void __fastcall Write_Sync_File(int slot, EventClass *ev)
 		}
 	}
 
-	for (i = 0; i < 256; i++) {
+	for (i = 0; i < ARRAY_SIZE(CRC); i++) {
 		if (i == slot) {
-			fprintf(fp, "CRC[%d]=%x  *****\n", i, DAT_00B04474[i]);
+			fprintf(fp, "CRC[%d]=%x  *****\n", i, CRC[i]);
 		} else {
-			fprintf(fp, "CRC[%d]=%x\n", i, DAT_00B04474[i]);
+			fprintf(fp, "CRC[%d]=%x\n", i, CRC[i]);
 		}
 	}
 
 	int housecount = 0;
-	for (house = 0; house < 8; house++) {
+	for (house = 0; house < ARRAY_SIZE(log->Houses); house++) {
 		SyncHouseRecord *housep = &log->Houses[house];
 		if (housep->ID != -1) {
 			housecount = housep->ID;
@@ -4348,7 +4346,7 @@ void __fastcall Write_Sync_File(int slot, EventClass *ev)
 		}
 	}
 
-	for (i = 0; i < 5; i++) {
+	for (i = 0; i < ARRAY_SIZE(log->LayerCount); i++) {
 		fprintf(fp, ">>>> MAP LAYER %d <<<<\n", i);
 		for (j = 0; j < log->LayerCount[i]; j++) {
 			SyncLayerRecord *rec = &log->LayerObjects[i][j];
@@ -4358,7 +4356,7 @@ void __fastcall Write_Sync_File(int slot, EventClass *ev)
 			} else {
 				fprintf(fp, "%s\t(Type:%d) ", Name_From_RTTI((RTTIType)rec->RTTI), 0);
 			}
-			if (rec->Owner != -1) {
+			if (rec->Owner != HOUSE_NONE) {
 				fprintf(fp, "Owner: %s\n", log->Houses[rec->Owner].Name);
 			} else {
 				fprintf(fp, "Owner: None\n");
@@ -4375,7 +4373,7 @@ void __fastcall Write_Sync_File(int slot, EventClass *ev)
 		} else {
 			fprintf(fp, "%s\t(Type:%d) ", Name_From_RTTI((RTTIType)rec->RTTI), 0);
 		}
-		if (rec->Owner != -1) {
+		if (rec->Owner != HOUSE_NONE) {
 			fprintf(fp, "Owner: %s\n", log->Houses[rec->Owner].Name);
 		} else {
 			fprintf(fp, "Owner: None\n");
@@ -4433,7 +4431,7 @@ void __fastcall Calc_Frames_Behind(FrameSyncStruct *their, int index)
 	frame = their[index].frame;
 	if (Session.ViaPacketRouter) {
 		half_latency = Session.RouterResponseTime / 2;
-		half_response = their[index].unknown2 / 2;
+		half_response = their[index].response / 2;
 		double ratio = (double)Session.DesiredFrameRate / Session.FrameSendRate;
 		float rate = (float)ratio;
 		int frames = (int)(-60.0f / rate);
@@ -4444,14 +4442,14 @@ void __fastcall Calc_Frames_Behind(FrameSyncStruct *their, int index)
 	}
 	now = Frame;
 	unsigned int scaled = delay * FPSCounter::CurrentFrameRate;
-	unsigned int ticks = scaled / 60;
+	unsigned int ticks = scaled / TIMER_SECOND;
 	behind = now - ticks - frame;
 	Session.PlayerLatency[index] = behind;
 }
 
 
 // FUNCTION: GAMEMD 0x006521C0
-bool __fastcall FUN_006521C0(EventClass event)
+bool __fastcall Add_Outgoing_Event(EventClass event)
 {
 	event.Frame = Frame;
 	if (!OutList.Add(event)) {
@@ -4463,7 +4461,7 @@ bool __fastcall FUN_006521C0(EventClass event)
 
 
 // FUNCTION: GAMEMD 0x00652230
-void __fastcall FUN_00652230(EventClass *event)
+void __fastcall Schedule_Event_Next_Frame(EventClass *event)
 {
 	unsigned int next = ::Frame + 1;
 	if (Session.CommProtocol == COMM_PROTOCOL_MULTI_E_COMP) {
@@ -4486,26 +4484,28 @@ void __fastcall FUN_00652230(EventClass *event)
 	}
 }
 
+#include "ownertalk.h"
+
 // FUNCTION: GAMEMD 0x006523A0
 void Send_Port_Unreachable(void)
 {
 	DebugString("Sending NET_PORT_UNREACHABLE packets\n");
 	if (Session.Type == GAME_INTERNET) {
-		Ipx.Global_Channel_Clear_FieldC8();
+		Ipx.Clear_Global_Routed();
 		int pending = Ipx.Global_Num_Send();
 		for (int i = 0; i < OwnerTalk.ConnectionList.Count(); i++) {
 			GlobalPacketType packet;
-			memset(&packet, 0, 0x2f);
-			packet.Command = (NetCommandType)0x2f;
-			strcpy(packet.Name, FUN_007350C0(Session.Players[0]->Name));
+			memset(&packet, 0, offsetof(GlobalPacketType, GameInfo));
+			packet.Command = NET_PORT_UNREACHABLE;
+			strcpy(packet.Name, Wide_To_Narrow(Session.Players[0]->Name));
 			char * name = OwnerTalk.Name_From_Index(i);
-			if (name && stricmp(name, FUN_007350C0(Session.Players[0]->Name)) != 0) {
+			if (name && stricmp(name, Wide_To_Narrow(Session.Players[0]->Name)) != 0) {
 				DebugString("Sending NET_PORT_UNREACHABLE to %s\n", name);
 				IPXAddressClass address = *OwnerTalk.Address_From_Name(name);
-				Ipx.Send_Global_Message(&packet, 0x2f, 1, &address, OwnerTalk.Port_From_Name(name));
+				Ipx.Send_Global_Message(&packet, offsetof(GlobalPacketType, GameInfo), 1, &address, OwnerTalk.Port_From_Name(name));
 			}
 		}
-		CDTimerClass<SystemTimerClass> timer(300);
+		CDTimerClass<SystemTimerClass> timer(5 * TIMER_SECOND);
 		while (Ipx.Global_Num_Send() > pending) {
 			if (!timer()) {
 				break;
@@ -4513,7 +4513,7 @@ void Send_Port_Unreachable(void)
 			Call_Back();
 		}
 		if (Session.Type == GAME_INTERNET) {
-			Ipx.Global_Channel_Set_FieldC8();
+			Ipx.Set_Global_Routed();
 		}
 	}
 }
@@ -4576,4 +4576,4 @@ static int Extract_Uncompressed_Events(void * buf, int bufsize)
 	return count;
 }
 
-unsigned long DAT_00AC5210[8];
+unsigned long RouterResponseTimes[MAX_PLAYERS];

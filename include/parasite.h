@@ -13,7 +13,15 @@ class FootClass;
 class ParasiteClass;
 
 EXTERN_C const CLSID CLSID_ParasiteClass;
-extern DynamicVectorClass<ParasiteClass *> Parasites;
+extern DynamicVectorClass<ParasiteClass *> LiveParasites;
+
+enum GrappleStateType {
+	GRAPPLE_START,
+	GRAPPLE_GRAB,
+	GRAPPLE_PUSH_LEFT,
+	GRAPPLE_PUSH_RIGHT,
+	GRAPPLE_DAMAGE
+};
 
 class ParasiteClass : public AbstractClass
 {
@@ -47,7 +55,7 @@ class ParasiteClass : public AbstractClass
 
 		void Clear_Grapple(void);
 		void Reset_Grapple_Counters(void);
-		Coord FUN_0062AC30(void);
+		Coord Get_Exit_Coord(void);
 		bool UpdateGrapple(void);
 		void UpdateSquid(void);
 		void ExitUnit(void);

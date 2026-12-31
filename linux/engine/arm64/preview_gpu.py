@@ -26,9 +26,9 @@ def apply(tree: Path):
 
     # Collect a cell pair per map coordinate. Complete the map before
     # drawing the start markers so their original paint order is retained.
-    text = once(text, '\tSurfacePtr->Lock();\n\twhile (cptr != 0) {',
+    text = once(text, '\tSurfacePtr->Lock();\n\twhile (cptr != NULL) {',
                 '\tra2::gpu::preview::Grid grid(*SurfacePtr);\n'
-                '\tra2::gpu::lock_for_draw(*SurfacePtr);\n\twhile (cptr != 0) {')
+                '\tra2::gpu::lock_for_draw(*SurfacePtr);\n\twhile (cptr != NULL) {')
     text = once(text, 'bool hasradarcolor = false;', 'bool hasradarcolor = false, ore = false;')
     text = once(text, 'packedcolor =\n\t\t\t\t\t\tDSurface::Blend_Pixel(radarcolor, packedcolor, level);',
                 'ore = true;\n\t\t\t\t\tif (!grid.active())\n'
@@ -39,7 +39,7 @@ def apply(tree: Path):
     text = (text[:first] + '\t\t\tif (grid.active()) {\n'
             '\t\t\t\tgrid.add(area.X, area.Y, packedcolor, radarcolor, hasradarcolor ? level : 0, ore);\n'
             '\t\t\t} else {\n' + indent(text[first:last], '\t') + '\n\t\t\t}' + text[last:])
-    markers = '\tfor (int i = 0; i < 8; i++) {\n\t\tif (Scen->Is_Valid_Waypoint(i))'
+    markers = '\tfor (int i = 0; i < FACING_COUNT; i++) {\n\t\tif (Scen->Is_Valid_Waypoint(i))'
     text = once(text, markers, '\tgrid.draw();\n' + markers)
 
     # The LZO compressor, INI encoding and the short read result remain in

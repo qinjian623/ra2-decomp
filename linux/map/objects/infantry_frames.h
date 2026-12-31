@@ -6,6 +6,7 @@
 #include "always.h"
 #include "ccini.h"
 #include "infantry.h"
+#include "ra2enums.h"
 
 // infatype.cpp keeps its sequence keys in DoType order.
 extern const char* SequenceName[DO_COUNT];

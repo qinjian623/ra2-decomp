@@ -56,7 +56,7 @@ endfunction()
 ra2_prepare_font("${CMAKE_CURRENT_LIST_DIR}")
 if(TARGET ra2_localization)
     target_link_libraries(ra2 PRIVATE ra2_localization)
-    # UI::BeginDialog can display save names while no main menu is active.
+    # OwnerDraw::Begin_Dialog can display save names while no main menu is active.
     target_link_libraries(ra2_window PRIVATE ra2_localization)
 else()
     message(STATUS "Chinese menu disabled or host Noto Sans CJK SC and FreeType unavailable")

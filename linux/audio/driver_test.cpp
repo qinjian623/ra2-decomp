@@ -24,7 +24,7 @@ extern void Audio_Close_Device();
 extern AudioDevice* AudioMainDevice;
 extern int audioInitialized;
 extern AudioAttribs *Audio_Global_Levels, *AudioVoiceAttribs, *AudioScoreAttribs, *AudioSoundAttribs,
-    *DAT_0087E74C, *AudioGroupAttribs2, *AudioFadeAttribs, *AudioGroupAttribs1;
+    *AudioCompAttribs, *AudioGroupAttribs2, *AudioFadeAttribs, *AudioGroupAttribs1;
 extern IDirectSound* GetDirectSoundObject();
 extern void* GetPrimaryBuffer();
 SDL_AudioDeviceID ra2_test_audio_id(IDirectSound*);
@@ -221,7 +221,7 @@ void exercise()
     // Initialize the same attribute groups used by the game's service thread.
     AudioAttribs groups[8]{};
     AudioAttribs** slots[] = {&Audio_Global_Levels, &AudioVoiceAttribs, &AudioScoreAttribs,
-                              &AudioSoundAttribs,   &DAT_0087E74C,      &AudioGroupAttribs2,
+                              &AudioSoundAttribs,   &AudioCompAttribs,      &AudioGroupAttribs2,
                               &AudioFadeAttribs,    &AudioGroupAttribs1};
     for (int i = 0; i < 8; ++i) {
         AudioAttribsInit(&groups[i]);

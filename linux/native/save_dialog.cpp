@@ -15,12 +15,12 @@
 #include "../storage/check_save.h"
 #include <commctrl.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -50,7 +50,7 @@ struct Details {
     std::string path;
     storage::SaveDetails info;
     SetupResult result = SetupResult::pending;
-    ~Details() { if (handle) UI::EndDialog(handle); }
+    ~Details() { if (handle) OwnerDraw::End_Dialog(handle); }
 
     void update(bool full)
     {
@@ -96,10 +96,10 @@ struct Details {
             const int id = LOWORD(w);
             if (id == back || id == IDCANCEL) self->result = SetupResult::back;
             else if ((id == verify || id == IDOK) && IsWindowEnabled(GetDlgItem(hwnd,verify))) self->update(true);
-            else return UI::StandardWndProc(hwnd,msg,w,l);
+            else return OwnerDraw::Default_Dialog_Proc(hwnd,msg,w,l);
             return TRUE;
         }
-        return UI::StandardWndProc(hwnd,msg,w,l);
+        return OwnerDraw::Default_Dialog_Proc(hwnd,msg,w,l);
     }
 
     bool open(const std::string& file)
@@ -120,7 +120,7 @@ struct Details {
             c.box(34,486,554,1,border);
             c.label(36,562,"READ ONLY / NO GAME OBJECTS LOADED",cyan,1);
         })) return false;
-        handle = UI::BeginDialog(297,process,0);
+        handle = OwnerDraw::Begin_Dialog(297,process,0);
         if (!handle) return false;
         SetWindowLongPtrA(handle,GWLP_USERDATA,LONG_PTR(this));
         for (auto item = GetWindow(handle,GW_CHILD); item; item = GetWindow(item,GW_HWNDNEXT))

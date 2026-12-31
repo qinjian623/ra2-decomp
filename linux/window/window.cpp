@@ -602,7 +602,7 @@ LRESULT WINAPI SendMessageA(HWND h, UINT msg, WPARAM w, LPARAM l)
 {
     if (auto window = find(h)) {
         if (msg == WM_MOUSEWHEEL && window->combo_popup()) {
-            // ComboDropWindowHandler keeps a separate scroll position. Let
+            // ComboDropWinCtrlProc keeps a separate scroll position. Let
             // it clamp the row, and keep the wheel here even at either end.
             const short wheel = HIWORD(w);
             if (wheel) {

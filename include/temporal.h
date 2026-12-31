@@ -10,7 +10,7 @@
 EXTERN_C const CLSID CLSID_TemporalClass;
 
 class TemporalClass;
-extern DynamicVectorClass<TemporalClass *> Temporals;
+extern DynamicVectorClass<TemporalClass *> GameTemporalRegistry;
 
 class SuperClass;
 class TechnoClass;
@@ -23,7 +23,7 @@ class TemporalClass : public AbstractClass
 		TechnoClass * Owner;
 		TechnoClass * Target;
 		CDTimerClass<FrameTimerClass> LifeTimer;
-		void * unknown_pointer_38;
+		void * Unused_38;
 		SuperClass * SourceSW;
 		TemporalClass * NextTemporal;
 		TemporalClass * PrevTemporal;
@@ -48,11 +48,11 @@ class TemporalClass : public AbstractClass
 		void Detach(void);
 		void LetGo(void);
 		void JustLetGo(void);
-		void FUN_0071AB60(AbstractClass * ptr);
-		void FUN_0071ACB0(void);
+		void Detach_Techno(AbstractClass * ptr);
+		void Release_Target(void);
 		void Restore_Target(void);
 		void FUN_0071AD30(void);
-		void FUN_0071ADB0(void);
+		void Clear_Links(void);
 		bool CanWarpTarget(TechnoClass * target);
 		void Fire(TechnoClass * target);
 };

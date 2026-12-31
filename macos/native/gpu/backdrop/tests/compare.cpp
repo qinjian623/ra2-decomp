@@ -35,7 +35,7 @@ struct Shape {
         image.Width = frame.Width = width;
         image.Height = frame.Height = height;
         frame.Offset = sizeof(image);
-        CHECK(image.GetPixels(0) == indices);
+        CHECK(image.Get_Data(0) == indices);
         for (int y = 0; y < height; ++y)
             for (int x = 0; x < width; ++x)
                 indices[y * width + x] = 1 + ((x * 31 + y * 137 + (x ^ y)) % 255);

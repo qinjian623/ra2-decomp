@@ -26,13 +26,13 @@
 #include "voc.h"
 #include "vox.h"
 
-extern int __fastcall FUN_00406B10(int enable);
+extern int __fastcall Audio_Init(int enable);
 extern void Audio_Shutdown();
 extern int __fastcall AudioEventSetUp(AudioDevice*, AudioIDXData*);
 extern void AudioEventCloseDown();
 extern void AudioServiceAllEvents();
-extern void FUN_007510D0(INIClass&);
-extern void __fastcall FUN_00753000(INIClass&);
+extern void Init_Vocs(INIClass&);
+extern void __fastcall Init_Vox_List(INIClass&);
 extern void Speech_Free_All();
 extern void __fastcall Speech_Stop(bool clear);
 extern void Set_EVA_Index(int index);
@@ -42,8 +42,8 @@ extern MixFileClass* AudioMix;
 extern MixFileClass* ScoresMix;
 extern AudioAttribs* AudioScoreAttribs;
 extern AudioAttribs* AudioFadeAttribs;
-extern AudioStreamer* DAT_00B1D4CC;
-extern int DAT_00B1D4C8;
+extern AudioStreamer* EVAStream;
+extern int EVAIndex;
 extern int AudioEnabled;
 extern DynamicVectorClass<VoxClass*> VoxArray;
 
@@ -301,7 +301,7 @@ struct Library::Impl {
         AudioStreamerSetAttribs(music, AudioScoreAttribs);
         AudioStreamerSetFadeAttribs(music, AudioFadeAttribs);
         for (int i = 0; i < Theme.Max_Themes(); ++i) {
-            const char* name = Theme.GetID(ThemeType(i));
+            const char* name = Theme.INI_Name(ThemeType(i));
             items.push_back({Kind::music, name, -1, theme_title(ini, name), Theme.Track_Length(ThemeType(i))});
             sources.push_back({i, theme_file(ini, name)});
         }
@@ -310,9 +310,9 @@ struct Library::Impl {
     void voices()
     {
         CCINIClass ini;
-        if (!DAT_00B1D4CC || !load_catalog(ini, "EVAMD.INI", "EVA.INI")) return;
+        if (!EVAStream || !load_catalog(ini, "EVAMD.INI", "EVA.INI")) return;
         filter(ini, "DialogList", [](const char* name) { return std::strlen(name) < sizeof(VoxClass::Name); });
-        FUN_00753000(ini);
+        Init_Vox_List(ini);
         for (int i = 0; i < VoxArray.Count(); ++i) {
             const auto& voice = *VoxArray[i];
             for (int faction = 0; faction < 3; ++faction) {
@@ -330,7 +330,7 @@ struct Library::Impl {
         if (!load_catalog(ini, "SOUNDMD.INI", "SOUND.INI")) return;
         add_local_effects(ini);
         if (!AudioEnabled || !AudioIDX || !AudioIDX->BagFile) return;
-        FUN_007510D0(ini);
+        Init_Vocs(ini);
         const int size = AudioIDX->BagFile->Size();
         for (int i = 0; i < VocArray.Count(); ++i) {
             auto* event = VocArray[i]->Voc;
@@ -357,7 +357,7 @@ struct Library::Impl {
         }
         // Even a silent menu uses the engine's audio attributes when loading
         // its settings. The return value alone says nothing about hardware.
-        FUN_00406B10(enable);
+        Audio_Init(enable);
         initialized = true;
         sound.Init();
         set_volume(Kind::music, Options.ScoreVolume);
@@ -428,7 +428,7 @@ bool Library::play(std::size_t index)
     case Kind::voice:
         // Speech can stay queued before Speak_AI chooses the WAV. Keep the
         // requested faction until that queue has finished, then restore it.
-        impl->previous_side = DAT_00B1D4C8;
+        impl->previous_side = EVAIndex;
         Set_EVA_Index(item.side);
         VoxClass::PlayIndex(source.index);
         if (!Is_Speaking()) {

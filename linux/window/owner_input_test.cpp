@@ -26,20 +26,18 @@
 
 extern bool WindowedMode;
 extern KeyboardClass* Keyboard;
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void RegisterComboDropAndNewEditClasses();
-}
 namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void Register_Control_Classes();
 void Display_Dialog(HWND);
 BOOL CALLBACK SetUserData2(HWND, LPARAM);
 BOOL CALLBACK ResetControlDrawModeAndTimerProc(HWND, LPARAM);
-LRESULT CALLBACK StaticHandler(HWND, UINT, WPARAM, LPARAM);
-LRESULT CALLBACK DefaultHandler(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK StaticCtrlProc(HWND, UINT, WPARAM, LPARAM);
+LRESULT CALLBACK CtrlProc(HWND, UINT, WPARAM, LPARAM);
+void __fastcall SetDialogID(HWND, int);
+BOOL CALLBACK ReplaceEditWithListboxProc(HWND, LPARAM);
 }
-void __fastcall FUN_0060D2C0(HWND, int);
-BOOL CALLBACK FUN_0060F320(HWND, LPARAM);
-bool __fastcall FUN_006242B0(HWND);
+bool __fastcall Has_Dimmed_Background(HWND);
 BOOL CALLBACK ODRemoveFromDict(HWND, LPARAM);
 void Setup_LAN_Name_Edit(HWND);
 
@@ -82,11 +80,11 @@ struct SaveWindow : LoadOptionsClass {
     {
         Style = SAVE;
         State = STATE_PENDING;
-        window = UI::BeginDialog(IDD_MISSION_SAVE, Save_Dialog_Proc, 0);
+        window = OwnerDraw::Begin_Dialog(IDD_MISSION_SAVE, Save_Dialog_Proc, 0);
         CHECK(window);
         SetWindowLongA(window, DWL_USER, LONG(this));
     }
-    ~SaveWindow() { UI::EndDialog(window); }
+    ~SaveWindow() { OwnerDraw::End_Dialog(window); }
 };
 
 int score_ticks;
@@ -103,14 +101,14 @@ void score_messages()
 {
     const auto previous = Session.Type;
     Session.Type = GAME_SKIRMISH;
-    HWND dialog = UI::BeginDialog(0x108, nullptr, 0);
+    HWND dialog = OwnerDraw::Begin_Dialog(0x108, nullptr, 0);
     CHECK(dialog && WS_Top_Window_ID() == 0x108);
     // Use the last player's name field without loading the dialog skin.
     HWND cell = GetDlgItem(dialog, 0x418);
     CHECK(cell && OwnerDraw::SetUserData2(dialog, 0) && OwnerDraw::SetUserData2(cell, 0));
-    FUN_0060D2C0(dialog, 0x108);
+    OwnerDraw::SetDialogID(dialog, 0x108);
     CHECK(OwnerDraw::ResetControlDrawModeAndTimerProc(cell, 0));
-    auto previous_proc = SetWindowLongPtrA(cell, GWLP_WNDPROC, LONG_PTR(OwnerDraw::StaticHandler));
+    auto previous_proc = SetWindowLongPtrA(cell, GWLP_WNDPROC, LONG_PTR(OwnerDraw::StaticCtrlProc));
     CHECK(previous_proc);
     auto revealing = [cell] {
         const auto& timers = desktop().timers;
@@ -120,9 +118,9 @@ void score_messages()
     SendMessageA(cell, WM_USER + 238, 0, 0);
     CHECK(!revealing());
     // Late text must still start the reveal. Clearing it stops the timer.
-    OwnerDraw::DefaultHandler(cell, WM_USER + 178, 0, LPARAM(L"123"));
+    OwnerDraw::CtrlProc(cell, WM_USER + 178, 0, LPARAM(L"123"));
     CHECK(revealing());
-    OwnerDraw::DefaultHandler(cell, WM_USER + 178, 0, LPARAM(L""));
+    OwnerDraw::CtrlProc(cell, WM_USER + 178, 0, LPARAM(L""));
     CHECK(!revealing());
     SetWindowLongPtrA(cell, GWLP_WNDPROC, previous_proc);
     CHECK(ODRemoveFromDict(cell, 0) && ODRemoveFromDict(dialog, 0));
@@ -138,7 +136,7 @@ void score_messages()
     Windows_Message_Handler();
     CHECK(score_ticks == 4);
     Remove_Modeless_Dialog(dialog);
-    UI::EndDialog(dialog);
+    OwnerDraw::End_Dialog(dialog);
     Session.Type = previous;
 }
 
@@ -245,7 +243,7 @@ void lobby_name(HWND dialog)
 void lobby_messages()
 {
     // Load only the original lobby controls, with no network procedure.
-    HWND dialog = UI::BeginDialog(IDD_MPLAYER_GAME_LIST, nullptr, 0);
+    HWND dialog = OwnerDraw::Begin_Dialog(IDD_MPLAYER_GAME_LIST, nullptr, 0);
     CHECK(dialog && WS_Top_Window() == dialog);
     HWND list = GetDlgItem(dialog, IDC_PMESSAGES);
     CHECK(list && find(list)->native() && MoveWindow(list, 1, 1, 12, 32, FALSE));
@@ -321,7 +319,7 @@ void lobby_messages()
     SetWindowLongPtrA(list, GWLP_USERDATA, old_data);
     CHECK(row(5) == "红" && row(6) == "绿");
     lobby_name(dialog);
-    UI::EndDialog(dialog);
+    OwnerDraw::End_Dialog(dialog);
 }
 
 void edit_lifetime()
@@ -332,16 +330,16 @@ void edit_lifetime()
                                 1, 1, 100, 20, MainWindow, HMENU(id), ProgramInstance, nullptr);
     CHECK(edit && GetDlgItem(MainWindow, id) == edit);
     SetWindowLongPtrA(edit, GWLP_USERDATA, LONG_PTR(&caller));
-    CHECK(FUN_0060F320(edit, 0));
+    CHECK(OwnerDraw::ReplaceEditWithListboxProc(edit, 0));
     HWND replacement = GetDlgItem(MainWindow, id);
-    CHECK(replacement && replacement != edit && FUN_006242B0(replacement));
+    CHECK(replacement && replacement != edit && Has_Dimmed_Background(replacement));
     CHECK(!IsWindowEnabled(edit) && !IsWindowVisible(edit));
     CHECK(GetWindowLongPtrA(edit, GWLP_USERDATA) == LONG_PTR(&caller));
     CHECK(!GetWindowLongPtrA(replacement, GWLP_USERDATA));
     SetWindowLongPtrA(replacement, GWLP_USERDATA, LONG_PTR(&caller));
     for (int pass = 0; pass < 2; ++pass) {
         CHECK(ODRemoveFromDict(replacement, 0));
-        CHECK(!FUN_006242B0(replacement));
+        CHECK(!Has_Dimmed_Background(replacement));
         CHECK(ODRemoveFromDict(edit, 0));
         CHECK(GetWindowLongPtrA(edit, GWLP_USERDATA) == LONG_PTR(&caller));
         CHECK(GetWindowLongPtrA(replacement, GWLP_USERDATA) == LONG_PTR(&caller));
@@ -576,7 +574,7 @@ void load_dialog()
         {
             Style = LOAD;
             State = STATE_PENDING;
-            HWND dialog = UI::BeginDialog(IDD_MISSION_LOAD, Load_Dialog_Proc, 0);
+            HWND dialog = OwnerDraw::Begin_Dialog(IDD_MISSION_LOAD, Load_Dialog_Proc, 0);
             CHECK(dialog);
             SetWindowLongA(dialog, DWL_USER, LONG(this));
             return dialog;
@@ -614,7 +612,7 @@ void load_dialog()
     CHECK(load.State == LoadOptionsClass::STATE_PENDING && IsWindowVisible(window));
     SendMessageA(window, WM_CLOSE, 0, 0);
     CHECK(load.State == LoadOptionsClass::STATE_CLOSE);
-    UI::EndDialog(window);
+    OwnerDraw::End_Dialog(window);
 }
 
 // Only the engine's dialog procedure runs here. STATE_OK is its request
@@ -626,7 +624,7 @@ void delete_dialog()
         {
             Style = WWDELETE;
             State = STATE_PENDING;
-            HWND dialog = UI::BeginDialog(IDD_MISSION_DELETE, Delete_Dialog_Proc, 0);
+            HWND dialog = OwnerDraw::Begin_Dialog(IDD_MISSION_DELETE, Delete_Dialog_Proc, 0);
             CHECK(dialog);
             SetWindowLongA(dialog, DWL_USER, LONG(this));
             return dialog;
@@ -676,7 +674,7 @@ void delete_dialog()
     screen.State = LoadOptionsClass::STATE_PENDING;
     SendMessageA(window, WM_CLOSE, 0, 0);
     CHECK(screen.State == LoadOptionsClass::STATE_CLOSE);
-    UI::EndDialog(window);
+    OwnerDraw::End_Dialog(window);
 }
 
 void shortcuts()
@@ -684,7 +682,7 @@ void shortcuts()
     using ra2::game::Shortcuts;
     Shortcuts settings({});
     const auto initial = Shortcuts::capture();
-    HWND window = UI::BeginDialog(IDD_OPT_KEYBOARD, Shortcuts::process, 0);
+    HWND window = OwnerDraw::Begin_Dialog(IDD_OPT_KEYBOARD, Shortcuts::process, 0);
     CHECK(window);
     int result = -1;
     SetWindowLongA(window, DWL_USER, LONG(&result));
@@ -721,7 +719,7 @@ void shortcuts()
     CHECK(Shortcuts::capture()['J' | WWKEY_CTRL_BIT] == "StopObject");
     press(SDL_SCANCODE_ESCAPE);
     CHECK(!settings.applied && result == 18 && Shortcuts::capture() == initial);
-    UI::EndDialog(window);
+    OwnerDraw::End_Dialog(window);
 
     // A mission starts with trial defaults and then loads the user profile.
     // Esc must restore the latter even after reset or a conflicting bind.
@@ -731,7 +729,7 @@ void shortcuts()
     profile['A'] = "StopObject";
     profile['G'] = "GuardObject";
     Shortcuts::restore(profile);
-    window = UI::BeginDialog(IDD_OPT_KEYBOARD, Shortcuts::process, 0);
+    window = OwnerDraw::Begin_Dialog(IDD_OPT_KEYBOARD, Shortcuts::process, 0);
     CHECK(window);
     result = -1;
     SetWindowLongA(window, DWL_USER, LONG(&result));
@@ -776,7 +774,7 @@ void shortcuts()
     CHECK(Shortcuts::capture() == initial);
     press(SDL_SCANCODE_ESCAPE);
     CHECK(result == IDCANCEL && Shortcuts::capture() == profile);
-    UI::EndDialog(window);
+    OwnerDraw::End_Dialog(window);
 }
 } // namespace
 
@@ -794,7 +792,7 @@ int main()
     const char* caption = "Linux / 溪岸演练";
     CHECK(SetWindowTextA(MainWindow, caption) && title(MainWindow) == caption);
     CHECK(!std::strcmp(SDL_GetWindowTitle(ra2::window::desktop().sdl), caption));
-    UI::RegisterComboDropAndNewEditClasses();
+    OwnerDraw::Register_Control_Classes();
     score_messages();
     lobby_messages();
     edit_lifetime();

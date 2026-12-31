@@ -19,8 +19,8 @@
 #include "smudtype.h"
 
 extern bool SurfacesRestored;
-extern void* DAT_00B0C148[25];
-extern bool DAT_00B0CBDC[25];
+extern void* CommandButtonShapes[25];
+extern bool CommandButtonShapeAllocated[25];
 void __fastcall Free_Button_Shape(int);
 void __cdecl Free_Button_Shapes();
 void __cdecl Load_Button_Shapes();
@@ -76,16 +76,16 @@ int exercise()
         progress.Free_Buffer();
         CHECK(!progress.Buffer && !progress.BufferOwned);
 
-        DAT_00B0C148[0] = copy();
-        DAT_00B0CBDC[0] = true;
+        CommandButtonShapes[0] = copy();
+        CommandButtonShapeAllocated[0] = true;
         Load_Button_Shapes();
-        CHECK(DAT_00B0C148[0] == cached && !DAT_00B0CBDC[0]);
+        CHECK(CommandButtonShapes[0] == cached && !CommandButtonShapeAllocated[0]);
         Free_Button_Shape(0);
-        DAT_00B0C148[1] = copy();
-        DAT_00B0CBDC[1] = true;
+        CommandButtonShapes[1] = copy();
+        CommandButtonShapeAllocated[1] = true;
         Free_Button_Shapes();
         Free_Button_Shapes();
-        CHECK(!DAT_00B0C148[0] && !DAT_00B0C148[1] && !DAT_00B0CBDC[1]);
+        CHECK(!CommandButtonShapes[0] && !CommandButtonShapes[1] && !CommandButtonShapeAllocated[1]);
 
         SmudgeTypeClass mark("TESTMARK");
         mark.ImageData = pass ? static_cast<void*>(copy()) : cached;
@@ -109,7 +109,7 @@ int exercise()
     }
 
     CHECK(FileSystem::LoadWholeFileEx(name, owned) == cached && !owned);
-    CHECK(cached->GetPixels(1) && cached->GetPixels(1)[0] == 7);
+    CHECK(cached->Get_Data(1) && cached->Get_Data(1)[0] == 7);
     MSShapeAnim anim(name, 2, 5, nullptr, 1);
     CHECK(anim.Get_Rect() == Rect(2, 5, 1, 1));
     anim.Set_Frame(20);
@@ -136,7 +136,7 @@ int exercise()
     CHECK(out && std::fwrite(image, 1, 12, out) == 12 && std::fclose(out) == 0);
     auto* short_file = static_cast<SHPStruct*>(FileSystem::LoadWholeFileEx("Short.SHP", owned));
     CHECK(short_file && !owned && !short_file->Get_Count());
-    CHECK(!short_file->GetData() && !short_file->GetPixels(1));
+    CHECK(!short_file->GetData() && !short_file->Get_Data(1));
     MSEngine engine;
     SurfacesRestored = false;
     CHECK(engine.Add_Animation(new MSShapeAnim("Short.SHP", 0, 0, nullptr, 1)) == 0);

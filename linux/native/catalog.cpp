@@ -36,7 +36,7 @@ void Init_Campaigns();
 void Init_Game_Modes();
 void Free_Game_Modes();
 DynamicVectorClass<MultiplayerGameMode*>& Game_Modes();
-int FUN_00734FD0();
+int Is_String_Table_Loaded();
 void __fastcall Read_Map_Header(const char*, wchar_t*, char*, char*, bool*, int*, int*);
 
 namespace ra2::game {
@@ -105,7 +105,7 @@ void add_missions(Entries& entries)
         const auto* ext = std::strrchr(path, '.');
         if (!ext || path == ext || strcasecmp(ext, ".map") || !CCFileClass(path).Is_Available(0)) continue;
         char key[sizeof(CSFLabel::Name)]{};
-        const bool strings = FUN_00734FD0();
+        const bool strings = Is_String_Table_Loaded();
         auto name = strings ? title(missions::label(ini, path, "UIName", key)) : std::string();
         wchar_t wide[1024]{};
         if (name.empty() && missions::read_name(ini, path, wide)) name = title(wide);
@@ -159,7 +159,7 @@ std::string yro_title(const CCINIClass& ini, const char* section, const std::str
     wchar_t wide[DESCRIP_MAX]{};
     if (ini.Is_Present(section, "DescriptionText")) {
         map_text::read<DESCRIP_MAX>(ini, section, "DescriptionText", "", wide);
-    } else if (FUN_00734FD0()) {
+    } else if (Is_String_Table_Loaded()) {
         ini.ReadStringtableEntry(section, "Description", wide, DESCRIP_MAX);
     }
     if (!*wide && !ini.Is_Present(section, "MinPlayers") &&
@@ -206,20 +206,20 @@ void scan(Entries& entries, std::initializer_list<const char*> suffixes)
 
 struct Scenarios {
     SessionClass session;
-    int previous = ExpandSpeechMix.Count();
+    int previous = ExpandYROMix.Count();
     ~Scenarios()
     {
         session.Free_Scenario_Descriptions();
-        while (ExpandSpeechMix.Count() > previous) {
-            delete ExpandSpeechMix[ExpandSpeechMix.Count()-1];
-            ExpandSpeechMix.Delete_Index(ExpandSpeechMix.Count()-1);
+        while (ExpandYROMix.Count() > previous) {
+            delete ExpandYROMix[ExpandYROMix.Count()-1];
+            ExpandYROMix.Delete_Index(ExpandYROMix.Count()-1);
         }
         while (Campaigns.Count()) delete Campaigns[0];
     }
 };
 
 struct Strings {
-    bool owned = !FUN_00734FD0() && StringTable::LoadFile(
+    bool owned = !Is_String_Table_Loaded() && StringTable::LoadFile(
         CCFileClass("RA2MD.CSF").Is_Available(0) ? "RA2MD.str" : "RA2.str");
     ~Strings() { if (owned) StringTable::Unload(); }
 };
@@ -238,7 +238,7 @@ Entries installed_campaigns(Packages& packages)
     for (const char* file : {"BATTLEMD.INI","RULESMD.INI","ARTMD.INI","RA2MD.CSF"})
         if (!readable(file)) return {};
     Strings strings;
-    if (!FUN_00734FD0()) return {};
+    if (!Is_String_Table_Loaded()) return {};
     packages.mount_maps();
     Scenarios catalog;
     read_campaigns();
@@ -351,7 +351,7 @@ Entries modes()
         const auto& mode = *Game_Modes()[i];
         auto name = title(mode.UIName.get());
         if (name.empty()) name = mode.MapFilter.get();
-        name += mode.AIAllowed ? " / AI allowed" : " / Human players";
+        name += mode.RandomMapsAllowed ? " / AI allowed" : " / Human players";
         entries.push_back({mode.INIFilename.get(), name});
     }
     return entries;

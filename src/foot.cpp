@@ -67,6 +67,9 @@
 #include "color.hh"
 #include "tube.hh"
 #include "cast.h"
+#include "ra2enums.h"
+#include "audattr.h"
+#include "absflags.hh"
 
 extern bool AllowVoice;
 
@@ -116,7 +119,7 @@ FootClass::FootClass(HouseClass * house) :
 	IsPlanningToLook(false),
 	IsDeploying(false),
 	IsFiring(false),
-	unknown_bool_68E(false),
+	IsOverpowering(false),
 	ShouldEnterAbsorber(false),
 	ShouldEnterOccupiable(false),
 	ShouldGarrisonStructure(false),
@@ -144,7 +147,7 @@ FootClass::FootClass(HouseClass * house) :
 	LastTubeCoord(0,0,0),
 	Speed(0),
 	SpeedBias(1),
-	unknown_5A0(NULL),
+	FollowTarget(NULL),
 	NavCom(NULL),
 	SuspendedNavCom(NULL),
 	MegaMission(MISSION_NONE),
@@ -167,14 +170,14 @@ FootClass::FootClass(HouseClass * house) :
 	LastBeParasitedStartFrame(0),
 	ParasiteImUsing(NULL),
 	ParalysisTimer(0),
-	unknown_bool_6AC(false),
+	IsMoveToSkipped(false),
 	IsAttackedByLocomotor(false),
 	IsLetGoByLocomotor(false)
 {
 	Path[0] = FACING_NONE;
 	MoveSoundAudioController.Init();
 	Feet.Add(this);
-	AbstractFlags |= 4;
+	AbstractFlags |= ABSTRACT_FOOT;
 	TeamPtrTracker.Add(this);
 }
 
@@ -214,7 +217,7 @@ FootClass::~FootClass(void)
 	}
 
 	MoveSoundAudioController.EndLooping();
-	MoveSoundAudioController.FUN_00405C00();
+	MoveSoundAudioController.ReleaseSound();
 }
 
 // FUNCTION: GAMEMD 0x004D3710
@@ -242,12 +245,12 @@ bool FootClass::Mark(MarkType mark)
 
 			switch (mark) {
 				case MARK_UP:
-					Map.RemoveContentAt(&cell, this);
+					Map.Pick_Up(&cell, this);
 					break;
 
 				case MARK_DOWN:
 				case MARK_DOWN_FORCED:
-					Map.AddContentAt(&cell, this);
+					Map.Place_Down(&cell, this);
 					break;
 			}
 		}
@@ -637,12 +640,12 @@ int FootClass::Do_MISSION_ATTACK(void)
 		Assign_Destination(&Map[Nearby_Location(this)]);
 	}
 
-	if (unknown_bool_68E) {
+	if (IsOverpowering) {
 		Coord coord = Position;
 		AbstractClass * target = Greatest_Threat(THREAT_RANGE, coord, false);
 		if (target != NULL) {
 			Assign_Target(target);
-			unknown_bool_68E = false;
+			IsOverpowering = false;
 		}
 	}
 
@@ -655,10 +658,10 @@ int FootClass::Do_MISSION_ATTACK(void)
 	int delay = Current_Mission_Control().Normal_Delay() + Random_Pick(0, 2);
 
 	if (TarCom != NULL) {
-		if ((this != NULL && RTTI == RTTI_INFANTRY && (RTTI == RTTI_INFANTRY ? (InfantryClass *)this : NULL)->Class->CloseRange) || (PrimaryWeapon != NULL && PrimaryWeapon->Range <= 0x200)) {
+		if ((this != NULL && RTTI == RTTI_INFANTRY && (RTTI == RTTI_INFANTRY ? (InfantryClass *)this : NULL)->Class->CloseRange) || (PrimaryWeapon != NULL && PrimaryWeapon->Range <= 2 * CELL_LEPTON_W)) {
 			int dist = ((Point2D)Center_Coord()).Distance_To((Point2D)TarCom->Center_Coord());
-			if (dist <= 0x300) {
-				if ((double)dist >= 281.6) {
+			if (dist <= 3 * CELL_LEPTON_W) {
+				if ((double)dist >= 1.1 * CELL_LEPTON_W) {
 					delay /= 2;
 				}
 			}
@@ -694,7 +697,7 @@ int FootClass::Do_MISSION_GUARD(void)
 				BuildingClass * building = Adjacent_Overpowerable_Building();
 				if (building != NULL) {
 					Assign_Target(building);
-					unknown_bool_68E = true;
+					IsOverpowering = true;
 					QueueMission(MISSION_ATTACK, false);
 				} else {
 					Random_Animate();
@@ -733,20 +736,20 @@ int FootClass::Do_MISSION_HUNT(void)
 		if (infantry != NULL && infantry->Class->IsEngineer && !infantry->Class->IsBomber && !infantry->Has_Ability(ABILITY_C4)) {
 			Assign_Destination(TarCom);
 			QueueMission(MISSION_CAPTURE, false);
-			if (Ready_To_Next_Mission()) {
+			if (Ready_To_Commence()) {
 				Commence();
 			}
 		} else {
 			if (infantry != NULL && (infantry->Class->IsBomber || infantry->Has_Ability(ABILITY_C4)) && TarCom != NULL && TarCom->RTTI == RTTI_BUILDING) {
 				Assign_Destination(TarCom);
 				QueueMission(MISSION_SABOTAGE, false);
-				if (Ready_To_Next_Mission()) {
+				if (Ready_To_Commence()) {
 					Commence();
 				}
 			} else if (infantry != NULL && infantry->Class->IsVehicleThief) {
 				Assign_Destination(TarCom);
 				QueueMission(MISSION_CAPTURE, false);
-				if (Ready_To_Next_Mission()) {
+				if (Ready_To_Commence()) {
 					Commence();
 				}
 			} else if (infantry != NULL) {
@@ -822,8 +825,8 @@ AbstractClass * FootClass::Approach_Target(bool force)
 		int primary = What_Weapon_Should_I_Use(TarCom);
 
 		int maxrange = Weapon_Range(primary);
-		if (maxrange >= 0x200) {
-			maxrange -= 0x80;
+		if (maxrange >= 2 * CELL_LEPTON_W) {
+			maxrange -= CELL_LEPTON_W / 2;
 		}
 		bool inrange = In_Range(TarCom, primary);
 
@@ -889,7 +892,7 @@ AbstractClass * FootClass::Approach_Target(bool force)
 		if (NavCom != NULL) {
 			if (TarCom != NULL && Techno_Type_Class()->CanRecalcApproachTarget && !inrange) {
 				if (NavCom->Center_Coord().Distance_To(TarCom->Center_Coord()) > Rule->ApproachTargetResetMultiplier * maxrange && !force) {
-					unknown_5A0 = NULL;
+					FollowTarget = NULL;
 					NavCom = NULL;
 				}
 			}
@@ -950,19 +953,19 @@ AbstractClass * FootClass::Approach_Target(bool force)
 			if (TarCom->RTTI == RTTI_CELL) {
 				tarbridge = ((CellClass *)TarCom)->IsUnderBridge;
 			} else {
-				if (TarCom != NULL && (TarCom->AbstractFlags & 2)) {
+				if (TarCom != NULL && (TarCom->AbstractFlags & ABSTRACT_OBJECT)) {
 					tarbridge = ((ObjectClass *)TarCom)->IsOnBridge;
 				}
 			}
 
-			if (RTTI == RTTI_INFANTRY && Techno_Type_Class()->CloseRange && (double)maxrange < 332.8) {
-				maxrange = 332;
+			if (RTTI == RTTI_INFANTRY && Techno_Type_Class()->CloseRange && (double)maxrange < 1.3 * CELL_LEPTON_W) {
+				maxrange = (int)(1.3 * CELL_LEPTON_W);
 			}
 
 			if (Techno_Type_Class()->CloseRange) {
 				Coord mycoord = Get_Cell_Ptr()->Center_Coord();
 				Coord tarcoord;
-				if (TarCom != NULL && (TarCom->AbstractFlags & 1)) {
+				if (TarCom != NULL && (TarCom->AbstractFlags & ABSTRACT_TECHNO)) {
 					tarcoord = As_Techno(TarCom)->Get_Cell_Ptr()->Center_Coord();
 				} else {
 					tarcoord = TarCom->Center_Coord();
@@ -1043,6 +1046,7 @@ AbstractClass * FootClass::Approach_Target(bool force)
 
 								Coord savecoord = trycoord;
 								Cell savecell = trycell;
+								bool found_cell = false;
 								for (FacingType face = FACING_N; face < FACING_COUNT; face++) {
 									trycell = ::Adjacent_Cell(trycell, face);
 									trycoord = Coord(trycell);
@@ -1056,15 +1060,18 @@ AbstractClass * FootClass::Approach_Target(bool force)
 										} else {
 											clear = Map[trycell].Is_Clear_To_Move(Techno_Type_Class()->Speed, false, false, Map.Get_Cell_Zone(&Destination_Coord().As_Cell(), mzone, IsOnBridge), mzone);
 										}
-										if (clear) goto passable;
+										if (clear) {
+											found_cell = true;
+											break;
+										}
 									}
 								}
-								trycoord = savecoord;
-								trycell = savecell;
-								continue;
+								if (!found_cell) {
+									trycoord = savecoord;
+									trycell = savecell;
+									continue;
+								}
 							}
-
-passable:
 
 							int maxdist = MAX(abs(trycell.X - tcell.X), abs(trycell.Y - tcell.Y));
 							CellClass * cellptr = &Map[trycell];
@@ -1163,7 +1170,7 @@ int FootClass::Do_MISSION_GUARD_AREA(void)
 			return(1 + Random_Pick(1, 10));
 		}
 		if (SlaveManager != NULL) {
-			SlaveManager->FUN_006B0CC0();
+			SlaveManager->Wake_Up();
 		}
 
 		if (ArchiveTarget == NULL && MissionQueue == MISSION_NONE) {
@@ -1205,7 +1212,7 @@ int FootClass::Do_MISSION_GUARD_AREA(void)
 				BuildingClass * building = Adjacent_Overpowerable_Building();
 				if (building != NULL) {
 					Assign_Target(building);
-					unknown_bool_68E = true;
+					IsOverpowering = true;
 					QueueMission(MISSION_ATTACK, false);
 				}
 			}
@@ -1218,10 +1225,10 @@ int FootClass::Do_MISSION_GUARD_AREA(void)
 		dtime += Random_Pick(1, 5);
 
 		if (TarCom != NULL) {
-			if ((this != NULL && RTTI == RTTI_INFANTRY && (RTTI == RTTI_INFANTRY ? (InfantryClass *)this : NULL)->Class->CloseRange) || (PrimaryWeapon != NULL && PrimaryWeapon->Range <= 0x200)) {
+			if ((this != NULL && RTTI == RTTI_INFANTRY && (RTTI == RTTI_INFANTRY ? (InfantryClass *)this : NULL)->Class->CloseRange) || (PrimaryWeapon != NULL && PrimaryWeapon->Range <= 2 * CELL_LEPTON_W)) {
 				int dist = Point_Distance((Point2D)Center_Coord(), (Point2D)TarCom->Center_Coord());
-				if (dist <= 0x300) {
-					if ((double)dist >= 281.6) {
+				if (dist <= 3 * CELL_LEPTON_W) {
+					if ((double)dist >= 1.1 * CELL_LEPTON_W) {
 						dtime /= 6;
 					}
 				}
@@ -1499,7 +1506,7 @@ bool FootClass::Active_Click_With(ActionType action, Cell const & cell, Cell con
 	}
 
 	switch ((int)action) {
-		case 51:
+		case ACTION_PATROL_WAYPOINT:
 			if (Can_Player_Move()) {
 				Cell moveto = Move_Order(cell, false);
 				Player_Assign_Mission(MISSION_PATROL, NULL, &Map[moveto], NULL);
@@ -1519,7 +1526,7 @@ bool FootClass::Active_Click_With(ActionType action, Cell const & cell, Cell con
 			break;
 
 		case ACTION_MOVE:
-		case 62:
+		case ACTION_ATTACK_MOVE_NAV:
 			if (AllowVoice) {
 				Coord coord = cell;
 				coord.Z = Map.Get_Height_GL(coord);
@@ -1531,7 +1538,7 @@ bool FootClass::Active_Click_With(ActionType action, Cell const & cell, Cell con
 					Scen->UniqueID = -3;
 					((AnimTypeClass *)Rule->MoveFlash)->YSortAdjust = -5000;
 				}
-				AnimClass * moveflash = new AnimClass(Rule->MoveFlash, coord, 0, 1, ShapeFlags_Type(0x600), 0, false);
+				AnimClass * moveflash = new AnimClass(Rule->MoveFlash, coord, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 				if (Session.Type != GAME_NORMAL && Session.Type != GAME_SKIRMISH) {
 					Scen->UniqueID = scenid;
 					Anims.Delete(moveflash);
@@ -1549,7 +1556,7 @@ bool FootClass::Active_Click_With(ActionType action, Cell const & cell, Cell con
 		return(false);
 
 		case ACTION_ATTACK:
-		case 63: {
+		case ACTION_ATTACK_MOVE_TAR: {
 			VeinholeMonsterClass * veinhole = VeinholeMonsterClass::Get_Monster_At(cell);
 			if (veinhole != NULL && !veinhole->IsDead && veinhole->Strength > 0) {
 				Player_Assign_Mission(MISSION_ATTACK, veinhole, NULL, NULL);
@@ -1648,8 +1655,8 @@ bool FootClass::Enter_Idle_Mode(bool initial, bool resume_waypoint)
 Coord FootClass::GetAttackCoordinates(void) const
 {
 	if (Get_Mission() != MISSION_ATTACK) {
-		if (unknown_5A0 != NULL) {
-			return(unknown_5A0->As_Coord());
+		if (FollowTarget != NULL) {
+			return(FollowTarget->As_Coord());
 		}
 		if (NavCom != NULL) {
 			return(NavCom->As_Coord());
@@ -1707,7 +1714,7 @@ void FootClass::Per_Cell_Process(PCPType why)
 
 		int primary = What_Weapon_Should_I_Use(TarCom);
 		bool inrange = false;
-		if (TarCom != NULL && (TarCom->AbstractFlags & 4)) {
+		if (TarCom != NULL && (TarCom->AbstractFlags & ABSTRACT_FOOT)) {
 			FootClass const * foot = (FootClass *)TarCom;
 			if (Techno_Type_Class()->OpenTopped) {
 				inrange = Distance(foot->Center_Coord()) < Weapon_Range(primary);
@@ -1729,10 +1736,10 @@ void FootClass::Per_Cell_Process(PCPType why)
 		int y = cell.Y;
 		if (((!cellptr->IsUnderBridge && !cellptr->WasUnderBridge) || IsOnBridge) && tag != NULL) {
 			tag->Spring(TEVENT_PLAYER_ENTERED, this, Get_Cell());
-			tag->Spring((TEventType)0x3b, this, Get_Cell());
+			tag->Spring(TEVENT_ENTERED_OR_OVERFLOWN, this, Get_Cell());
 			if (RTTI == RTTI_INFANTRY && ((InfantryClass *)this)->Class->IsAgent) {
-				tag->Spring((TEventType)0x35, this, Get_Cell());
-				tag->Spring((TEventType)0x36, this, Get_Cell());
+				tag->Spring(TEVENT_SPY_AS_HOUSE, this, Get_Cell());
+				tag->Spring(TEVENT_SPY_AS_INFANTRY, this, Get_Cell());
 			}
 		}
 
@@ -1860,13 +1867,13 @@ RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType 
 
 		case RADIO_RUN_AWAY:
 			if (HasAnyLink()) {
-				if (NavCom == FUN_0065AD30(0)) {
+				if (NavCom == Radio_Link(0)) {
 					Assign_Destination(NULL);
 				}
 			}
 			if (Get_Mission() == MISSION_SLEEP) {
 				QueueMission(MISSION_GUARD, false);
-				if (Ready_To_Next_Mission()) {
+				if (Ready_To_Commence()) {
 					Commence();
 				}
 			}
@@ -1894,7 +1901,7 @@ RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType 
 					if (Mission == MISSION_GUARD && MissionQueue == MISSION_NONE) {
 						QueueMission(MISSION_MOVE, false);
 					}
-					if (MissionQueue == MISSION_ENTER && Ready_To_Next_Mission()) {
+					if (MissionQueue == MISSION_ENTER && Ready_To_Commence()) {
 						Commence();
 					}
 					Assign_Destination((ObjectClass *)param);
@@ -1916,7 +1923,7 @@ RadioMessageType FootClass::Receive_Message(RadioClass * from, RadioMessageType 
 // FUNCTION: GAMEMD 0x004D9290
 int FootClass::Do_MISSION_ENTER(void)
 {
-	TechnoClass * contact = FUN_0065AD30(0);
+	TechnoClass * contact = Radio_Link(0);
 	if (contact == NULL) {
 		contact = Dynamic_Cast<TechnoClass *>(ArchiveTarget);
 	}
@@ -1937,7 +1944,7 @@ int FootClass::Do_MISSION_ENTER(void)
 				}
 			} else if (Techno_Type_Class()->Teleporter) {
 				AbstractClass * target = NavCom;
-				unknown_5A0 = NULL;
+				FollowTarget = NULL;
 				NavCom = NULL;
 				Assign_Destination(target, true);
 			}
@@ -1955,16 +1962,16 @@ int FootClass::Do_MISSION_ENTER(void)
 }
 
 // FUNCTION: GAMEMD 0x004D94A0
-void FootClass::vt_entry_47C(AbstractClass * target)
+void FootClass::Set_Follow_Target(AbstractClass * target)
 {
-	unknown_5A0 = target;
+	FollowTarget = target;
 }
 
 
 // FUNCTION: GAMEMD 0x004D94B0
 void FootClass::Assign_Destination(AbstractClass * target, bool)
 {
-	unknown_5A0 = NULL;
+	FollowTarget = NULL;
 
 	if (IsAttackedByLocomotor && target != NULL) {
 		return;
@@ -2001,8 +2008,8 @@ void FootClass::Assign_Destination(AbstractClass * target, bool)
 			PathDelay = 1;
 		}
 
-		if (unknown_bool_6AC) {
-			unknown_bool_6AC = false;
+		if (IsMoveToSkipped) {
+			IsMoveToSkipped = false;
 		} else {
 			Locomotion->Move_To(NavCom->Destination_Coord(this));
 		}
@@ -2026,7 +2033,7 @@ void FootClass::Detach_All(bool all)
 	}
 
 	if (!all) {
-		TechnoClass * contact = FUN_0065AD30(0);
+		TechnoClass * contact = Radio_Link(0);
 		if (contact != NULL && !House->Is_Ally(contact)) {
 			Transmit_Message(RADIO_OVER_OUT);
 		}
@@ -2046,7 +2053,7 @@ int FootClass::Rescue_Mission(AbstractClass * tarcom)
 		return(-Risk());
 	}
 
-	if (TarCom != NULL && (TarCom->AbstractFlags & 1) && ((TechnoClass *)TarCom)->Is_Weapon_Equipped()) {
+	if (TarCom != NULL && (TarCom->AbstractFlags & ABSTRACT_TECHNO) && ((TechnoClass *)TarCom)->Is_Weapon_Equipped()) {
 		return(0);
 	}
 
@@ -2142,9 +2149,9 @@ void FootClass::Detach(AbstractClass const * target, bool all)
 		if (!all && target != NULL && target->Is_Techno() && (cptr = &Map[target->Center_Coord()], cptr->Is_Sensed(House->HeapID))) {
 			clear = false;
 		}
-		if (Get_Mission() == MISSION_CAPTURE && RTTI == RTTI_INFANTRY && ((InfantryClass *)this)->Class->Occupier && NavCom != NULL && (NavCom->AbstractFlags & 2) && ((ObjectClass *)NavCom)->IsActive && ((ObjectClass *)NavCom)->Strength > 0 && ((ObjectClass *)NavCom)->Get_Mission() != MISSION_DECONSTRUCTION) {
+		if (Get_Mission() == MISSION_CAPTURE && RTTI == RTTI_INFANTRY && ((InfantryClass *)this)->Class->Occupier && NavCom != NULL && (NavCom->AbstractFlags & ABSTRACT_OBJECT) && ((ObjectClass *)NavCom)->IsActive && ((ObjectClass *)NavCom)->Strength > 0 && ((ObjectClass *)NavCom)->Get_Mission() != MISSION_DECONSTRUCTION) {
 		} else if (clear) {
-			unknown_5A0 = NULL;
+			FollowTarget = NULL;
 			NavCom = NULL;
 		}
 	}
@@ -2267,9 +2274,9 @@ bool FootClass::Can_Demolish(void) const
 		case RTTI_UNIT:
 		case RTTI_AIRCRAFT:
 			if (HasAnyLink() &&
-				FUN_0065AD40(0)->RTTI == RTTI_BUILDING &&
-				((BuildingClass *)FUN_0065AD40(0))->Class->IsCanUnitRepair &&
-				Coord_Distance(Center_Coord(), FUN_0065AD40(0)->Center_Coord()) < CELL_LEPTON / 2) {
+				Radio_Link_Const(0)->RTTI == RTTI_BUILDING &&
+				((BuildingClass *)Radio_Link_Const(0))->Class->IsCanUnitRepair &&
+				Coord_Distance(Center_Coord(), Radio_Link_Const(0)->Center_Coord()) < CELL_LEPTON / 2) {
 
 				return(true);
 			}
@@ -2287,7 +2294,7 @@ void FootClass::Sell_Back(int control)
 	if (control != 0) {
 		if (House->Is_Player_Control()) {
 			VoxClass::Play("EVA_UnitSold", -1, -1);
-			VocClass::PlayGlobal(Rule->SellSound, 1.0f, 0x2000);
+			VocClass::PlayGlobal(Rule->SellSound, 1.0f, AUDIO_PAN_CENTER);
 		}
 		House->Refund_Money(Refund_Amount());
 		Stun();
@@ -2340,7 +2347,7 @@ void FootClass::Queue_Navigation_List(AbstractClass * target)
 		}
 
 		if (NavCom == NULL && Mission == MISSION_GUARD) {
-			TechnoClass *tptr = FUN_0065AD30(0);
+			TechnoClass *tptr = Radio_Link(0);
 			if (tptr == NULL || tptr->RTTI != RTTI_BUILDING || !((BuildingClass*)tptr)->Class->IsWeaponsFactory) {
 				Enter_Idle_Mode();
 			}
@@ -2423,11 +2430,11 @@ int FootClass::Do_MISSION_RETREAT(void)
 				Cell cell(0,0);
 
 				if (Team != NULL && Team->Class->Get_Origin() != CELL_NONE) {
-					cell = Map.Calculated_Cell(House->FUN_0050DAA0(), Team->Class->Get_Origin(), Center_Coord().As_Cell(), TClass->Speed);
+					cell = Map.Calculated_Cell(House->Get_Control_Edge(), Team->Class->Get_Origin(), Center_Coord().As_Cell(), TClass->Speed);
 				}
 
 				if (cell == CELL_NONE) {
-					cell = Map.Calculated_Cell(House->FUN_0050DAA0(), CELL_NONE, Center_Coord().As_Cell(), TClass->Speed);
+					cell = Map.Calculated_Cell(House->Get_Control_Edge(), CELL_NONE, Center_Coord().As_Cell(), TClass->Speed);
 				}
 
 				Assign_Destination(&Map[cell]);
@@ -2460,7 +2467,7 @@ VisualType FootClass::Visual_Character(bool raw, HouseClass const * house) const
 	return(visual);
 }
 
-AudioEvent * __fastcall FUN_00750D40(Coord const & coord, AudioController * controller);
+AudioEvent * __fastcall Voc_Update_At(Coord const & coord, AudioController * controller);
 // FUNCTION: GAMEMD 0x004DA530
 void FootClass::AI(void)
 {
@@ -2489,20 +2496,20 @@ void FootClass::AI(void)
 
 		if (Locomotion->Is_Moving_Now() && In_Air() && House->Is_Ally(PlayerPtr)) {
 			if (SightTimer == 0) {
-				vt_entry_48C(0, 0, 0, 0);
-				UpdateSight(0, 0, 0, 0, 0);
+				RemoveSight(false, false, false, NULL);
+				UpdateSight(false, false, false, NULL, 0);
 				if (LastSightHeight != Get_Height_AGL()) {
-					Map.RevealArea3(PositionCoord, 0, LastSightRange + 3, 0);
+					Map.RevealArea3(PositionCoord, 0, LastSightRange + 3, false);
 				} else {
-					Map.RevealArea3(PositionCoord, LastSightRange - 3, LastSightRange + 3, 0);
+					Map.RevealArea3(PositionCoord, LastSightRange - 3, LastSightRange + 3, false);
 				}
 				LastSightHeight = Get_Height_AGL();
-				SightTimer = 15;
+				SightTimer = TICKS_PER_SECOND;
 			}
 		}
 
 		if (Frame % 16 == 0 && In_Air() && Get_Cell_Ptr()->Tag != NULL) {
-			Get_Cell_Ptr()->Tag->Spring((TEventType)0x3b, this, Get_Cell());
+			Get_Cell_Ptr()->Tag->Spring(TEVENT_ENTERED_OR_OVERFLOWN, this, Get_Cell());
 		}
 
 		int oldwalked = TotalFramesWalked;
@@ -2512,25 +2519,18 @@ void FootClass::AI(void)
 				return;
 			}
 			UnitClass * unit = (this == NULL) ? NULL : (RTTI == RTTI_UNIT) ? (UnitClass *)this : NULL;
-			if ((Locomotion->Is_Moving_Now() && !IsWarpingIn()) || (TarCom != NULL && Techno_Type_Class()->HoverAttack && unit != NULL && !unit->FUN_00746D80())) {
-				if (Frame % Techno_Type_Class()->WalkRate == 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
-					TotalFramesWalked++;
-					goto walked;
-				}
-			}
-			if (Techno_Type_Class()->IdleRate != 0 && !Locomotion->Is_Moving_Now() && Frame % Techno_Type_Class()->IdleRate == 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
+			if (((Locomotion->Is_Moving_Now() && !IsWarpingIn()) || (TarCom != NULL && Techno_Type_Class()->HoverAttack && unit != NULL && !unit->Is_Deployed())) && Frame % Techno_Type_Class()->WalkRate == 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
 				TotalFramesWalked++;
-				goto walked;
-			}
-			if (Techno_Type_Class()->DeployToLand && Get_Height_AGL() > 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
+			} else if (Techno_Type_Class()->IdleRate != 0 && !Locomotion->Is_Moving_Now() && Frame % Techno_Type_Class()->IdleRate == 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
+				TotalFramesWalked++;
+			} else if (Techno_Type_Class()->DeployToLand && Get_Height_AGL() > 0 && !IsBeingWarpedOut() && !IsWarpingIn() && !IsAttackedByLocomotor) {
 				TotalFramesWalked++;
 			}
 		}
-walked:
 
-		if (oldwalked == TotalFramesWalked && !Locomotion->Is_Moving_Now() || IsFalling || IsCrashing || (DirectRockerLinkedUnit != NULL && Techno_Type_Class()->Pushy)) {
+		if (oldwalked == TotalFramesWalked && !Locomotion->Is_Moving_Now() || IsFalling || IsRocking || (DirectRockerLinkedUnit != NULL && Techno_Type_Class()->Pushy)) {
 			if (IsMoveSoundPlaying) {
-				if (MoveSoundDelay != 0 && !IsFalling && !IsCrashing) {
+				if (MoveSoundDelay != 0 && !IsFalling && !IsRocking) {
 					MoveSoundDelay--;
 				} else {
 					MoveSoundAudioController.EndLooping();
@@ -2566,9 +2566,9 @@ walked:
 				if (Techno_Type_Class()->VoiceSinking != -1) {
 					VocClass::PlayAt(Techno_Type_Class()->VoiceSinking, PositionCoord, NULL);
 				}
-				if (Techno_Type_Class()->SinkingSound != -1) {
+				if (Techno_Type_Class()->SinkingSound != VOC_NONE) {
 					VocClass::PlayAt(Techno_Type_Class()->SinkingSound, PositionCoord, &MoveSoundAudioController);
-				} else if (Rule->SinkingSound != -1) {
+				} else if (Rule->SinkingSound != VOC_NONE) {
 					VocClass::PlayAt(Rule->SinkingSound, PositionCoord, &MoveSoundAudioController);
 				}
 			} else if (!IsMoveSoundPlaying) {
@@ -2577,22 +2577,22 @@ walked:
 			WasSinkingAlready = IsSinking;
 		}
 
-		if (IsCrashing != WasCrashingAlready) {
-			if (IsCrashing) {
+		if (IsRocking != WasCrashingAlready) {
+			if (IsRocking) {
 				MoveSoundAudioController.EndLooping();
 				if (Techno_Type_Class()->VoiceCrashing != -1 && House->Is_Player_Control()) {
 					VocClass::PlayAt(Techno_Type_Class()->VoiceCrashing, PositionCoord, NULL);
 				}
-				if (Techno_Type_Class()->CrashingSound != -1) {
+				if (Techno_Type_Class()->CrashingSound != VOC_NONE) {
 					VocClass::PlayAt(Techno_Type_Class()->CrashingSound, PositionCoord, &MoveSoundAudioController);
 				}
 			} else if (!IsMoveSoundPlaying) {
 				MoveSoundAudioController.EndLooping();
 			}
-			WasCrashingAlready = IsCrashing;
+			WasCrashingAlready = IsRocking;
 		}
 
-		FUN_00750D40(PositionCoord, &MoveSoundAudioController);
+		Voc_Update_At(PositionCoord, &MoveSoundAudioController);
 
 		if ((Frame & 63) == 63 && NavCom == NULL && !IsOnBridge && Get_Cell_Ptr()->Ramp == 0 && Is_On_Elevation() && Get_Height_AGL() == 0) {
 			Scatter(Coord(0, 0, 0), true);
@@ -2618,7 +2618,7 @@ walked:
 }
 
 // FUNCTION: GAMEMD 0x004DAF10
-void FootClass::Draw_A_VXL(VoxelDataStruct const & voxeldata, int frame, int key, VoxelIndexClass * cache, Rect const & cliprect, Point2D const & point, Matrix3D const & matrix, int brightness, ShapeFlags_Type flags, int unknown) const
+void FootClass::Draw_Voxel(VoxelDataStruct const & voxeldata, int frame, int key, VoxelIndexClass * cache, Rect const & cliprect, Point2D const & point, Matrix3D const & matrix, int brightness, ShapeFlags_Type flags, int tint) const
 {
 	Matrix3D mtx = matrix;
 	Point2D pt = point;
@@ -2627,7 +2627,7 @@ void FootClass::Draw_A_VXL(VoxelDataStruct const & voxeldata, int frame, int key
 		pt = Point2D(Locomotion->Draw_Point()) + point;
 	}
 
-	TechnoClass::Draw_Voxel(voxeldata, frame, key, cache, cliprect, pt, mtx, brightness, unknown, flags);
+	TechnoClass::Draw_Voxel(voxeldata, frame, key, cache, cliprect, pt, mtx, brightness, tint, flags);
 }
 
 // FUNCTION: GAMEMD 0x004DAFC0
@@ -2767,7 +2767,7 @@ HRESULT STDMETHODCALLTYPE FootClass::Load(IStream * stream)
 
 		Locomotion.Detach();
 		OleLoadFromStream(stream, IID_ILocomotion, (LPVOID *)&Locomotion);
-		unknown_5A0 = NULL;
+		FollowTarget = NULL;
 		Swizzle_Pointer(&Team);
 		Swizzle_Pointer(&Member);
 		Swizzle_Pointer(&NavCom);
@@ -2877,7 +2877,7 @@ void FootClass::Link_DropPod(void)
 bool FootClass::Is_Docked_For_Repair(void)
 {
 	if (NavCom == NULL && TarCom == NULL) {
-		TechnoClass * whom = FUN_0065AD30(0);
+		TechnoClass * whom = Radio_Link(0);
 		BuildingClass * bptr = NULL;
 		if (whom != NULL && whom->RTTI == RTTI_BUILDING) {
 			bptr = (BuildingClass *)whom;
@@ -2894,7 +2894,7 @@ void FootClass::Stop_Movement_Animation(void)
 }
 
 // FUNCTION: GAMEMD 0x004DBA40
-void FootClass::vt_entry_54C(void)
+void FootClass::On_Movement_Stopped(void)
 {
 }
 
@@ -3016,7 +3016,7 @@ void FootClass::On_Movement_Blocked(void)
 }
 
 // FUNCTION: GAMEMD 0x004DC060
-void FootClass::Draw_Action_Line(bool force, int unknown) const
+void FootClass::Draw_Action_Line(bool force, int dashed) const
 {
 	if (!TarCom && !NavCom) {
 		return;
@@ -3030,7 +3030,7 @@ void FootClass::Draw_Action_Line(bool force, int unknown) const
 			start_coord = Turret_Coord();
 			end_coord = Predict_Target_Coord();
 			RGBClass color = DSurface::Deconstruct_Hicolor_Pixel(NormalDrawer->Convert_Pixel(RED));
-			FUN_007049C0(start_coord, end_coord, color, 0, 0);
+			Draw_Action_Line_Between(start_coord, end_coord, color, false, false);
 		} else {
 			start_coord = PositionCoord;
 			if (RouteQueue.Count() == 0) {
@@ -3042,17 +3042,17 @@ void FootClass::Draw_Action_Line(bool force, int unknown) const
 				end_coord.Z = BRIDGE_LEPTON_HEIGHT + Map.Get_Height_GL(end_coord);
 			}
 			RGBClass color = DSurface::Deconstruct_Hicolor_Pixel(NormalDrawer->Convert_Pixel(GREEN));
-			FUN_007049C0(start_coord, end_coord, color, unknown, 0);
+			Draw_Action_Line_Between(start_coord, end_coord, color, dashed, false);
 		}
 	}
 }
 
-bool DAT_00822540[16] = {
+bool HouseActionLineDash[16] = {
 	true, true, true, true, true, false, false, false, true, true, true, true, true, false, false, false,
 };
 
 // FUNCTION: GAMEMD 0x004DC340
-void FootClass::FUN_004DC340(void)
+void FootClass::Draw_House_Action_Line(void)
 {
 	RGBClass white(255, 255, 255);
 	RGBClass color;
@@ -3105,7 +3105,7 @@ void FootClass::FUN_004DC340(void)
 			color.Adjust(phase & 0xff, white);
 		}
 		int offset = (-(int)now >> 5) & 0xf;
-		CompositeSurface->Draw_Masked_Dashed_Line(start_point, end_point, DSurface::Build_Hicolor_Pixel(color.Get_Red(), color.Get_Green(), color.Get_Blue()), DAT_00822540, offset, false);
+		CompositeSurface->Draw_Masked_Dashed_Line(start_point, end_point, DSurface::Build_Hicolor_Pixel(color.Get_Red(), color.Get_Green(), color.Get_Blue()), HouseActionLineDash, offset, false);
 	}
 }
 
@@ -3307,7 +3307,7 @@ bool FootClass::Tiberium_Check(Cell & center)
 bool FootClass::Goto_Tiberium(int rad, bool allow_weighted)
 {
 	if (NavCom == NULL) {
-		Cell newcell = ScanForTiberium(rad, allow_weighted);
+		Cell newcell = Search_For_Tiberium(rad, allow_weighted);
 		if (newcell != CELL_NONE) {
 			if (newcell == Center_Coord().As_Cell()) {
 				return(true);
@@ -3319,7 +3319,7 @@ bool FootClass::Goto_Tiberium(int rad, bool allow_weighted)
 }
 
 // FUNCTION: GAMEMD 0x004DD0A0
-Cell FootClass::ScanForTiberium(int rad, bool allow_weighted)
+Cell FootClass::Search_For_Tiberium(int rad, bool allow_weighted)
 {
 	Cell bestcell = CELL_NONE;
 
@@ -3545,7 +3545,7 @@ bool FootClass::Is_LZ_Clear(AbstractClass * target) const
 	if (object) {
 		if ((TechnoClass const *)this == object) return(true);
 
-		if (FUN_0065AD40(0) == object) {
+		if (Radio_Link_Const(0) == object) {
 			return(true);
 		}
 		if (Techno_Type_Class()->Spawned) {
@@ -3760,7 +3760,7 @@ void FootClass::AddPassenger(FootClass * passenger)
 void FootClass::RemovePassenger(FootClass * passenger)
 {
 	Cargo.Detach(passenger);
-	if (passenger != NULL && Techno_Type_Class()->LeaveTransportSound != -1) {
+	if (passenger != NULL && Techno_Type_Class()->LeaveTransportSound != VOC_NONE) {
 		VocClass::PlayIndexAtPos(Techno_Type_Class()->LeaveTransportSound, PositionCoord, 0);
 	}
 	if (Techno_Type_Class()->Gunner && !Cargo.How_Many()) {
@@ -3814,7 +3814,7 @@ void FootClass::AddSensorsAt(Cell cell)
 				for (ObjectClass * obj = cptr->Cell_Occupier(); obj; obj = obj->Next) {
 					RTTIType rtti = obj->RTTI;
 					if (rtti == RTTI_UNIT || rtti == RTTI_INFANTRY || rtti == RTTI_AIRCRAFT) {
-						((TechnoClass *)obj)->Sensed();
+						((TechnoClass *)obj)->Try_To_Cloak();
 					}
 				}
 				BuildingClass * building = cptr->Cell_Building();
@@ -3850,7 +3850,7 @@ void FootClass::RemoveSensorsAt(Cell cell)
 					for (ObjectClass * obj = cptr->Cell_Occupier(); obj; obj = obj->Next) {
 						RTTIType rtti = obj->RTTI;
 						if (rtti == RTTI_UNIT || rtti == RTTI_INFANTRY || rtti == RTTI_AIRCRAFT) {
-							((TechnoClass *)obj)->Sensed();
+							((TechnoClass *)obj)->Try_To_Cloak();
 						}
 					}
 					BuildingClass * building = cptr->Cell_Building();
@@ -3894,7 +3894,7 @@ bool FootClass::Crash(ObjectClass * killer)
 			if (!IsActive) {
 				return(true);
 			}
-			RegisterDestruction((TechnoClass *)killer);
+			Record_The_Kill((TechnoClass *)killer);
 			if (!IsActive) {
 				return(true);
 			}
@@ -3903,7 +3903,7 @@ bool FootClass::Crash(ObjectClass * killer)
 			}
 		}
 
-		IsCrashing = true;
+		IsRocking = true;
 		Transmit_Message(RADIO_OVER_OUT);
 		Stun();
 		Kill_Cargo((TechnoClass *)killer);
@@ -3938,14 +3938,14 @@ void const * FootClass::Get_Image_Data(void) const
 }
 
 // FUNCTION: GAMEMD 0x004DEE50
-BuildingClass * FootClass::FindNearestDockBuilding(BuildingTypeClass * type, unsigned unk2, unsigned unk3) const
+BuildingClass * FootClass::FindNearestDockBuilding(BuildingTypeClass * type, unsigned unused, unsigned allowbusy) const
 {
 	int distance = -1;
-	return(FindCloserDockBuilding(type, unk2, unk3, &distance));
+	return(FindCloserDockBuilding(type, unused, allowbusy, &distance));
 }
 
 // FUNCTION: GAMEMD 0x004DEE80
-BuildingClass * FootClass::FindCloserDockBuilding(BuildingTypeClass * type, unsigned unk2, unsigned unk3, int * distance) const
+BuildingClass * FootClass::FindCloserDockBuilding(BuildingTypeClass * type, unsigned unused, unsigned allowbusy, int * distance) const
 {
 	BuildingClass * result = NULL;
 
@@ -3954,7 +3954,7 @@ BuildingClass * FootClass::FindCloserDockBuilding(BuildingTypeClass * type, unsi
 		for (int index = 0; index < count; index++) {
 			BuildingClass * building = House->Buildings[index];
 			if (building && !building->IsInLimbo && building->Class == type) {
-				if (unk3 == 1 || building->HasFreeLink(this)) {
+				if (allowbusy == 1 || building->HasFreeLink(this)) {
 					if (RTTI != RTTI_AIRCRAFT) {
 						Cell cell1 = building->Center_Coord().As_Cell();
 						Cell cell2 = Destination_Coord().As_Cell();
@@ -3977,13 +3977,13 @@ BuildingClass * FootClass::FindCloserDockBuilding(BuildingTypeClass * type, unsi
 }
 
 // FUNCTION: GAMEMD 0x004DF040
-BuildingClass * FootClass::TryNearestDockBuilding(TypeList<BuildingTypeClass *> * list, unsigned unk2, unsigned unk3) const
+BuildingClass * FootClass::TryNearestDockBuilding(TypeList<BuildingTypeClass *> * list, unsigned unused, unsigned allowbusy) const
 {
 	BuildingClass * result = NULL;
 	int best = -1;
 	for (int index = 0; index < list->Count(); index++) {
 		int distance = -1;
-		BuildingClass * building = FindCloserDockBuilding((*list)[index], unk2, unk3, &distance);
+		BuildingClass * building = FindCloserDockBuilding((*list)[index], unused, allowbusy, &distance);
 		if (building) {
 			if (!result || distance < best || best == -1 || building->IsLeader) {
 				result = building;
@@ -3997,7 +3997,7 @@ BuildingClass * FootClass::TryNearestDockBuilding(TypeList<BuildingTypeClass *> 
 // FUNCTION: GAMEMD 0x004DF0D0
 void FootClass::AbortMotion(void)
 {
-	unknown_5A0 = NULL;
+	FollowTarget = NULL;
 	NavCom = NULL;
 }
 
@@ -4157,7 +4157,7 @@ bool FootClass::RefreshMegaMission(void)
 
 
 // FUNCTION: GAMEMD 0x004DF510
-bool FootClass::ForceCreate(Coord & coord, unsigned unk)
+bool FootClass::ForceCreate(Coord & coord, unsigned facing)
 {
 	Cell where = coord.As_Cell();
 	CellClass & cell = Map[where];
@@ -4167,7 +4167,7 @@ bool FootClass::ForceCreate(Coord & coord, unsigned unk)
 	if (cell.Cell_Occupier() != NULL) {
 		for (;;) {
 			occupier = cell.Cell_Occupier();
-			if (!occupier || !(occupier->AbstractFlags & 1) || occupier->RTTI == RTTI_BUILDING) {
+			if (!occupier || !(occupier->AbstractFlags & ABSTRACT_TECHNO) || occupier->RTTI == RTTI_BUILDING) {
 				for (index = objs.Count() - 1; index >= 0; index--) {
 					TechnoClass * object = objs[index];
 					Coord position = object->Position;
@@ -4175,7 +4175,8 @@ bool FootClass::ForceCreate(Coord & coord, unsigned unk)
 						object->Delete_Me();
 					}
 				}
-				goto fail;
+				objs.Clear();
+				return(false);
 			}
 			objs.Add((TechnoClass *)occupier);
 			occupier->Limbo();
@@ -4184,7 +4185,7 @@ bool FootClass::ForceCreate(Coord & coord, unsigned unk)
 			}
 		}
 	}
-	if (!Unlimbo(coord, (Dir256)unk)) {
+	if (!Unlimbo(coord, (Dir256)facing)) {
 		Delete_Me();
 		for (index = objs.Count() - 1; index >= 0; index--) {
 			TechnoClass * object = objs[index];
@@ -4193,7 +4194,6 @@ bool FootClass::ForceCreate(Coord & coord, unsigned unk)
 				object->Delete_Me();
 			}
 		}
-fail:
 		objs.Clear();
 		return(false);
 	}
@@ -4220,7 +4220,7 @@ bool FootClass::ChronoWarpTo(Coord dest)
 		dest.Z += BRIDGE_LEPTON_HEIGHT;
 	}
 	if (RTTI == RTTI_UNIT) {
-		Locomotion->Mark_All_Occupation_Bits(0);
+		Locomotion->Mark_All_Occupation_Bits(MARK_UP);
 		Locomotion->Force_Track(-1, dest);
 		Clear_Occupy_Bit(dest);
 		IsOccupyingCell = true;
@@ -4285,7 +4285,7 @@ bool FootClass::EnterBioReactor(void)
 		return(false);
 	}
 	ShouldEnterAbsorber = true;
-	if (FUN_0065AD30(0) != best && QueueUpToEnter != best) {
+	if (Radio_Link(0) != best && QueueUpToEnter != best) {
 		QueueMission(MISSION_ENTER, false);
 		Assign_Destination(best, true);
 	}
@@ -4348,7 +4348,7 @@ bool FootClass::GarrisonStructure(void)
 // FUNCTION: GAMEMD 0x004DFF40
 bool FootClass::EnterTankBunker(void)
 {
-	if (!FUN_0070FB50()) {
+	if (!Is_Bunkerable()) {
 		return(false);
 	}
 	BuildingClass * best = NULL;
@@ -4356,7 +4356,7 @@ bool FootClass::EnterTankBunker(void)
 	for (int index = House->Bunkers.Count() - 1; index >= 0; index--) {
 		BuildingClass * building = House->Bunkers[index];
 		int dist = (Center_Coord() - building->Center_Coord()).Length();
-		if (dist < bestdist && !building->FUN_0065AD30(0) && !building->BunkerLinkedItem) {
+		if (dist < bestdist && !building->Radio_Link(0) && !building->BunkerLinkedItem) {
 			bestdist = dist;
 			best = building;
 		}
@@ -4391,7 +4391,7 @@ void FootClass::Jumpjet_OccupyCell(Cell cell)
 // ObjectClass::Class_Of
 
 // FUNCTION: GAMEMD 0x004E0140
-// MissionClass::Ready_To_Next_Mission
+// MissionClass::Ready_To_Commence
 
 // FUNCTION: GAMEMD 0x004E0150
 // TechnoClass::Turret_Facing

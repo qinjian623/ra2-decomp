@@ -15,6 +15,7 @@
 
 #define AUD_NORMAL_PRIORITY 0
 #define AUDIO_CHANNEL_TYPE_STD 1
+#define AUDIO_CHANNEL_TYPE_USER 0x1000
 #define AUDIO_CHANNEL_TYPE_ANY (-1)
 #define AUDIO_CHANNEL_TYPE_ALL (-1)
 #define AUD_HIGHEST_PRIORITY 0x7f
@@ -48,7 +49,7 @@ struct AudioChannelDriver
 	void (__fastcall * stop)(AudioChannel * chan);
 	void (__fastcall * pause)(AudioChannel * chan);
 	void (__fastcall * resume)(AudioChannel * chan);
-	void * unknown1C;
+	void * check;
 	void (__fastcall * update)(AudioChannel * chan);
 	void (__fastcall * queueIt)(AudioChannel * chan);
 	void (__fastcall * lock)(AudioChannel * chan);

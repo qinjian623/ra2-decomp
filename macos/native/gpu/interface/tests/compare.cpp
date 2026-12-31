@@ -14,7 +14,7 @@ void ODInitMasks();
 void __fastcall ODFillRectTrans(Rect*, Surface*, unsigned short, int);
 void __fastcall ODDrawBevelDarken(const Rect&, Surface&, int, int);
 namespace OwnerDraw {
-void __fastcall BlendGradientRect(const Rect&, Surface&, int, int);
+void __fastcall ODDrawGradientRect(const Rect&, Surface&, int, int);
 }
 
 namespace {
@@ -150,8 +150,8 @@ bool exercise(bool batch)
     }
     for (int amount : {0, 0x58df, 0x10000}) {
         for (int rows : {3, 13}) {
-            if (!check("BlendGradientRect", Family::surface, [&](DSurface& s) {
-                OwnerDraw::BlendGradientRect(Rect(3, 7, 73, rows), s, 0xfe03, amount);
+            if (!check("ODDrawGradientRect", Family::surface, [&](DSurface& s) {
+                OwnerDraw::ODDrawGradientRect(Rect(3, 7, 73, rows), s, 0xfe03, amount);
                 return true;
             })) return false;
         }

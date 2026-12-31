@@ -88,14 +88,14 @@ static inline Coord Tile_Center"""),
     int bottom = point.Y + rady;"""),
     ])
     edit(src / "egos.cpp", [
-        ("unsigned short *bsurf = (unsigned short *)DAT_008A0F58->Lock();", """
-        unsigned short *bsurf = (unsigned short *)ra2::gpu::lock_for_draw(*DAT_008A0F58);"""),
+        ("unsigned short *bsurf = (unsigned short *)CreditsBackgroundSurface->Lock();", """
+        unsigned short *bsurf = (unsigned short *)ra2::gpu::lock_for_draw(*CreditsBackgroundSurface);"""),
         ("if (bsurf) {\n\t\t\tint step", """if (bsurf) {
             ra2::gpu::Verify compare;
-            bool rendered = ra2::gpu::active() && ra2::gpu::fade_credits(bsurf, DAT_008A0F58->Stride(),
+            bool rendered = ra2::gpu::active() && ra2::gpu::fade_credits(bsurf, CreditsBackgroundSurface->Stride(),
                                                                        VideoModeWidth, VideoModeHeight);
             if (!rendered) ra2::gpu::fallback(ra2::gpu::Family::effects);
             if (!rendered || ra2::gpu::verifying()) {
             int step"""),
-        ("DAT_008A0F58->Unlock();", "}\n            DAT_008A0F58->Unlock();"),
+        ("CreditsBackgroundSurface->Unlock();", "}\n            CreditsBackgroundSurface->Unlock();"),
     ])

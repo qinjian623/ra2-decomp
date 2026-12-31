@@ -12,18 +12,21 @@
 #include "mpfreeforall.h"
 #include "ccfile.h"
 #include "session.h"
+#include "modeteam.hh"
 #include "scenario.h"
 #include "unittype.h"
 #include "house.h"
 #include "houstype.h"
+#include "wolopt.h"
 #include "unit.h"
 #include "techno.h"
 #include "team.h"
 #include "infatype.h"
 #include "rules.h"
-#include <windows.h>
 #undef LoadString
+#include <windows.h>
 #include "stringtable.h"
+#include "ownrdraw.h"
 #include "mpsiege.h"
 
 // SYNTHETIC: GAMEMD 0x005D58B0 SYMBOL
@@ -55,12 +58,12 @@
 // SYNTHETIC: GAMEMD 0x005D5AA0 SYMBOL
 // _$E56
 
-static char const * const DAT_007EED18 = "MultiplayerDialogSettings";
-bool __fastcall FUN_0077D940(void);
-int __fastcall FUN_00623840(HWND hwnd);
+static char const * const MultiplayerDialogSettingsName = "MultiplayerDialogSettings";
+bool __fastcall Is_Current_Channel_Tournament(void);
+int __fastcall Clear_ComboBox(HWND hwnd);
 MultiplayerTeam * __fastcall Create_Battle_Team(int index);
-bool DAT_00ABFDD4;
-bool DAT_00ABFDD5;
+bool ObserverStartAssigned;
+bool ObserverStartShared;
 #include "dbgprint.h"
 
 
@@ -81,27 +84,27 @@ static int Game_Mode_Count(void)
 }
 
 // FUNCTION: GAMEMD 0x005D5B60
-MultiplayerGameMode::MultiplayerGameMode(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool aiallowed, int modeindex) :
+MultiplayerGameMode::MultiplayerGameMode(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool randommapsallowed, int modeindex) :
 	MPTeams(),
 	UIName(title),
 	CSFTooltip(tooltip),
 	MPModeIndex(modeindex),
 	INIFilename(inifile),
 	MapFilter(mapfilter),
-	AIAllowed(aiallowed),
+	RandomMapsAllowed(randommapsallowed),
 	INI(NULL)
 {
-	unknown_4 = false;
+	LobbyOpen = false;
 	wolTourney = true;
 	wolClanTourney = true;
 	AlliesAllowed = true;
 	MustAlly = false;
 	GetINI();
-	if (INI != NULL && INI->Is_Present(DAT_007EED18)) {
-		wolTourney = INI->Get_Bool(DAT_007EED18, "WonlineTournamentAllowed", wolTourney);
-		wolClanTourney = INI->Get_Bool(DAT_007EED18, "WonlineClanTournamentAllowed", wolClanTourney);
-		AlliesAllowed = INI->Get_Bool(DAT_007EED18, "AlliesAllowed", AlliesAllowed);
-		MustAlly = INI->Get_Bool(DAT_007EED18, "MustAlly", MustAlly);
+	if (INI != NULL && INI->Is_Present(MultiplayerDialogSettingsName)) {
+		wolTourney = INI->Get_Bool(MultiplayerDialogSettingsName, "WonlineTournamentAllowed", wolTourney);
+		wolClanTourney = INI->Get_Bool(MultiplayerDialogSettingsName, "WonlineClanTournamentAllowed", wolClanTourney);
+		AlliesAllowed = INI->Get_Bool(MultiplayerDialogSettingsName, "AlliesAllowed", AlliesAllowed);
+		MustAlly = INI->Get_Bool(MultiplayerDialogSettingsName, "MustAlly", MustAlly);
 		if (MustAlly && !AlliesAllowed) {
 			MustAlly = false;
 		}
@@ -111,32 +114,32 @@ MultiplayerGameMode::MultiplayerGameMode(WideWstring const & title, WideWstring 
 // FUNCTION: GAMEMD 0x005D5D20
 MultiplayerGameMode::~MultiplayerGameMode(void)
 {
-	FUN_005D6750();
+	Clear_Teams();
 	delete INI;
 }
 
 // FUNCTION: GAMEMD 0x005D5DB0
-int MultiplayerGameMode::vt_entry_28(void)
+int MultiplayerGameMode::DefaultCountry(void)
 {
-	return(-2);
+	return(LOBBY_RANDOM);
 }
 
 // FUNCTION: GAMEMD 0x005D5DC0
-int MultiplayerGameMode::vt_entry_2C(void)
+int MultiplayerGameMode::DefaultTeam(void)
 {
-	return(MustAlly ? 0 : -2);
+	return(MustAlly ? 0 : LOBBY_RANDOM);
 }
 
 // FUNCTION: GAMEMD 0x005D5DD0
-int MultiplayerGameMode::vt_entry_30(void)
+int MultiplayerGameMode::DefaultAITeam(void)
 {
-	return(AlliesAllowed ? 3 : -2);
+	return(AlliesAllowed ? 3 : LOBBY_RANDOM);
 }
 
 // FUNCTION: GAMEMD 0x005D5DE0
 bool MultiplayerGameMode::CanAllyWith(int index)
 {
-	if (MustAlly && index == -2) {
+	if (MustAlly && index == LOBBY_RANDOM) {
 		return(false);
 	}
 	return(index >= 0 && index <= 3 ? 1 : 0);
@@ -182,11 +185,11 @@ static inline int Game_Mode_ID(MultiplayerGameMode const & mode)
 // FUNCTION: GAMEMD 0x005D6000
 void __fastcall Fill_Game_Mode_Combo(HWND combo, int id)
 {
-	FUN_00623840(combo);
-	bool listed = Session.Type == 5;
+	Clear_ComboBox(combo);
+	bool listed = Session.Type == GAME_SKIRMISH;
 	for (int i = 0; i < Game_Mode_Count(); i++) {
 		MultiplayerGameMode *mode = Game_Modes()[i];
-		if (!listed || mode->vt_entry_40()) {
+		if (!listed || mode->AreAIPlayersAllowed()) {
 			int item = SendMessage(combo, CB_ADDSTRING, 0, (LPARAM)Game_Mode_Name(*mode).text());
 			if (Game_Mode_ID(*mode) == id)
 				SendMessage(combo, CB_SETCURSEL, item, 0);
@@ -195,24 +198,24 @@ void __fastcall Fill_Game_Mode_Combo(HWND combo, int id)
 	}
 }
 
-bool __fastcall FUN_0077D970(void);
-extern int DAT_008316A4;
+bool __fastcall Is_Current_Channel_Flag_8(void);
+extern int LobbyObserverSlot;
 
 // FUNCTION: GAMEMD 0x005D6130
 void __fastcall Fill_Game_Mode_List(HWND list, int id)
 {
 	SendMessage(list, LB_RESETCONTENT, 0, 0);
-	bool listed = Session.Type == 5;
+	bool listed = Session.Type == GAME_SKIRMISH;
 	for (int i = 0; i < Game_Mode_Count(); i++) {
 		MultiplayerGameMode *mode = Game_Modes()[i];
-		if (!mode->wolTourney && Session.Type == GAME_INTERNET && FUN_0077D940())
+		if (!mode->wolTourney && Session.Type == GAME_INTERNET && Is_Current_Channel_Tournament())
 			continue;
-		if (!mode->wolClanTourney && Session.Type == GAME_INTERNET && FUN_0077D970())
+		if (!mode->wolClanTourney && Session.Type == GAME_INTERNET && Is_Current_Channel_Flag_8())
 			continue;
-		if (DAT_008316A4 == 0 && Session.Slots[0]->Slot.SpectatorFlag == -1 && !mode->vt_entry_BC())
+		if (LobbyObserverSlot == 0 && Session.Slots[0]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER && !mode->AreObserversAllowed())
 			continue;
-		if (!listed || mode->vt_entry_40()) {
-			int item = SendMessage(list, 0x4CD, 0, (LPARAM)Game_Mode_Name(*mode).text());
+		if (!listed || mode->AreAIPlayersAllowed()) {
+			int item = SendMessage(list, OD_ADDSTRINGW, 0, (LPARAM)Game_Mode_Name(*mode).text());
 			if (Game_Mode_ID(*mode) == id)
 				SendMessage(list, LB_SETCURSEL, item, 0);
 			SendMessage(list, LB_SETITEMDATA, item, (LPARAM)mode);
@@ -221,50 +224,50 @@ void __fastcall Fill_Game_Mode_List(HWND list, int id)
 }
 
 // FUNCTION: GAMEMD 0x005D62C0
-bool MultiplayerGameMode::vt_entry_10(void)
+bool MultiplayerGameMode::ApplyModeDefaults(void)
 {
 	for (int i = 0; i < Session.Players.Count(); i++) {
-		if (Session.Players[i]->Get_Country() == -3) {
-			Session.Players[i]->Slot.SpectatorFlag = -1;
+		if (Session.Players[i]->Get_Country() == LOBBY_OBSERVER) {
+			Session.Players[i]->Slot.ModeTeamIndex = MODE_TEAM_OBSERVER;
 		} else {
-			Session.Players[i]->Slot.SpectatorFlag = i;
+			Session.Players[i]->Slot.ModeTeamIndex = i;
 		}
 	}
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005D6310
-bool MultiplayerGameMode::vt_entry_14(WideWstring * message)
+bool MultiplayerGameMode::CheckStartConditions(WideWstring * message)
 {
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005D6320
-bool MultiplayerGameMode::vt_entry_60(void)
+bool MultiplayerGameMode::SendCampaignOptions(void)
 {
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005D6330
-bool MultiplayerGameMode::vt_entry_64(void)
+bool MultiplayerGameMode::SendCampaignAISettings(void)
 {
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005D6340
-bool MultiplayerGameMode::vt_entry_18(void)
+bool MultiplayerGameMode::ApplyMapSelection(void)
 {
 	return(true);
 }
 
 // FUNCTION: GAMEMD 0x005D6350
-bool MultiplayerGameMode::IsAIAllowed(void)
+bool MultiplayerGameMode::AreRandomMapsAllowed(void)
 {
-	return(AIAllowed);
+	return(RandomMapsAllowed);
 }
 
 // FUNCTION: GAMEMD 0x005D6360
-bool MultiplayerGameMode::vt_entry_40(void)
+bool MultiplayerGameMode::AreAIPlayersAllowed(void)
 {
 	return(false);
 }
@@ -277,9 +280,9 @@ int MultiplayerGameMode::FirstValidMapIndex(void)
 		MultiMission * map = Session.Scenarios[i];
 		bool valid;
 		if (map->Is_Random_Map()) {
-			valid = IsAIAllowed();
+			valid = AreRandomMapsAllowed();
 		} else {
-			if (!map->Get_Official() && FUN_0077D940()) {
+			if (!map->Get_Official() && Is_Current_Channel_Tournament()) {
 				continue;
 			}
 			valid = map->Supports_Game_Mode(MapFilter);
@@ -295,9 +298,9 @@ int MultiplayerGameMode::FirstValidMapIndex(void)
 bool MultiplayerGameMode::IsMapAllowed(MultiMission const * map)
 {
 	if (map->Is_Random_Map()) {
-		return(IsAIAllowed());
+		return(AreRandomMapsAllowed());
 	}
-	if (!map->Get_Official() && FUN_0077D940()) {
+	if (!map->Get_Official() && Is_Current_Channel_Tournament()) {
 		return(false);
 	}
 	return(map->Supports_Game_Mode(MapFilter));
@@ -318,7 +321,7 @@ int MultiplayerGameMode::RandomAICountryIndex(void)
 // FUNCTION: GAMEMD 0x005D6450
 void MultiplayerGameMode::PopulateTeamDropdown(HWND hwnd, DynamicVectorClass<MultiplayerTeam *> * teams, MultiplayerTeam * team)
 {
-	FUN_00623840(hwnd);
+	Clear_ComboBox(hwnd);
 	for (int i = 0; i < teams->Count(); i++) {
 		MultiplayerTeam * entry = (*teams)[i];
 		int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)entry);
@@ -335,7 +338,7 @@ void MultiplayerGameMode::DrawTeamDropdown(HWND hwnd, DynamicVectorClass<MultiMi
 	SendMessage(hwnd, LB_RESETCONTENT, 0, 0);
 	for (int i = 0; i < maps->Count(); i++) {
 		MultiMission const * entry = (*maps)[i];
-		int item = SendMessage(hwnd, 0x4CD, 0, (LPARAM)entry);
+		int item = SendMessage(hwnd, OD_ADDSTRINGW, 0, (LPARAM)entry);
 		if (entry == map) {
 			SendMessage(hwnd, LB_SETCURSEL, item, 0);
 		}
@@ -346,11 +349,11 @@ void MultiplayerGameMode::DrawTeamDropdown(HWND hwnd, DynamicVectorClass<MultiMi
 // FUNCTION: GAMEMD 0x005D6540
 void MultiplayerGameMode::PopulateTeamDropdownForPlayer(HWND hwnd, int index)
 {
-	FUN_00623840(hwnd);
-	FUN_005D6750();
+	Clear_ComboBox(hwnd);
+	Clear_Teams();
 	CreateMPTeams(&MPTeams);
 	if (index >= 0 && index < Session.Players.Count()) {
-		int slot = Session.Players[index]->Slot.SpectatorFlag;
+		int slot = Session.Players[index]->Slot.ModeTeamIndex;
 		for (int i = 0; i < MPTeams.Count(); i++) {
 			MultiplayerTeam * entry = MPTeams[i];
 			int item = SendMessage(hwnd, CB_ADDSTRING, 0, (LPARAM)entry->Title.text());
@@ -363,10 +366,10 @@ void MultiplayerGameMode::PopulateTeamDropdownForPlayer(HWND hwnd, int index)
 }
 
 // FUNCTION: GAMEMD 0x005D6620
-MultiplayerTeam * MultiplayerGameMode::FUN_005D6620(int index)
+MultiplayerTeam * MultiplayerGameMode::GetTeam(int index)
 {
 	if (MPTeams.Count() < 3) {
-		FUN_005D6750();
+		Clear_Teams();
 		CreateMPTeams(&MPTeams);
 	}
 	for (int i = 0; i < MPTeams.Count(); i++) {
@@ -388,7 +391,7 @@ void MultiplayerGameMode::CreateMPTeams(DynamicVectorClass<MultiplayerTeam *> * 
 }
 
 // FUNCTION: GAMEMD 0x005D6750
-void MultiplayerGameMode::FUN_005D6750(void)
+void MultiplayerGameMode::Clear_Teams(void)
 {
 	for (int i = 0; i < MPTeams.Count(); i++) {
 		delete MPTeams[i];
@@ -404,7 +407,7 @@ bool MultiplayerGameMode::UnfixAlliances(void)
 }
 
 // FUNCTION: GAMEMD 0x005D67A0
-bool MultiplayerGameMode::vt_entry_1C(unsigned a)
+bool MultiplayerGameMode::IsCountryAllowed(unsigned country)
 {
 	return(true);
 }
@@ -428,7 +431,7 @@ static inline bool Is_Observer(HouseClass * house)
 	if (house != NULL) {
 		for (int k = 0; k < Session.Players.Count(); k++) {
 			if (house->Is_Human_Player() && wcscmp(house->UIName, Session.Players[k]->Name) == 0) {
-				return(Session.Players[k]->Slot.SpectatorFlag == -1);
+				return(Session.Players[k]->Slot.ModeTeamIndex == MODE_TEAM_OBSERVER);
 			}
 		}
 	}
@@ -443,13 +446,13 @@ Cell * MultiplayerGameMode::AssignStartingPositionsToHouse(Cell * result, int ho
 		i++;
 	}
 	if (i == coords->Count()) {
-		DAT_00ABFDD4 = false;
-		DAT_00ABFDD5 = false;
+		ObserverStartAssigned = false;
+		ObserverStartShared = false;
 		if (Is_Observer(Houses[house])) {
 			i = Scen->RandomNumber(0, coords->Count() - 1);
-			satisfied[i] = 1;
+			satisfied[i] = true;
 			Scen->HouseIndices[i] = house;
-			DAT_00ABFDD4 = true;
+			ObserverStartAssigned = true;
 			DebugString("Observer observing random cell: %d (%d,%d)\n", i, (*coords)[i].X, (*coords)[i].Y);
 			*result = (*coords)[i];
 			return(result);
@@ -461,15 +464,15 @@ Cell * MultiplayerGameMode::AssignStartingPositionsToHouse(Cell * result, int ho
 		*result = (*coords)[i];
 		return(result);
 	}
-	if (DAT_00ABFDD4 && !DAT_00ABFDD5) {
-		DAT_00ABFDD5 = true;
+	if (ObserverStartAssigned && !ObserverStartShared) {
+		ObserverStartShared = true;
 		Scen->HouseIndices[i] = house;
 		*result = (*coords)[i];
 		return(result);
 	}
 	if (Is_Observer(Houses[house])) {
-		DAT_00ABFDD5 = true;
-		DAT_00ABFDD4 = true;
+		ObserverStartShared = true;
+		ObserverStartAssigned = true;
 		DebugString("Observer Observing cell: %d (%d,%d)\n", i, (*coords)[i].X, (*coords)[i].Y);
 		*result = (*coords)[i];
 		return(result);
@@ -505,7 +508,7 @@ bool MultiplayerGameMode::StartingPositionsToHouseBaseCells(char unused)
 		HouseClass * house = Houses[i];
 		if (!house->Class->IsMultiplayPassive) {
 			int point = house->StartingPoint;
-			if (point != -2) {
+			if (point != LOBBY_RANDOM) {
 				house->Set_Base_Spawn_Cell(cells[point]);
 				Scen->HouseIndices[point] = i;
 			}
@@ -515,11 +518,11 @@ bool MultiplayerGameMode::StartingPositionsToHouseBaseCells(char unused)
 }
 
 // FUNCTION: GAMEMD 0x005D6C70
-bool MultiplayerGameMode::StartingPositionsToHouseBaseCells2(bool arg)
+bool MultiplayerGameMode::Assign_Start_Positions(bool official)
 {
-	DynamicVectorClass<Cell> cells = Build_Start_Waypoint_List(arg);
+	DynamicVectorClass<Cell> cells = Build_Start_Waypoint_List(official);
 	unsigned char used[16];
-	for (int slot = 0; slot < 16; slot++) {
+	for (int slot = 0; slot < ARRAY_SIZE(Scen->HouseIndices); slot++) {
 		if (Scen->HouseIndices[slot] == -1) {
 			used[slot] = 0;
 		} else {
@@ -532,7 +535,7 @@ bool MultiplayerGameMode::StartingPositionsToHouseBaseCells2(bool arg)
 		if (!type->IsMultiplayPassive) {
 			bool found = false;
 			int point = -1;
-			for (int j = 0; j < 16; j++) {
+			for (int j = 0; j < ARRAY_SIZE(Scen->HouseIndices); j++) {
 				if (Scen->HouseIndices[j] == i) {
 					found = true;
 					point = j;
@@ -612,7 +615,7 @@ bool MultiplayerGameMode::Create_Starting_Objects(void)
 	return(true);
 }
 
-int __fastcall Scan_Place_Object(ObjectClass * object, Cell const & cell, int flag);
+int __fastcall Scan_Place_Object(ObjectClass * object, Cell const & cell, int start);
 
 // FUNCTION: GAMEMD 0x005D7030
 bool MultiplayerGameMode::SpawnBaseUnits(HouseClass * house, unsigned unused)
@@ -624,7 +627,7 @@ bool MultiplayerGameMode::SpawnBaseUnits(HouseClass * house, unsigned unused)
 	if (type != NULL) {
 		UnitClass * unit = new UnitClass(type, house);
 		if (unit != NULL) {
-			if (unit->Unlimbo(house->FUN_0050DF30())) {
+			if (unit->Unlimbo(house->Center_Of_Base())) {
 				return(true);
 			}
 			if (Scan_Place_Object(unit, house->Get_Base_Center(), 1)) {
@@ -698,7 +701,7 @@ bool MultiplayerGameMode::AllyTeams(void)
 	for (int i = 0; i < Houses.Count(); i++) {
 		HouseClass * house = Houses[i];
 		if (!house->Class->IsMultiplayPassive) {
-			if (House_Team(i) != -2 && House_Team(i) != -1) {
+			if (House_Team(i) != LOBBY_RANDOM && House_Team(i) != -1) {
 				for (int j = i + 1; j < Houses.Count(); j++) {
 					HouseClass * other = Houses[j];
 					if (!other->Class->IsMultiplayPassive && House_Team(i) == House_Team(j)) {
@@ -719,7 +722,7 @@ int __stdcall House_Team(int index)
 }
 
 // FUNCTION: GAMEMD 0x005D7570
-bool MultiplayerGameMode::vt_entry_8C(void)
+bool MultiplayerGameMode::OnGameStart(void)
 {
 	return(true);
 }
@@ -780,14 +783,14 @@ void __fastcall Read_Game_Modes(Wstring const & section, MultiplayerGameMode::In
 				value.getToken(pos, ",", ai);
 				ai.trimLeading(" ");
 				Trim_Trailing(ai);
-				bool aiallowed = true;
+				bool randommapsallowed = true;
 				if (ai.length() > 0) {
-					aiallowed = stricmp(ai.get(), "false") != 0;
+					randommapsallowed = stricmp(ai.get(), "false") != 0;
 				}
 
 				if (title.length() <= 0 || inifile.length() <= 0 || mapfilter.length() <= 0) continue;
 
-				MultiplayerGameMode * mode = init.Allocate(title, tooltip, inifile, mapfilter, aiallowed, index);
+				MultiplayerGameMode * mode = init.Allocate(title, tooltip, inifile, mapfilter, randommapsallowed, index);
 				int at;
 				for (at = 0; at < Game_Modes().Count(); at++) {
 					if (Game_Modes()[at]->MPModeIndex > mode->MPModeIndex) {
@@ -818,9 +821,9 @@ template<class Mode>
 class MultiplayerGameMode::Initializer : public MultiplayerGameMode::InitializerBase
 {
 	public:
-		virtual MultiplayerGameMode * Allocate(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool aiallowed, int modeindex)
+		virtual MultiplayerGameMode * Allocate(WideWstring const & title, WideWstring const & tooltip, Wstring const & inifile, Wstring const & mapfilter, bool randommapsallowed, int modeindex)
 		{
-			return new Mode(title, tooltip, inifile, mapfilter, aiallowed, modeindex);
+			return new Mode(title, tooltip, inifile, mapfilter, randommapsallowed, modeindex);
 		}
 };
 

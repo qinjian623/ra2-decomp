@@ -105,7 +105,7 @@ Every compile counts as a check, including those your own scripts run.
   C and the TibSun archive has no equivalent.
 - Name callees and globals as `tools/ctx.py` names them (YRpp or TibSun names); an
   unnamed one is `FUN_<ADDR>` / `DAT_<ADDR>`. `data/symbols.csv` labels several one-line
-  UI functions `UI::GetResource`; 0x00622B50 is `UI::StandardWndProc`.
+  UI functions `UI::GetResource`; 0x00622B50 is `OwnerDraw::Default_Dialog_Proc`.
 - Declare each callee with the calling convention the disassembly shows. A member
   function is thiscall already; writing `__thiscall` is error C4234. A free or static
   function is `__fastcall` by default under /Gr (first two arguments in ECX and EDX), so
@@ -510,10 +510,10 @@ Each entry: what the diff showed, then the source change that fixed it.
 - A file-local helper whose body is a real function in the exe (a callback): define that
   function under its own marker and call it; VC6 inlines it where the original does (0x00610570).
 - A function matched with a callee's body written out cannot be inlined into its own
-  callers: call the callee (FUN_006A6820 calls SetTab, which StripClass::Recalc inlines).
+  callers: call the callee (Update_Column_Availability calls SetTab, which StripClass::Recalc inlines).
 - A callee inlined or called the opposite way to the exe, next to code that duplicates a
   real function's body: the source holds a hand-expanded copy; call the function
-  (Discharged's StopPreclickAnim, Logout_WOnline's FUN_00792EC0, the scheme table's Release).
+  (Discharged's Recharge, Logout_WOnline's FUN_00792EC0, the scheme table's Release).
 - A few inline sites short inside one function: a file-local helper holding TibSun's own
   expression for code the function repeats at two sites supplies them, and an equal-code
   spelling from YR's matched siblings supplies the last (Nearing_Target's `_Distance` and
@@ -591,7 +591,7 @@ Each entry: what the diff showed, then the source change that fixed it.
 - A class's RTTI also names its real base: LoadProgressMgr derives from INoticeSink, which
   retired a stand-in callback class that only matched through a cast.
 - A call kept out of line only by a declared, never-defined overload (a `User const *`
-  copy of wonline's FUN_0077D4C0) is a stand-in: bank the function.
+  copy of wonline's Is_User_Shown) is a stand-in: bank the function.
 - `return (a && b);` in a bool function gives `mov eax,1` / `xor eax,eax`; `if` with
   `return 1;` and `return 0;` gives `mov al,1` (MPUnholyAllianceClass::vt_entry_14).
 - YRpp's enum values can be wrong for 1.001 (ACTION_REPAIR is 10, EATEN 11): prove an enum
@@ -614,7 +614,7 @@ Each entry: what the diff showed, then the source change that fixed it.
   nothing. Case bodies in a switch are laid out group by group (each run of case values VC6
   dispatches together, in ascending value order) and in source order within a group. Moving
   whole groups is a free way to change which call sites get inlined (WOL_Main_Dialog_Proc's
-  growVector, inlined only at the last request site, 0x0078AC10; ListBoxHandler 0x00618D40);
+  growVector, inlined only at the last request site, 0x0078AC10; ListBoxCtrlProc 0x00618D40);
   moving a case within its group moves its code.
 - An unnamed `seg_` range that opens with a header run is a module of its own: it lands in
   `src/<previous module>2.cpp` (3 for a second such range), a provisional name that keeps the
@@ -730,9 +730,20 @@ Each entry: what the diff showed, then the source change that fixed it.
   flips, keep the old name.
 - A rename that overloads a name already declared is not weight-neutral either: renaming
   AudioController::FUN_00406310 to GetEventType in audioctl.h flipped five functions
-  (RulesClass::General, WinMain, DefaultHandler, Print_CRCs, OnChannelJoin). Renaming a
+  (RulesClass::General, WinMain, CtrlProc, Print_CRCs, OnChannelJoin). Renaming a
   `.bss` global can move `.bss` order (CustomSeed flipped Init_Secondary_Mixfiles). Check
   every function in each including file after either, or skip the rename.
+- A rename can leave every function matching and still change the rebuilt file. The
+  sources in `RETAIL_CODEVIEW_SOURCES` (`tools/exelink/build.py`) are built with debug
+  data that stores field names, so one new field name can flip a `??_R3` attribute bit.
+  check.py builds without that data and does not show it. After renaming anything in a
+  header, relink and compare the CD hash; if it differs, try another clear name or keep
+  the old one.
+- A macro added to a widely included header can leave every function matching and still
+  flip `??_R3` attribute bits, and one more enumerator can flip register ties in unrelated
+  files. Keep an archive enum's number of entries, put further values in
+  `include/ra2enums.h`, include that only where they are used, then relink and compare the
+  CD hash.
 - Print_CRCs 0x0064DEA0 and RulesClass::General 0x0066D530 follow the number of
   declarations in the file, not their names or positions. A new member in house.h goes in
   one-for-one for an unused declaration of the same kind (a `void X(void)` for a

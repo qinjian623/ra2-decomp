@@ -38,7 +38,7 @@ bool has_strings(const Window& c)
     return !owner_draw(c) || (c.style & (c.combo() ? CBS_HASSTRINGS : LBS_HASSTRINGS));
 }
 
-// OwnerDraw::ListBoxHandler keeps its own selection and first visible row.
+// OwnerDraw::ListBoxCtrlProc keeps its own selection and first visible row.
 // It handles clicks directly, but forwards keys and the wheel to list_proc.
 bool engine_list(const Window& c)
 {
@@ -73,7 +73,7 @@ int select(Window& c, int index, bool user = false)
     if (index != -1 && !c.has_item(index)) return -1;
     if (user && !c.combo() && (c.style & LBS_NOSEL)) return -1;
     if (user && engine_combo(c)) {
-        // ComboBoxHandler has its own current row. It forwards CB_SETCURSEL
+        // ComboBoxCtrlProc has its own current row. It forwards CB_SETCURSEL
         // here as a programmatic change and leaves notification to the caller.
         if (selection(c) != index) {
             SendMessageA(c.handle, CB_SETCURSEL, index, 0);
@@ -224,7 +224,7 @@ LRESULT column_message(Window& c, UINT msg, WPARAM w, LPARAM l)
 }
 } // namespace
 
-// ListBoxHandler stores the original label in a private WinNode and calls
+// ListBoxCtrlProc stores the original label in a private WinNode and calls
 // the standard control with a lossy single-byte copy. Retain the display
 // label while the original argument is still available. Never change
 // LB_GETITEMDATA or the narrow strings that the game uses internally.

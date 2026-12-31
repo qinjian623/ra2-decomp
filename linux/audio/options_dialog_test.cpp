@@ -18,14 +18,14 @@
 
 extern bool WindowedMode;
 extern KeyboardClass* Keyboard;
-extern int DAT_00B1D4C8;
+extern int EVAIndex;
 extern void Set_EVA_Index(int);
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-void RegisterComboDropAndNewEditClasses();
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+void Register_Control_Classes();
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 #define CHECK(expr) do { if (!(expr)) { \
     std::fprintf(stderr, "%s:%d: %s (SDL: %s)\n", __FILE__, __LINE__, #expr, SDL_GetError()); \
@@ -41,7 +41,7 @@ constexpr int repeat = 1332, stop = 1333, speech = 1334;
 struct Dialog {
     OptionsDialog options;
     int result = -1;
-    HWND window = UI::BeginDialog(OptionsDialog::resource, OptionsDialog::process, 0);
+    HWND window = OwnerDraw::Begin_Dialog(OptionsDialog::resource, OptionsDialog::process, 0);
 
     Dialog()
     {
@@ -51,7 +51,7 @@ struct Dialog {
         OwnerDraw::Display_Dialog(window);
         CHECK(ra2::window::repaint());
     }
-    ~Dialog() { UI::EndDialog(window); }
+    ~Dialog() { OwnerDraw::End_Dialog(window); }
 
     HWND item(int id) const { return GetDlgItem(window, id); }
     bool enabled(int id) const { return IsWindowEnabled(item(id)); }
@@ -135,16 +135,16 @@ void preview(Dialog& dialog, Library& audio)
     CHECK(dialog.value(list, LB_GETCOUNT) == 3);
     Set_EVA_Index(1);
     dialog.click(play);
-    CHECK(audio.playing(Kind::voice) && DAT_00B1D4C8 == 0);
+    CHECK(audio.playing(Kind::voice) && EVAIndex == 0);
     dialog.click(stop);
-    CHECK(!audio.playing(Kind::voice) && !dialog.enabled(stop) && DAT_00B1D4C8 == 1);
+    CHECK(!audio.playing(Kind::voice) && !dialog.enabled(stop) && EVAIndex == 1);
     dialog.click(play);
     end = SDL_GetTicks() + 6000;
     while (dialog.enabled(stop) && SDL_GetTicks() < end) {
         SDL_Delay(8);
         dialog.pump();
     }
-    CHECK(!audio.playing(Kind::voice) && !dialog.enabled(stop) && DAT_00B1D4C8 == 1);
+    CHECK(!audio.playing(Kind::voice) && !dialog.enabled(stop) && EVAIndex == 1);
     Set_EVA_Index(0);
     dialog.click(OptionsDialog::sound);
     CHECK(dialog.value(list, LB_GETCOUNT) == 2);
@@ -164,7 +164,7 @@ void exercise(bool full, bool classic)
         dialog.check_label(0, "Allied / ClassicEVA");
         dialog.check_label(1, "Russian / ClassicEVA");
         dialog.key(list, SDL_SCANCODE_RETURN);
-        CHECK(audio.playing(Kind::voice) && DAT_00B1D4C8 == 0);
+        CHECK(audio.playing(Kind::voice) && EVAIndex == 0);
         dialog.click(OptionsDialog::sound);
         CHECK(!audio.playing(Kind::voice) && dialog.value(list, LB_GETCOUNT) == 1);
         dialog.check_label(0, "ClassicFX");
@@ -238,7 +238,7 @@ int main(int argc, char** argv)
     WindowedMode = GameInFocus = true;
     Create_Main_Window(ProgramInstance, SW_SHOWNORMAL, 800, 600);
     CHECK(MainWindow);
-    UI::RegisterComboDropAndNewEditClasses();
+    OwnerDraw::Register_Control_Classes();
     const bool full = std::strcmp(argv[1], "full") == 0;
     if (full) CHECK(StringTable::LoadFile("local.str"));
     exercise(full, !std::strcmp(argv[1], "old-both"));

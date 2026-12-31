@@ -50,9 +50,10 @@
 // _$E38
 // SYNTHETIC: GAMEMD 0x004C1D70 SYMBOL
 // _$E42
-DynamicVectorClass<EBolt *> EBoltArray;
+DynamicVectorClass<EBolt *> ActiveBoltList;
 
 #include "ccrand.h"
+#include "color.hh"
 
 // SYNTHETIC: GAMEMD 0x004C1D90 SYMBOL
 // _$E95
@@ -62,7 +63,7 @@ DynamicVectorClass<EBolt *> EBoltArray;
 EBolt::EBolt(void)
 {
 	Point1 = Coord(0, 0, 0);
-	unknown_18 = 0;
+	ZAdjust = 0;
 	Lifetime = 0x10000;
 	AlternateColor = false;
 	Random = 0;
@@ -81,7 +82,7 @@ void EBolt::ClearOwner(void)
 }
 
 // FUNCTION: GAMEMD 0x004C1E70
-void __stdcall FUN_004C1E70(Coord start, Coord end, int color, int start_depth, int end_depth)
+void __stdcall Draw_Bolt_Line(Coord start, Coord end, int color, int start_depth, int end_depth)
 {
 	Point2D p1;
 	Point2D p2;
@@ -117,17 +118,17 @@ void EBolt::Draw_Bolt(Coord start, Coord end, int color)
 	if (length != 0) {
 		int threshold = (length * 102) >> 8;
 		int deviation = (length * 23) >> 8;
-		int start_z = unknown_18;
+		int start_z = ZAdjust;
 		BoltSegment * seg = stack;
 		int end_z = 0;
-		for (int i = 0; i < 3; i++) {
+		for (int i = 0; i < ARRAY_SIZE(starts); i++) {
 			starts[i] = start;
 			ends[i] = end;
 		}
 
 		for (;;) {
 			if (length > 64 && depth < 8) {
-				for (int j = 0; j < 3; j++) {
+				for (int j = 0; j < ARRAY_SIZE(mids); j++) {
 					mids[j].X = (starts[j].X + ends[j].X) >> 1;
 					mids[j].Y = (starts[j].Y + ends[j].Y) >> 1;
 					mids[j].Z = (starts[j].Z + ends[j].Z) >> 1;
@@ -135,11 +136,11 @@ void EBolt::Draw_Bolt(Coord start, Coord end, int color)
 				if (first) {
 					first = false;
 					double dev = deviation;
-					for (int k = 0; k < 6; k++) {
+					for (int k = 0; k < ARRAY_SIZE(offsets); k++) {
 						offsets[k] = fastmath::sin(Random * M_PI / (k + 7)) * dev;
 					}
 					int zoff = (offsets[2] + offsets[4] + deviation * 2) >> 1;
-					for (int m = 0; m < 3; m++) {
+					for (int m = 0; m < ARRAY_SIZE(mids); m++) {
 						mids[m].X += offsets[0] + offsets[3];
 						mids[m].Y += offsets[1] + offsets[5];
 						mids[m].Z += zoff;
@@ -155,13 +156,13 @@ void EBolt::Draw_Bolt(Coord start, Coord end, int color)
 					mids[0].Z += Sim_Random_Pick(-deviation, deviation);
 				}
 				if (length > threshold) {
-					for (int n = 1; n < 3; n++) {
+					for (int n = 1; n < ARRAY_SIZE(mids); n++) {
 						mids[n].X = mids[0].X + (Sim_Random_Pick(-deviation, deviation) >> 1);
 						mids[n].Y = mids[0].Y + (Sim_Random_Pick(-deviation, deviation) >> 1);
 						mids[n].Z = mids[0].Z + (Sim_Random_Pick(-deviation, deviation) >> 1);
 					}
 				} else {
-					for (int n2 = 1; n2 < 3; n2++) {
+					for (int n2 = 1; n2 < ARRAY_SIZE(mids); n2++) {
 						mids[n2].X += Sim_Random_Pick(-deviation, deviation);
 						mids[n2].Y += Sim_Random_Pick(-deviation, deviation);
 						mids[n2].Z += Sim_Random_Pick(-deviation, deviation);
@@ -170,7 +171,7 @@ void EBolt::Draw_Bolt(Coord start, Coord end, int color)
 				length >>= 1;
 				deviation >>= 1;
 				int mid_z = (end_z + start_z) >> 1;
-				for (int p = 0; p < 3; p++) {
+				for (int p = 0; p < ARRAY_SIZE(seg->Start); p++) {
 					seg->Start[p] = mids[p];
 					seg->End[p] = ends[p];
 				}
@@ -183,9 +184,9 @@ void EBolt::Draw_Bolt(Coord start, Coord end, int color)
 				memcpy(ends, mids, sizeof(ends));
 				end_z = mid_z;
 			} else {
-				FUN_004C1E70(starts[1], ends[1], color, start_z, end_z);
-				FUN_004C1E70(starts[2], ends[2], color, start_z, end_z);
-				FUN_004C1E70(starts[0], ends[0], 15, start_z, end_z);
+				Draw_Bolt_Line(starts[1], ends[1], color, start_z, end_z);
+				Draw_Bolt_Line(starts[2], ends[2], color, start_z, end_z);
+				Draw_Bolt_Line(starts[0], ends[0], WHITE, start_z, end_z);
 				if (--depth < 0) break;
 				seg--;
 				memcpy(ends, seg->End, sizeof(ends));
@@ -208,7 +209,7 @@ void EBolt::Draw(void)
 		TacticalMap->Coord_To_Pixel(Point1, p1);
 		TacticalMap->Coord_To_Pixel(Point2, p2);
 		if (Clip_Line_To_Rect(p1, p2, TacticalRect)) {
-			Draw_Bolt(Point1, Point2, AlternateColor ? 5 : 10);
+			Draw_Bolt(Point1, Point2, AlternateColor ? YELLOW : LTBLUE);
 		}
 		Random++;
 	}
@@ -216,10 +217,10 @@ void EBolt::Draw(void)
 }
 
 // FUNCTION: GAMEMD 0x004C2830
-void EBolt::FUN_004C2830(void)
+void EBolt::Update_All_Bolts(void)
 {
-	for (int i = EBoltArray.Count() - 1; i >= 0; i--) {
-		EBolt * bolt = EBoltArray[i];
+	for (int i = ActiveBoltList.Count() - 1; i >= 0; i--) {
+		EBolt * bolt = ActiveBoltList[i];
 		if (bolt->Owner != NULL) {
 			Coord source = bolt->Owner->Fire_Coord(bolt->WeaponSlot, Coord(0, 0, 0));
 			if (source != COORD_NONE) {
@@ -228,19 +229,19 @@ void EBolt::FUN_004C2830(void)
 		}
 		bolt->Draw();
 		if (bolt->Lifetime == 0) {
-			EBoltArray.Delete(bolt);
+			ActiveBoltList.Delete(bolt);
 			delete bolt;
 		}
 	}
 }
 
 // FUNCTION: GAMEMD 0x004C29E0
-void __fastcall FUN_004C29E0(void)
+void __fastcall Delete_All_Bolts(void)
 {
-	for (int i = 0; i < EBoltArray.Count(); i++) {
-		delete EBoltArray[i];
+	for (int i = 0; i < ActiveBoltList.Count(); i++) {
+		delete ActiveBoltList[i];
 	}
-	EBoltArray.Clear();
+	ActiveBoltList.Clear();
 }
 
 // FUNCTION: GAMEMD 0x004C2A60
@@ -248,9 +249,9 @@ void EBolt::Fire(Coord start, Coord end, int zadjust)
 {
 	Point1 = start;
 	Point2 = end;
-	unknown_18 = zadjust;
+	ZAdjust = zadjust;
 	Random = NonCriticalRandomNumber(0, 0x100);
-	EBoltArray.Add(this);
+	ActiveBoltList.Add(this);
 	new ParticleSystemClass(Rule->DefaultSparkSystem, end, NULL, NULL, COORD_NONE, NULL);
 }
 

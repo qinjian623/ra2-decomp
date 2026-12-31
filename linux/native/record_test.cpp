@@ -26,7 +26,7 @@
 #include "queue.h"
 #include "crc.h"
 
-extern bool DAT_00A8EDDC; // -SPEEDCONTROL
+extern bool SpeedControlEnabled; // -SPEEDCONTROL
 bool Save_Recording_Values(CCFileClass &);
 bool Load_Recording_Values(CCFileClass &);
 
@@ -40,7 +40,7 @@ struct Mission {
     {
         Debug_Map = false;
         Session.Type = GAME_NORMAL;
-        DAT_00A8EDDC = true;
+        SpeedControlEnabled = true;
         GameActive = true;
     }
     ~Mission()

@@ -618,10 +618,10 @@ struct Controls {
         // surface. Continue the same cursor frame across that seam.
         auto* cursor = static_cast<WWMouseClass*>(MouseCursor);
         if (GameInFocus && cursor && cursor->Is_Captured() && !cursor->Is_Hidden() && cursor->Image && MouseDrawer) {
-            Rect r = cursor->Rect1;
+            Rect r = cursor->SavedRegion;
             r.X -= VisibleRect.Width - span;
             if (r.Is_Valid() && r.X < span && r.X + r.Width > 0) {
-                auto* pixels = cursor->Image->GetPixels(cursor->ImageFrameIndex);
+                auto* pixels = cursor->Image->Get_Data(cursor->ShapeNumber);
                 if (pixels) {
                     BSurface dest(span, height, sizeof(Color), surface);
                     BSurface src(r.Width, r.Height, 1, pixels);

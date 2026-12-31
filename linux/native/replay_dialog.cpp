@@ -20,12 +20,12 @@
 #include "../font/localization.h"
 #include <commctrl.h>
 
-namespace UI {
-HWND BeginDialog(int, DLGPROC, int);
-void EndDialog(HWND);
-int StandardWndProc(HWND, UINT, WPARAM, LPARAM);
+namespace OwnerDraw {
+HWND Begin_Dialog(int, DLGPROC, int);
+void End_Dialog(HWND);
+int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM);
+void Display_Dialog(HWND);
 }
-namespace OwnerDraw { void Display_Dialog(HWND); }
 
 namespace ra2::game {
 namespace {
@@ -153,7 +153,7 @@ struct Dialog {
     int& selected() { return needs_campaign() ? campaign : generated() ? generated_map : map; }
     const char* prompt() const { return needs_campaign() ? "Choose campaign" : "Choose map"; }
 
-    ~Dialog() { if (handle) UI::EndDialog(handle); }
+    ~Dialog() { if (handle) OwnerDraw::End_Dialog(handle); }
 
     void update()
     {
@@ -225,10 +225,10 @@ struct Dialog {
                     d->choosing_map = true;
                     if (!d->populate()) d->result = SetupResult::error;
                 } else d->result = SetupResult::start;
-            } else return UI::StandardWndProc(hwnd,msg,w,l);
+            } else return OwnerDraw::Default_Dialog_Proc(hwnd,msg,w,l);
             return TRUE;
         }
-        return UI::StandardWndProc(hwnd,msg,w,l);
+        return OwnerDraw::Default_Dialog_Proc(hwnd,msg,w,l);
     }
 
     bool open(const std::string& field)
@@ -242,7 +242,7 @@ struct Dialog {
             c.label(34,62,"Replays",paper,4);
             c.box(34,522,552,1,border);
         })) return false;
-        handle = UI::BeginDialog(297,process,0);
+        handle = OwnerDraw::Begin_Dialog(297,process,0);
         if (!handle) return false;
         SetWindowLongPtrA(handle,GWLP_USERDATA,LONG_PTR(this));
         for (int i = 0; i < int(maps.size()); ++i) if (maps[i].path == field) map = i;

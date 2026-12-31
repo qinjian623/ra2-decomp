@@ -34,7 +34,7 @@
 #include <stddef.h>
 #include "stringtable.h"
 
-namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param); }
+namespace OwnerDraw { HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param); }
 
 // SYNTHETIC: GAMEMD 0x005FA0D0 SYMBOL
 // _$E2
@@ -66,6 +66,7 @@ namespace UI { HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param
 // _$E41
 
 #include "movieunlock.h"
+#include "resources/resource_ids.h"
 
 MovieUnlockableInfo MovieUnlockableInfo::Common[] = {
 	{"A00_F00E", "Name:IntroMovie", -1},
@@ -97,7 +98,7 @@ MovieUnlockableInfo MovieUnlockableInfo::Soviet[] = {
 
 char const * const OptionsClass::HotkeyName = "WinHotkeys";
 
-extern CCINIClass RA2MDINI;
+extern CCINIClass ConfigINI;
 extern AudioAttribs * AudioVoiceAttribs;
 extern AudioAttribs * AudioScoreAttribs;
 extern AudioAttribs * AudioSoundAttribs;
@@ -108,16 +109,16 @@ int __fastcall Hotkey_To_Key(int hotkey)
 {
 	int key = hotkey & 0xFF;
 	unsigned int mods = (hotkey >> 8) & 0xFF;
-	if (mods & 4) {
+	if (mods & HOTKEYF_ALT) {
 		key |= KN_ALT_BIT;
 	}
-	if (mods & 2) {
+	if (mods & HOTKEYF_CONTROL) {
 		key |= KN_CTRL_BIT;
 	}
-	if (mods & 1) {
+	if (mods & HOTKEYF_SHIFT) {
 		key |= KN_SHIFT_BIT;
 	}
-	if (mods & 8) {
+	if (mods & HOTKEYF_EXT) {
 		key = 0;
 	}
 	return key;
@@ -128,16 +129,16 @@ int __fastcall Key_To_Hotkey(unsigned short key)
 {
 	int mods = 0;
 	if (key & KN_ALT_BIT) {
-		mods = 4;
+		mods = HOTKEYF_ALT;
 	}
 	if (key & KN_CTRL_BIT) {
-		mods |= 2;
+		mods |= HOTKEYF_CONTROL;
 	}
 	if (key & KN_SHIFT_BIT) {
-		mods |= 1;
+		mods |= HOTKEYF_SHIFT;
 	}
 	if (key & WWKEY_VK_BIT) {
-		mods |= 8;
+		mods |= HOTKEYF_EXT;
 	}
 	return (key & 0xFF) | (mods << 8);
 }
@@ -210,7 +211,7 @@ void OptionsClass::Set_Repeat(bool on)
 void OptionsClass::Set_Score_Volume(float volume, bool feedback)
 {
 	ScoreVolume = MIN(volume, 1.0);
-	AudioLevelSet(&AudioScoreAttribs->VolumeLevel, ScoreVolume * 16384.0f);
+	AudioLevelSet(&AudioScoreAttribs->VolumeLevel, ScoreVolume * AUDIO_VOLUME_MAX);
 	Theme.Set_Volume(ScoreVolume * 255.0);
 	DebugString("ScoreVolume = %f\n", ScoreVolume);
 }
@@ -219,9 +220,9 @@ void OptionsClass::Set_Score_Volume(float volume, bool feedback)
 void OptionsClass::Set_Sound_Volume(float volume, bool feedback)
 {
 	SoundVolume = MIN(volume, 1.0);
-	AudioLevelSet(&AudioSoundAttribs->VolumeLevel, SoundVolume * 16384.0f);
+	AudioLevelSet(&AudioSoundAttribs->VolumeLevel, SoundVolume * AUDIO_VOLUME_MAX);
 	if (feedback) {
-		VocClass::PlayGlobal(Rule->GenericBeep, 1.0f, 0x2000, NULL);
+		VocClass::PlayGlobal(Rule->GenericBeep, 1.0f, AUDIO_PAN_CENTER, NULL);
 	}
 	DebugString("SoundVolume = %f\n", SoundVolume);
 }
@@ -231,9 +232,9 @@ void OptionsClass::Set_Voice_Volume(float volume, bool feedback)
 {
 	VoiceVolume = MIN(volume, 1.0);
 	Set_Speech_Volume(VoiceVolume * 255.0);
-	AudioLevelSet(&AudioVoiceAttribs->VolumeLevel, VoiceVolume * 16384.0f);
+	AudioLevelSet(&AudioVoiceAttribs->VolumeLevel, VoiceVolume * AUDIO_VOLUME_MAX);
 	if (feedback) {
-		VocClass::PlayGlobal(Rule->GenericBeep, VoiceVolume, 0x2000, NULL);
+		VocClass::PlayGlobal(Rule->GenericBeep, VoiceVolume, AUDIO_PAN_CENTER, NULL);
 	}
 	DebugString("VoiceVolume = %f\n", VoiceVolume);
 }
@@ -243,29 +244,29 @@ void OptionsClass::Load_Settings(void)
 {
 	DebugString("--------- Loading SUN.INI settings ---------------\n");
 
-	GameSpeed = RA2MDINI.Get_Int("Options", "GameSpeed", GameSpeed);
+	GameSpeed = ConfigINI.Get_Int("Options", "GameSpeed", GameSpeed);
 	DebugString("GameSpeed = %d\n", GameSpeed);
 
-	Difficulty = RA2MDINI.Get_Int("Options", "Difficulty", Difficulty);
+	Difficulty = ConfigINI.Get_Int("Options", "Difficulty", Difficulty);
 	Difficulty = MIN(Difficulty, 4);
 	Difficulty = MAX(Difficulty, 0);
 	DebugString("Difficulty = %d\n", Difficulty);
 
-	CampDifficulty = RA2MDINI.Get_Int("Options", "CampDifficulty", CampDifficulty);
-	CampDifficulty = MIN(CampDifficulty, 2);
-	CampDifficulty = MAX(CampDifficulty, 0);
+	CampDifficulty = ConfigINI.Get_Int("Options", "CampDifficulty", CampDifficulty);
+	CampDifficulty = MIN(CampDifficulty, DIFF_HARD);
+	CampDifficulty = MAX(CampDifficulty, DIFF_EASY);
 	DebugString("CampDifficulty = %d\n", CampDifficulty);
 
-	ScrollMethod = RA2MDINI.Get_Int("Options", "ScrollMethod", ScrollMethod);
+	ScrollMethod = ConfigINI.Get_Int("Options", "ScrollMethod", ScrollMethod);
 	DebugString("ScrollMethod = %d\n", ScrollMethod);
 
-	ScrollRate = RA2MDINI.Get_Int("Options", "ScrollRate", ScrollRate);
+	ScrollRate = ConfigINI.Get_Int("Options", "ScrollRate", ScrollRate);
 	DebugString("ScrollRate = %d\n", ScrollRate);
 
-	AutoScroll = RA2MDINI.Get_Bool("Options", "AutoScroll", AutoScroll);
+	AutoScroll = ConfigINI.Get_Bool("Options", "AutoScroll", AutoScroll);
 	DebugString("AutoScroll is %s\n", AutoScroll == true ? "ON" : "OFF");
 
-	DetailLevel = RA2MDINI.Get_Int("Options", "DetailLevel", DetailLevel);
+	DetailLevel = ConfigINI.Get_Int("Options", "DetailLevel", DetailLevel);
 	DetailLevel = MIN(DetailLevel, 2);
 	DetailLevel = MAX(DetailLevel, 0);
 	DebugString("DetailLevel = %d\n", DetailLevel);
@@ -273,46 +274,46 @@ void OptionsClass::Load_Settings(void)
 	IsSidebarOnRight = true;
 	DebugString("SideBar on %s\n", IsSidebarOnRight == true ? "RIGHT" : "LEFT");
 
-	SidebarCameoText = RA2MDINI.Get_Bool("Options", "SidebarCameoText", SidebarCameoText);
+	SidebarCameoText = ConfigINI.Get_Bool("Options", "SidebarCameoText", SidebarCameoText);
 	DebugString("Sidebar Text is %s\n", SidebarCameoText == true ? "ON" : "OFF");
 
-	ActionLines = RA2MDINI.Get_Bool("Options", "UnitActionLines", ActionLines);
+	ActionLines = ConfigINI.Get_Bool("Options", "UnitActionLines", ActionLines);
 	DebugString("ActionLines are %s\n", ActionLines == true ? "ON" : "OFF");
 
-	ShowHidden = RA2MDINI.Get_Bool("Options", "ShowHidden", ShowHidden);
+	ShowHidden = ConfigINI.Get_Bool("Options", "ShowHidden", ShowHidden);
 	DebugString("ShowHidden is %s\n", ShowHidden == true ? "ON" : "OFF");
 
-	ToolTips = RA2MDINI.Get_Bool("Options", "ToolTips", ToolTips);
+	ToolTips = ConfigINI.Get_Bool("Options", "ToolTips", ToolTips);
 	DebugString("ToolTips are %s\n", ToolTips == true ? "ON" : "OFF");
 
-	ScreenWidth = RA2MDINI.Get_Int("Video", "ScreenWidth", ScreenWidth);
-	ScreenHeight = RA2MDINI.Get_Int("Video", "ScreenHeight", ScreenHeight);
+	ScreenWidth = ConfigINI.Get_Int("Video", "ScreenWidth", ScreenWidth);
+	ScreenHeight = ConfigINI.Get_Int("Video", "ScreenHeight", ScreenHeight);
 	DebugString("Resolution = %d X %d\n", ScreenWidth, ScreenHeight);
 
-	StretchMovies = RA2MDINI.Get_Bool("Video", "StretchMovies", StretchMovies);
+	StretchMovies = ConfigINI.Get_Bool("Video", "StretchMovies", StretchMovies);
 	StretchMovies = StretchMovies == true && DSurface::AllowStretchBlits == true;
 	DebugString("StretchMovies is %s\n", StretchMovies == true ? "ON" : "OFF");
 
-	AllowHiResModes = RA2MDINI.Get_Bool("Video", "AllowHiResModes", AllowHiResModes);
+	AllowHiResModes = ConfigINI.Get_Bool("Video", "AllowHiResModes", AllowHiResModes);
 	DebugString("AllowHiRes is %s\n", AllowHiResModes == true ? "ON" : "OFF");
 
-	Debug_IngameModeChange = RA2MDINI.Get_Bool("Video", "AllowModeToggle", Debug_IngameModeChange);
+	Debug_IngameModeChange = ConfigINI.Get_Bool("Video", "AllowModeToggle", Debug_IngameModeChange);
 
-	AllowVRAMSidebar = RA2MDINI.Get_Bool("Video", "AllowVRAMSidebar", AllowVRAMSidebar);
+	AllowVRAMSidebar = ConfigINI.Get_Bool("Video", "AllowVRAMSidebar", AllowVRAMSidebar);
 
-	Set_Sound_Volume(RA2MDINI.Get_Float("Audio", "SoundVolume", SoundVolume), false);
-	Set_Voice_Volume(RA2MDINI.Get_Float("Audio", "VoiceVolume", VoiceVolume), false);
-	Set_Score_Volume(RA2MDINI.Get_Float("Audio", "ScoreVolume", ScoreVolume), false);
+	Set_Sound_Volume(ConfigINI.Get_Float("Audio", "SoundVolume", SoundVolume), false);
+	Set_Voice_Volume(ConfigINI.Get_Float("Audio", "VoiceVolume", VoiceVolume), false);
+	Set_Score_Volume(ConfigINI.Get_Float("Audio", "ScoreVolume", ScoreVolume), false);
 
-	Set_Repeat(RA2MDINI.Get_Bool("Audio", "IsScoreRepeat", IsScoreRepeat));
-	Set_Shuffle(RA2MDINI.Get_Bool("Audio", "IsScoreShuffle", IsScoreShuffle));
+	Set_Repeat(ConfigINI.Get_Bool("Audio", "IsScoreRepeat", IsScoreRepeat));
+	Set_Shuffle(ConfigINI.Get_Bool("Audio", "IsScoreShuffle", IsScoreShuffle));
 
-	InGameMusic = RA2MDINI.Get_Bool("Audio", "InGameMusic", InGameMusic);
+	InGameMusic = ConfigINI.Get_Bool("Audio", "InGameMusic", InGameMusic);
 
 	LastUnlockedSovMovie = -1;
 	LastUnlockedAllMovie = -1;
 	wchar_t netid[200];
-	RA2MDINI.Get_UnicodeString("Network", "NetID", L"", netid, 200);
+	ConfigINI.Get_UnicodeString("Network", "NetID", L"", netid, ARRAY_SIZE(netid));
 	if (netid[0] != 0) {
 		for (wchar_t * c = netid; *c; c++) {
 			*c = ~*c;
@@ -336,12 +337,12 @@ void OptionsClass::Load_Settings(void)
 		LastUnlockedAllMovie = -1;
 	}
 
-	SoundLatency = RA2MDINI.Get_Int("Audio", "SoundLatency", SoundLatency);
+	SoundLatency = ConfigINI.Get_Int("Audio", "SoundLatency", SoundLatency);
 	DebugString("Emulated sound card latency default = %d\n", SoundLatency);
 
-	Socket = RA2MDINI.Get_Int("Network", "Socket", Socket);
-	NetCard = RA2MDINI.Get_Int("Network", "NetCard", NetCard);
-	RA2MDINI.Get_String("Network", "DestNet", "", DestNet, sizeof(DestNet));
+	Socket = ConfigINI.Get_Int("Network", "Socket", Socket);
+	NetCard = ConfigINI.Get_Int("Network", "NetCard", NetCard);
+	ConfigINI.Get_String("Network", "DestNet", "", DestNet, sizeof(DestNet));
 
 	DebugString("--------- Complete -------------------------------\n");
 
@@ -357,30 +358,30 @@ void OptionsClass::Save_Settings(void)
 
 	DebugString("Saving game settings\n");
 
-	RA2MDINI.Put_Int("Options", "GameSpeed", GameSpeed);
-	RA2MDINI.Put_Int("Options", "Difficulty", Difficulty);
-	RA2MDINI.Put_Int("Options", "CampDifficulty", CampDifficulty);
-	RA2MDINI.Put_Int("Options", "ScrollMethod", ScrollMethod);
-	RA2MDINI.Put_Int("Options", "ScrollRate", ScrollRate);
-	RA2MDINI.Put_Bool("Options", "AutoScroll", AutoScroll);
-	RA2MDINI.Put_Int("Options", "DetailLevel", DetailLevel);
-	RA2MDINI.Put_Bool("Options", "SidebarCameoText", SidebarCameoText);
-	RA2MDINI.Put_Bool("Options", "UnitActionLines", ActionLines);
-	RA2MDINI.Put_Bool("Options", "ShowHidden", ShowHidden);
-	RA2MDINI.Put_Bool("Options", "ToolTips", ToolTips);
-	RA2MDINI.Put_Int("Video", "ScreenWidth", ScreenWidth);
-	RA2MDINI.Put_Int("Video", "ScreenHeight", ScreenHeight);
-	RA2MDINI.Put_Bool("Video", "StretchMovies", StretchMovies);
-	RA2MDINI.Put_Float("Audio", "SoundVolume", SoundVolume);
-	RA2MDINI.Put_Float("Audio", "VoiceVolume", VoiceVolume);
-	RA2MDINI.Put_Float("Audio", "ScoreVolume", ScoreVolume);
-	RA2MDINI.Put_Bool("Audio", "IsScoreRepeat", IsScoreRepeat);
-	RA2MDINI.Put_Bool("Audio", "IsScoreShuffle", IsScoreShuffle);
-	RA2MDINI.Put_Int("Audio", "SoundLatency", SoundLatency);
-	RA2MDINI.Put_Bool("Audio", "InGameMusic", InGameMusic);
-	RA2MDINI.Put_Int("Network", "Socket", Socket);
-	RA2MDINI.Put_Int("Network", "NetCard", NetCard);
-	RA2MDINI.Put_String("Network", "DestNet", DestNet);
+	ConfigINI.Put_Int("Options", "GameSpeed", GameSpeed);
+	ConfigINI.Put_Int("Options", "Difficulty", Difficulty);
+	ConfigINI.Put_Int("Options", "CampDifficulty", CampDifficulty);
+	ConfigINI.Put_Int("Options", "ScrollMethod", ScrollMethod);
+	ConfigINI.Put_Int("Options", "ScrollRate", ScrollRate);
+	ConfigINI.Put_Bool("Options", "AutoScroll", AutoScroll);
+	ConfigINI.Put_Int("Options", "DetailLevel", DetailLevel);
+	ConfigINI.Put_Bool("Options", "SidebarCameoText", SidebarCameoText);
+	ConfigINI.Put_Bool("Options", "UnitActionLines", ActionLines);
+	ConfigINI.Put_Bool("Options", "ShowHidden", ShowHidden);
+	ConfigINI.Put_Bool("Options", "ToolTips", ToolTips);
+	ConfigINI.Put_Int("Video", "ScreenWidth", ScreenWidth);
+	ConfigINI.Put_Int("Video", "ScreenHeight", ScreenHeight);
+	ConfigINI.Put_Bool("Video", "StretchMovies", StretchMovies);
+	ConfigINI.Put_Float("Audio", "SoundVolume", SoundVolume);
+	ConfigINI.Put_Float("Audio", "VoiceVolume", VoiceVolume);
+	ConfigINI.Put_Float("Audio", "ScoreVolume", ScoreVolume);
+	ConfigINI.Put_Bool("Audio", "IsScoreRepeat", IsScoreRepeat);
+	ConfigINI.Put_Bool("Audio", "IsScoreShuffle", IsScoreShuffle);
+	ConfigINI.Put_Int("Audio", "SoundLatency", SoundLatency);
+	ConfigINI.Put_Bool("Audio", "InGameMusic", InGameMusic);
+	ConfigINI.Put_Int("Network", "Socket", Socket);
+	ConfigINI.Put_Int("Network", "NetCard", NetCard);
+	ConfigINI.Put_String("Network", "DestNet", DestNet);
 
 	wchar_t netid[200];
 	swprintf(netid, L"%d %d", LastUnlockedSovMovie + 1, LastUnlockedAllMovie + 1);
@@ -390,9 +391,9 @@ void OptionsClass::Save_Settings(void)
 			*c = 0xFFFF;
 		}
 	}
-	RA2MDINI.Put_UnicodeString("Network", "NetID", netid);
+	ConfigINI.Put_UnicodeString("Network", "NetID", netid);
 
-	RA2MDINI.Save(file, false);
+	ConfigINI.Save(file, false);
 
 	Setup_Dest_Net();
 }
@@ -477,13 +478,18 @@ int OptionsClass::Normalize_Volume(int volume) const
 	return(volume * SoundVolume);
 }
 
-namespace UI {
-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	void __fastcall GetKeyboardKeyString(unsigned short key, wchar_t * buffer);
+namespace OwnerDraw {
+	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	void __fastcall Build_Hotkey_String(unsigned short key, wchar_t * buffer);
 }
 
 bool __fastcall Command_Allows_Modified_Key(CommandClass const * command, int key);
 bool __fastcall Command_Allows_Key(int key);
+
+#define HKD_FILL_COMMANDS	(WM_USER + 100)
+#define HKD_SHOW_COMMAND	(WM_USER + 101)
+#define HKD_APPLY_HOTKEY	(WM_USER + 102)
+#define HKD_REINIT			(WM_USER + 103)
 
 // FUNCTION: GAMEMD 0x005FB320
 BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
@@ -492,7 +498,7 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 	int * retval;
 	static int current_selection = -1;
 
-	int result = UI::StandardWndProc(window, message, wparam, lparam);
+	int result = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 	if (result) {
 		return(result);
 	}
@@ -500,20 +506,20 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 	retval = (int *)GetWindowLong(window, DWL_USER);
 
 	switch (message) {
-		case 0x466: {
-			HWND list_commands = GetDlgItem(window, 0x4C8);
+		case HKD_APPLY_HOTKEY: {
+			HWND list_commands = GetDlgItem(window, IDC_KEY_COMMANDS);
 			int selection = SendMessage(list_commands, LB_GETCURSEL, 0, 0);
 			if (selection != LB_ERR) {
 				CommandClass const * cmd = (CommandClass const *)SendMessage(list_commands, LB_GETITEMDATA, selection, 0);
-				HWND hotkey = GetDlgItem(window, 0x4CD);
-				int key = Hotkey_To_Key(SendMessage(hotkey, 0x402, 0, 0));
+				HWND hotkey = GetDlgItem(window, IDC_KEY_HOTKEY);
+				int key = Hotkey_To_Key(SendMessage(hotkey, HKM_GETHOTKEY, 0, 0));
 
 				if (!Command_Allows_Modified_Key(cmd, key)) {
-					HWND error = GetDlgItem(window, 0x63D);
-					SendMessage(error, 0x4B2, 0, (LPARAM)StringTable::LoadString("Error:CannotMap", NULL, "D:\\ra2mdpost\\Options.CPP", 0x3EC));
+					HWND error = GetDlgItem(window, IDC_KEY_ERROR);
+					SendMessage(error, OD_SETTEXTW, 0, (LPARAM)StringTable::LoadString("Error:CannotMap", NULL, "D:\\ra2mdpost\\Options.CPP", 0x3EC));
 				} else if (!Command_Allows_Key(key)) {
-					HWND error = GetDlgItem(window, 0x63D);
-					SendMessage(error, 0x4B2, 0, (LPARAM)StringTable::LoadString("Error:CannotRemap", NULL, "D:\\ra2mdpost\\Options.CPP", 0x3F4));
+					HWND error = GetDlgItem(window, IDC_KEY_ERROR);
+					SendMessage(error, OD_SETTEXTW, 0, (LPARAM)StringTable::LoadString("Error:CannotRemap", NULL, "D:\\ra2mdpost\\Options.CPP", 0x3F4));
 					return(TRUE);
 				} else {
 					for (int i = 0; i < HotkeyCommands.Count(); i++) {
@@ -532,28 +538,28 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 			return(TRUE);
 		}
 
-		case 0x467: {
-			HWND cmb_category = GetDlgItem(window, 0x4C7);
+		case HKD_REINIT: {
+			HWND cmb_category = GetDlgItem(window, IDC_KEY_CATEGORY);
 			SendMessage(cmb_category, CB_RESETCONTENT, 0, 0);
 			for (int i = 0; i < AllCommands.Count(); i++) {
 				CommandClass const * cmd = AllCommands[i];
-				if (SendMessage(cmb_category, 0x4BE, 0, (LPARAM)cmd->Get_Category()) == -1) {
-					SendMessage(cmb_category, 0x4C2, 0, (LPARAM)cmd->Get_Category());
+				if (SendMessage(cmb_category, OD_COMBOFINDSTRINGW, 0, (LPARAM)cmd->Get_Category()) == -1) {
+					SendMessage(cmb_category, OD_COMBOADDSTRINGW, 0, (LPARAM)cmd->Get_Category());
 				}
 			}
 			SendMessage(cmb_category, CB_SETCURSEL, 0, 0);
 			current_selection = -1;
-			SendMessage(window, 0x464, 0, 0);
+			SendMessage(window, HKD_FILL_COMMANDS, 0, 0);
 			return(TRUE);
 		}
 
-		case 0x465: {
-			HWND list_commands = GetDlgItem(window, 0x4C8);
+		case HKD_SHOW_COMMAND: {
+			HWND list_commands = GetDlgItem(window, IDC_KEY_COMMANDS);
 			int selection = SendMessage(list_commands, LB_GETCURSEL, 0, 0);
 			if (selection != LB_ERR) {
 				CommandClass const * cmd = (CommandClass const *)SendMessage(list_commands, LB_GETITEMDATA, selection, 0);
-				HWND description = GetDlgItem(window, 0x4CB);
-				SendMessage(description, 0x4B2, 0, (LPARAM)cmd->Get_Description());
+				HWND description = GetDlgItem(window, IDC_KEY_DESCRIPTION);
+				SendMessage(description, OD_SETTEXTW, 0, (LPARAM)cmd->Get_Description());
 
 				int key = 0;
 				for (int i = 0; i < HotkeyCommands.Count(); i++) {
@@ -563,44 +569,44 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 					}
 				}
 
-				HWND key_label = GetDlgItem(window, 0x63C);
-				UI::GetKeyboardKeyString(Key_To_Hotkey(key), buffer);
-				SendMessage(key_label, 0x4B2, 0, (LPARAM)buffer);
+				HWND key_label = GetDlgItem(window, IDC_KEY_CURRENT_SHORTCUT);
+				OwnerDraw::Build_Hotkey_String(Key_To_Hotkey(key), buffer);
+				SendMessage(key_label, OD_SETTEXTW, 0, (LPARAM)buffer);
 
-				HWND hotkey = GetDlgItem(window, 0x4CD);
-				SendMessage(hotkey, 0x401, 0, 0);
+				HWND hotkey = GetDlgItem(window, IDC_KEY_HOTKEY);
+				SendMessage(hotkey, HKM_SETHOTKEY, 0, 0);
 
-				HWND hotkey_name = GetDlgItem(window, 0x63B);
-				SendMessage(hotkey_name, 0x4B2, 0, (LPARAM)L"");
+				HWND hotkey_name = GetDlgItem(window, IDC_KEY_ASSIGNED_TO);
+				SendMessage(hotkey_name, OD_SETTEXTW, 0, (LPARAM)L"");
 				return(TRUE);
 			}
 			return(TRUE);
 		}
 
-		case 0x464: {
-			HWND cmb_category = GetDlgItem(window, 0x4C7);
+		case HKD_FILL_COMMANDS: {
+			HWND cmb_category = GetDlgItem(window, IDC_KEY_CATEGORY);
 			if (SendMessage(cmb_category, CB_GETCURSEL, 0, 0) != current_selection) {
 				current_selection = SendMessage(cmb_category, CB_GETCURSEL, 0, 0);
-				SendMessage(cmb_category, 0x4B3, ARRAY_SIZE(buffer), (LPARAM)buffer);
-				HWND list_commands = GetDlgItem(window, 0x4C8);
+				SendMessage(cmb_category, OD_GETTEXTW, ARRAY_SIZE(buffer), (LPARAM)buffer);
+				HWND list_commands = GetDlgItem(window, IDC_KEY_COMMANDS);
 				SendMessage(list_commands, LB_RESETCONTENT, 0, 0);
 				for (int i = 0; i < AllCommands.Count(); i++) {
 					CommandClass const * cmd = AllCommands[i];
 					if (wcsicmp(cmd->Get_Category(), buffer) == 0) {
-						int index = SendMessage(list_commands, 0x4CD, 0, (LPARAM)cmd->Get_Display_Name());
+						int index = SendMessage(list_commands, OD_ADDSTRINGW, 0, (LPARAM)cmd->Get_Display_Name());
 						if (index != LB_ERR) {
 							SendMessage(list_commands, LB_SETITEMDATA, index, (LPARAM)cmd);
 						}
 					}
 				}
-				HWND description = GetDlgItem(window, 0x4CB);
-				SendMessage(description, 0x4B2, 0, (LPARAM)L"");
-				HWND key_label = GetDlgItem(window, 0x63C);
-				SendMessage(key_label, 0x4B2, 0, (LPARAM)L"");
-				HWND hotkey_name = GetDlgItem(window, 0x63B);
-				SendMessage(hotkey_name, 0x4B2, 0, (LPARAM)L"");
+				HWND description = GetDlgItem(window, IDC_KEY_DESCRIPTION);
+				SendMessage(description, OD_SETTEXTW, 0, (LPARAM)L"");
+				HWND key_label = GetDlgItem(window, IDC_KEY_CURRENT_SHORTCUT);
+				SendMessage(key_label, OD_SETTEXTW, 0, (LPARAM)L"");
+				HWND hotkey_name = GetDlgItem(window, IDC_KEY_ASSIGNED_TO);
+				SendMessage(hotkey_name, OD_SETTEXTW, 0, (LPARAM)L"");
 				SendMessage(hotkey_name, LB_SETCURSEL, 0, 0);
-				SendMessage(window, 0x465, 0, 0);
+				SendMessage(window, HKD_SHOW_COMMAND, 0, 0);
 				return(TRUE);
 			}
 			return(TRUE);
@@ -608,7 +614,7 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 
 		case WM_COMMAND:
 			switch (LOWORD(wparam)) {
-				case 0x686:
+				case IDC_BACK:
 					if (HIWORD(wparam) == BN_CLICKED) {
 						CCINIClass ini;
 						ini.Clear();
@@ -621,7 +627,7 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 
 						RawFileClass file("KeyboardMD.ini");
 						ini.Save(file, false);
-						*retval = 1;
+						*retval = IDOK;
 						return(TRUE);
 					}
 					break;
@@ -634,10 +640,10 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 					}
 					break;
 
-				case 0x4C8:
+				case IDC_KEY_COMMANDS:
 					if (HIWORD(wparam) == LBN_SELCHANGE) {
-						SendMessage(window, 0x465, 0, 0);
-						HWND hotkey = GetDlgItem(window, 0x4CD);
+						SendMessage(window, HKD_SHOW_COMMAND, 0, 0);
+						HWND hotkey = GetDlgItem(window, IDC_KEY_HOTKEY);
 						if (hotkey != NULL) {
 							SetFocus(hotkey);
 							return(TRUE);
@@ -645,34 +651,34 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 					}
 					break;
 
-				case 0x4CF:
-					SendMessage(window, 0x466, 0, 0);
-					SendMessage(window, 0x465, 0, 0);
+				case IDC_KEY_ASSIGN:
+					SendMessage(window, HKD_APPLY_HOTKEY, 0, 0);
+					SendMessage(window, HKD_SHOW_COMMAND, 0, 0);
 					return(TRUE);
 
-				case 0x4D0:
+				case IDC_KEY_RESET_ALL:
 					if (HIWORD(wparam) == BN_CLICKED) {
 						DebugString("Deleting users KEYBOARDMD.INI\n");
 						CCFileClass file("KEYBOARDMD.INI");
 						file.Delete();
 						Init_Hotkeys();
-						SendMessage(window, 0x467, 0, 0);
+						SendMessage(window, HKD_REINIT, 0, 0);
 						return(TRUE);
 					}
 					break;
 
-				case 0x4C7:
+				case IDC_KEY_CATEGORY:
 					if (HIWORD(wparam) == CBN_SELCHANGE) {
-						SendMessage(window, 0x464, 0, 0);
+						SendMessage(window, HKD_FILL_COMMANDS, 0, 0);
 						return(TRUE);
 					}
 					break;
 
-				case 0x4CD:
+				case IDC_KEY_HOTKEY:
 					if (HIWORD(wparam) == EN_CHANGE) {
-						HWND error = GetDlgItem(window, 0x63D);
-						SendMessage(error, 0x4B2, 0, (LPARAM)L"");
-						int key = Hotkey_To_Key(SendMessage((HWND)lparam, 0x402, 0, 0));
+						HWND error = GetDlgItem(window, IDC_KEY_ERROR);
+						SendMessage(error, OD_SETTEXTW, 0, (LPARAM)L"");
+						int key = Hotkey_To_Key(SendMessage((HWND)lparam, HKM_GETHOTKEY, 0, 0));
 						wchar_t const * key_name;
 						if (HotkeyCommands.Is_Present(key)) {
 							key_name = HotkeyCommands[key]->Get_Display_Name();
@@ -682,16 +688,16 @@ BOOL CALLBACK Hotkey_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARA
 						} else {
 							key_name = L"";
 						}
-						HWND hotkey_name = GetDlgItem(window, 0x63B);
-						SendMessage(hotkey_name, 0x4B2, 0, (LPARAM)key_name);
+						HWND hotkey_name = GetDlgItem(window, IDC_KEY_ASSIGNED_TO);
+						SendMessage(hotkey_name, OD_SETTEXTW, 0, (LPARAM)key_name);
 						return(TRUE);
 					}
 					break;
 			}
 			return(TRUE);
 
-		case 0x497:
-			SendMessage(window, 0x467, 0, 0);
+		case OD_SUBCLASSED:
+			SendMessage(window, HKD_REINIT, 0, 0);
 			return(FALSE);
 	}
 
@@ -703,19 +709,19 @@ bool OptionsClass::Hotkey_Dialog(void)
 {
 	int res = -1;
 
-	HWND handle = UI::BeginDialog(163, Hotkey_Dialog_Proc, 0);
+	HWND handle = OwnerDraw::Begin_Dialog(IDD_OPT_KEYBOARD, Hotkey_Dialog_Proc, 0);
 	if (handle != NULL) {
 		SetWindowLong(handle, DWL_USER, (LONG)&res);
 		OwnerDraw::Display_Dialog(handle);
 		while (res < 0) {
-			if (UI::Updated() == true) {
+			if (OwnerDraw::Dialog_Message_Handler() == true) {
 				res = 2;
 			}
 			if (!GameActive) {
 				Title_Screen_Restore();
 			}
 		}
-		UI::EndDialog(handle);
+		OwnerDraw::End_Dialog(handle);
 	}
 	return(true);
 }
@@ -730,25 +736,31 @@ int OptionsClass::Get_Scroll_Method(void) const
 void OptionsClass::Unlock_Movie(char const * name)
 {
 	int index = 0;
+	bool found = false;
 	for (MovieUnlockableInfo * info = MovieUnlockableInfo::Soviet; info->Filename; info++, index++) {
 		if (stricmp(name, info->Filename) == 0) {
-			goto sov_done;
+			found = true;
+			break;
 		}
 	}
-	index = -1;
-sov_done:
+	if (!found) {
+		index = -1;
+	}
 	if (index > LastUnlockedSovMovie) {
 		LastUnlockedSovMovie = index;
 	}
 
 	index = 0;
+	found = false;
 	for (MovieUnlockableInfo * ainfo = MovieUnlockableInfo::Allied; ainfo->Filename; ainfo++, index++) {
 		if (stricmp(name, ainfo->Filename) == 0) {
-			goto all_done;
+			found = true;
+			break;
 		}
 	}
-	index = -1;
-all_done:
+	if (!found) {
+		index = -1;
+	}
 	if (index > LastUnlockedAllMovie) {
 		LastUnlockedAllMovie = index;
 	}
@@ -758,9 +770,9 @@ all_done:
 void OptionsClass::Fill_Movie_List(HWND list)
 {
 	if (MovieUnlockableInfo::Common[0].Filename && MovieUnlockableInfo::Common[0].Description) {
-		int item = SendMessage(list, 0x4cd, 0, (LPARAM)StringTable::LoadString(MovieUnlockableInfo::Common[0].Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
-		if (item != -1) {
-			SendMessage(list, 0x19a, item, (LPARAM)MovieUnlockableInfo::Common);
+		int item = SendMessage(list, OD_ADDSTRINGW, 0, (LPARAM)StringTable::LoadString(MovieUnlockableInfo::Common[0].Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
+		if (item != LB_ERR) {
+			SendMessage(list, LB_SETITEMDATA, item, (LPARAM)MovieUnlockableInfo::Common);
 		}
 	}
 
@@ -768,9 +780,9 @@ void OptionsClass::Fill_Movie_List(HWND list)
 		int count = LastUnlockedSovMovie + 1;
 		for (MovieUnlockableInfo * info = MovieUnlockableInfo::Soviet; info->Filename && count > 0; info++, count--) {
 			if (info->Filename && info->Description) {
-				int item = SendMessage(list, 0x4cd, 0, (LPARAM)StringTable::LoadString(info->Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
-				if (item != -1) {
-					SendMessage(list, 0x19a, item, (LPARAM)info);
+				int item = SendMessage(list, OD_ADDSTRINGW, 0, (LPARAM)StringTable::LoadString(info->Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
+				if (item != LB_ERR) {
+					SendMessage(list, LB_SETITEMDATA, item, (LPARAM)info);
 				}
 			}
 		}
@@ -780,9 +792,9 @@ void OptionsClass::Fill_Movie_List(HWND list)
 		int count = LastUnlockedAllMovie + 1;
 		for (MovieUnlockableInfo * info = MovieUnlockableInfo::Allied; info->Filename && count > 0; info++, count--) {
 			if (info->Filename && info->Description) {
-				int item = SendMessage(list, 0x4cd, 0, (LPARAM)StringTable::LoadString(info->Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
-				if (item != -1) {
-					SendMessage(list, 0x19a, item, (LPARAM)info);
+				int item = SendMessage(list, OD_ADDSTRINGW, 0, (LPARAM)StringTable::LoadString(info->Description, NULL, "D:\\ra2mdpost\\Options.CPP", 0x4f1));
+				if (item != LB_ERR) {
+					SendMessage(list, LB_SETITEMDATA, item, (LPARAM)info);
 				}
 			}
 		}

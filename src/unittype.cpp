@@ -69,14 +69,14 @@ ConvertClass * EightBitDrawer = NULL;
 // FUNCTION: GAMEMD 0x007470D0
 UnitTypeClass::UnitTypeClass(char const * ininame) :
 	BASECLASS(ininame, SPEED_NONE),
-	MovementRestrictedTo((LandType)-1),
+	MovementRestrictedTo(LAND_NONE),
 	HalfDamageSmokeLocation(0, 0, 0),
 	Passive(false),
 	CrateGoodie(false),
 	Harvester(false),
 	Weeder(false),
 	IsFireAnim(false),
-	HasTurret(false),
+	IsLockTurret(false),
 	DeployToFire(false),
 	IsSimpleDeployer(false),
 	IsTilter(true),
@@ -95,18 +95,18 @@ UnitTypeClass::UnitTypeClass(char const * ininame) :
 	StartFiringFrame(-1),
 	StartDeathFrame(-1),
 	MaxDeathCounter(-1),
-	Facings(8),
+	Facings(FACING_COUNT),
 	WalkFrames(12),
 	FiringFrames(0),
-	HeapID((UnitType)-1),
+	HeapID(UNIT_NONE),
 	AltImage(NULL)
 {
 	Create_ID();
 	Rotation = 32;
 	UnitTypes.Add(this);
 	HeapID = (UnitType)UnitTypes.ID(this);
-	for (int i = 0; i < 2; i++) FiringSyncFrame[i] = -1;
-	for (int j = 0; j < 4; j++) BurstDelay[j] = -1;
+	for (int i = 0; i < ARRAY_SIZE(FiringSyncFrame); i++) FiringSyncFrame[i] = -1;
+	for (int j = 0; j < ARRAY_SIZE(BurstDelay); j++) BurstDelay[j] = -1;
 	ImmuneToPsionics = false;
 	ImmuneToPsionicWeapons = false;
 	ImmuneToPoison = false;
@@ -134,7 +134,7 @@ UnitTypeClass::~UnitTypeClass(void)
 UnitType UnitTypeClass::From_Name(char const * name)
 {
 	if (name != NULL) {
-		for (int classid = 0; classid < UnitTypes.Count(); classid++) {
+		for (int classid = UNIT_FIRST; classid < UnitTypes.Count(); classid++) {
 			if (stricmp(UnitTypes[classid]->Name(), name) == 0) {
 				return(UnitType(classid));
 			}
@@ -160,7 +160,7 @@ void UnitTypeClass::One_Time(void)
 {
 	if (EightBitSurface == NULL) {
 		EightBitSurface = new BSurface(256, 256, 1);
-		EightBitSurface->Fill(0);
+		EightBitSurface->Fill(TBLACK);
 	}
 	if (EightBitDrawer == NULL) {
 		EightBitDrawer = new ConvertClass(GamePalette, GamePalette, *EightBitSurface, 1, false);
@@ -190,9 +190,9 @@ ObjectClass * UnitTypeClass::Create_One_Of(HouseClass * house) const
 Point3D UnitTypeClass::Pixel_Dimensions(void) const
 {
 	int width = MaxSize - (MaxSize / 4);
-	width = min(width, 60);
+	width = min(width, ISO_TILE_PIXEL_W);
 	int height = MaxSize - (MaxSize / 4);
-	height = min(height, 60);
+	height = min(height, ISO_TILE_PIXEL_W);
 	return(Point3D(width, width, height));
 }
 
@@ -219,22 +219,22 @@ bool UnitTypeClass::Read_INI(CCINIClass & ini)
 		Harvester = ini.Get_Bool(Name(), "Harvester", Harvester);
 		Weeder = ini.Get_Bool(Name(), "Weeder", Weeder);
 
-		if (Speed == (SpeedType)-1) {
-			Speed = IsCrusher ? (SpeedType)1 : (SpeedType)2;
+		if (Speed == SPEED_NONE) {
+			Speed = IsCrusher ? SPEED_TRACK : SPEED_WHEEL;
 		}
 
 		Speed = ini.Get_SpeedType(Name(), "SpeedType", Speed);
 
 		IsTilter = ini.Get_Bool(Name(), "IsTilter", IsTilter);
 		CarriesCrate = ini.Get_Bool(Name(), "CarriesCrate", CarriesCrate);
-		HasTurret = !IsTurretEquipped;
+		IsLockTurret = !IsTurretEquipped;
 		TooBigToFitUnderBridge = ini.Get_Bool(Name(), "TooBigToFitUnderBridge", TooBigToFitUnderBridge);
 
 		HalfDamageSmokeLocation = ini.Get_Point(Name(), "HalfDamageSmokeLocation", HalfDamageSmokeLocation);
 
-		InitialMission = (MissionType)15;
+		InitialMission = MISSION_HUNT;
 		if (Harvester || Weeder) {
-			InitialMission = (MissionType)10;
+			InitialMission = MISSION_HARVEST;
 		}
 
 		UseTurretShadow = ArtINI.Get_Bool(Graphic_Name(), "UseTurretShadow", UseTurretShadow);
@@ -288,13 +288,13 @@ bool UnitTypeClass::Read_INI(CCINIClass & ini)
 		StartDeathFrame = ArtINI.Get_Int(Graphic_Name(), "StartDeathFrame", StartDeathFrame);
 		MaxDeathCounter = ArtINI.Get_Int(Graphic_Name(), "MaxDeathCounter", MaxDeathCounter);
 
-		for (int i = 0; i < 2; i++) {
+		for (int i = 0; i < ARRAY_SIZE(FiringSyncFrame); i++) {
 			char buffer[20];
 			sprintf(buffer, "FiringSyncFrame%d", i);
 			FiringSyncFrame[i] = ArtINI.Get_Int(Graphic_Name(), buffer, FiringSyncFrame[i]);
 		}
 
-		for (int j = 0; j < 4; j++) {
+		for (int j = 0; j < ARRAY_SIZE(BurstDelay); j++) {
 			char buffer[20];
 			sprintf(buffer, "BurstDelay%d", j);
 			BurstDelay[j] = ini.Get_Int(Name(), buffer, BurstDelay[j]);
@@ -304,7 +304,7 @@ bool UnitTypeClass::Read_INI(CCINIClass & ini)
 		strcpy(defvalue, AltImageFile);
 		ini.Get_String(Name(), "AltImage", defvalue, AltImageFile, sizeof(AltImageFile));
 
-		char filename[260];
+		char filename[_MAX_PATH];
 		_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
 		AltImage = FileSystem::LoadFile(filename, false);
 
@@ -383,7 +383,7 @@ void UnitTypeClass::Compute_CRC(CRCEngine & crc) const
 	crc(Harvester);
 	crc(Weeder);
 	crc(IsFireAnim);
-	crc(HasTurret);
+	crc(IsLockTurret);
 	crc(IsTilter);
 	crc(IsSimpleDeployer);
 	crc(UseTurretShadow);
@@ -400,7 +400,7 @@ HRESULT STDMETHODCALLTYPE UnitTypeClass::Load(IStream * stream)
 		Fetch_Normal_Image();
 
 		if (AltImage != NULL) {
-			char filename[260];
+			char filename[_MAX_PATH];
 			_makepath(filename, NULL, NULL, AltImageFile, ".SHP");
 			AltImage = FileSystem::LoadFile(filename, false);
 		}
@@ -441,6 +441,6 @@ int UnitTypeClass::Fetch_Object_Size(void) const
 // SYNTHETIC: GAMEMD 0x00748190
 // ??_GUnitTypeClass@@UAEPAXI@Z
 
-void const * UnitTypeClass::LargeVisceroidShapes = NULL;
+void const * UnitTypeClass::LargeVisceroidShapes;
 
-void const * UnitTypeClass::SmallVisceroidShapes = NULL;
+void const * UnitTypeClass::SmallVisceroidShapes;

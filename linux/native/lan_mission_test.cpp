@@ -53,7 +53,7 @@
 #include "factory_session.h"
 #include "base_mission_test.h"
 
-extern bool DAT_00A8EDDC;
+extern bool SpeedControlEnabled;
 extern bool (*Cancel_Lan_Wait)();
 
 void Init_Commands();
@@ -61,7 +61,7 @@ void Init_Game_Modes();
 bool Init_Network();
 void Shutdown_Network();
 bool Process_Global_Packet(GlobalPacketType *, IPXAddressClass *);
-extern unsigned int DAT_00AC51FC;
+extern unsigned int GameCRC;
 
 namespace ra2::game {
 namespace {
@@ -349,7 +349,7 @@ struct Mission {
         status = Status::playing;
         Session.Type = type;
         Init_Commands();
-        DAT_00A8EDDC = true;
+        SpeedControlEnabled = true;
         GameActive = true;
     }
     ~Mission()
@@ -547,7 +547,7 @@ bool click(const Coord &coord, Uint8 button = SDL_BUTTON_LEFT)
 
 void trace(int first)
 {
-    std::printf("frame %d crc %u flags %d %d", Frame, DAT_00AC51FC, int(Scen->LocalFlags[10].Value), int(Scen->GlobalFlags[12].Value));
+    std::printf("frame %d crc %u flags %d %d", Frame, GameCRC, int(Scen->LocalFlags[10].Value), int(Scen->GlobalFlags[12].Value));
     for (int i = 0; i < Units.Count(); ++i) {
         const auto &u = *Units[i];
         auto p = u.PositionCoord;

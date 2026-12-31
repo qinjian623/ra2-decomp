@@ -16,7 +16,7 @@
 #include "pixels.h"
 #include "../net/duel.h"
 
-namespace UI { int StandardWndProc(HWND, UINT, WPARAM, LPARAM); }
+namespace OwnerDraw { int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM); }
 
 namespace ra2::game {
 namespace {
@@ -214,7 +214,7 @@ bool NetworkDialog::accept(HWND window, bool loading)
 
 INT_PTR CALLBACK NetworkDialog::process(HWND window, UINT msg, WPARAM w, LPARAM l)
 {
-    if (auto rc = UI::StandardWndProc(window, msg, w, l)) return rc;
+    if (auto rc = OwnerDraw::Default_Dialog_Proc(window, msg, w, l)) return rc;
     if (msg != WM_COMMAND) return FALSE;
     auto* result = reinterpret_cast<int*>(GetWindowLongA(window, DWL_USER));
     auto* d = reinterpret_cast<NetworkDialog*>(GetWindowLongPtrA(window, GWLP_USERDATA));

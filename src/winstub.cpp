@@ -26,6 +26,7 @@
 #include "misc.h"
 #include "movie.h"
 #include "movies.h"
+#include "ownrdraw.h"
 #include "pcx.h"
 #include "resource.h"
 #include "theme.h"
@@ -41,6 +42,9 @@
 #include <commctrl.h>
 #include <math.h>
 #include "geometry.h"
+
+// Class name and title of the game window.
+#define WINDOW_NAME	"Yuri's Revenge"
 
 HINSTANCE ProgramInstance;
 
@@ -82,7 +86,8 @@ void Audio_Focus_Lose(void);
 void Audio_Focus_Regain(void);
 
 extern Mouse * MouseCursor;
-bool DAT_00B73560;
+bool _MouseCaptured = false;
+bool _MouseWheel = false;
 int DAT_00849E68 = 1;
 ThemeType OldTheme = THEME_NONE;
 
@@ -96,8 +101,8 @@ void Focus_Loss(void)
 	Pause_Ingame_Movie(true);
 	Audio_Focus_Lose();
 	if (MouseCursor) {
-		DAT_00B73560 = MouseCursor->Is_Captured();
-		DebugString("Focus_Loss(): _MouseCaptured = %s\n", DAT_00B73560 ? "true" : "false");
+		_MouseCaptured = MouseCursor->Is_Captured();
+		DebugString("Focus_Loss(): _MouseCaptured = %s\n", _MouseCaptured ? "true" : "false");
 		MouseCursor->Release_Mouse();
 	}
 }
@@ -108,8 +113,8 @@ void Focus_Restore(void)
 {
 	DebugString("Focus_Restore()\n");
 	Audio_Focus_Regain();
-	DebugString("Focus_Restore(): _MouseCaptured = %s\n", DAT_00B73560 ? "true" : "false");
-	if (MouseCursor && DAT_00B73560 == true && !Debug_Map) {
+	DebugString("Focus_Restore(): _MouseCaptured = %s\n", _MouseCaptured ? "true" : "false");
+	if (MouseCursor && _MouseCaptured == true && !Debug_Map) {
 		MouseCursor->Capture_Mouse();
 	}
 	if (!WindowedMode) {
@@ -157,9 +162,13 @@ namespace Game { bool __fastcall IsMoviePlaying(void); void __fastcall BlitMovie
 #ifndef GET_WHEEL_DELTA_WPARAM
 #define GET_WHEEL_DELTA_WPARAM(wParam) ((short)HIWORD(wParam))
 #endif
-bool _MouseWheel;
-extern bool DAT_00A8ED81;
-int IMEResult;
+extern bool MainWindowMinimized;
+namespace OwnerDraw {
+	int IMECompositionStringLength = 0;
+	int IMECompositionCursorPos = 0;
+	int IMEComposing = 0;
+}
+int IMEResult = 0;
 wchar_t IMEResultString[257];
 extern Mouse * MouseCursor;
 
@@ -169,7 +178,7 @@ namespace OwnerDraw { int __fastcall ServiceIMEMessage(HWND window, UINT message
 LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lParam)
 {
 	if (PacketTransport) {
-		if (message == (UINT) PacketTransport->Protocol_Event_Message(INVALID_SOCKET) || message == 0x475) {
+		if (message == (UINT) PacketTransport->Protocol_Event_Message(INVALID_SOCKET) || message == WM_UDPASYNCEVENT + 1) {
 			if (PacketTransport->Message_Handler(hwnd, message, wParam, lParam)) {
 				return(DefWindowProc(hwnd, message, wParam, lParam));
 			} else {
@@ -194,7 +203,7 @@ LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lP
 			return(0);
 
 		case WM_PAINT:
-			if (SpecialDialog == 0) {
+			if (SpecialDialog == SDLG_NONE) {
 				if (GameInFocus == true || WindowedMode == true) {
 					if (MouseCursor != NULL && VisibleSurface != NULL && HiddenSurface != NULL && CompositeSurface != NULL) {
 						if (ScenarioActive == true) {
@@ -251,11 +260,11 @@ LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lP
 					return(0);
 
 				case SC_MINIMIZE:
-					DAT_00A8ED81 = true;
+					MainWindowMinimized = true;
 					break;
 
 				case SC_RESTORE:
-					DAT_00A8ED81 = false;
+					MainWindowMinimized = false;
 					break;
 
 				case SC_SCREENSAVE:
@@ -313,7 +322,7 @@ LRESULT CALLBACK Windows_Procedure(HWND hwnd, UINT message, UINT wParam, LONG lP
 			mb[0] = (char)wParam;
 			mb[1] = 0;
 		}
-		int converted = MultiByteToWideChar(0, 0, mb, strlen(mb), (LPWSTR)&wc, 1);
+		int converted = MultiByteToWideChar(CP_ACP, 0, mb, strlen(mb), (LPWSTR)&wc, 1);
 		IMEResultString[length] = (converted == 1) ? wc : 0;
 		IMEResultString[length + 1] = 0;
 		return(0);
@@ -388,9 +397,6 @@ extern "C" unsigned int __cdecl _mbsnccnt(const unsigned char * string, unsigned
 
 namespace OwnerDraw {
 	wchar_t IMECompositionString[257];
-	int IMECompositionStringLength;
-	int IMECompositionCursorPos;
-	int IMEComposing;
 	void CancelIMEComposition(void);
 	void UpdateIMECompositionString(void);
 }
@@ -400,8 +406,8 @@ void Create_Main_Window(HINSTANCE instance, int command_show, int width, int hei
 {
 	InitCommonControls();
 
-	ProgramIcon = LoadIcon(instance, MAKEINTRESOURCE(93));
-	ProgramCursor = LoadCursor(ProgramInstance, MAKEINTRESOURCE(104));
+	ProgramIcon = LoadIcon(instance, MAKEINTRESOURCE(IDI_SUN));
+	ProgramCursor = LoadCursor(ProgramInstance, MAKEINTRESOURCE(IDC_CURSOR1));
 
 	WNDCLASS wndclass;
 	wndclass.style = CS_HREDRAW | CS_VREDRAW;
@@ -413,19 +419,19 @@ void Create_Main_Window(HINSTANCE instance, int command_show, int width, int hei
 	wndclass.hCursor = ProgramCursor;
 	wndclass.hbrBackground = NULL;
 	wndclass.lpszMenuName = NULL;
-	wndclass.lpszClassName = "Yuri's Revenge";
+	wndclass.lpszClassName = WINDOW_NAME;
 
 	RegisterClass(&wndclass);
 
 	if (WindowedMode) {
-		MainWindow = CreateWindowEx(0, "Yuri's Revenge", "Yuri's Revenge", WS_SYSMENU|WS_CAPTION|WS_MINIMIZEBOX|WS_CLIPCHILDREN, 0, 0, 0, 0, NULL, NULL, instance, NULL);
+		MainWindow = CreateWindowEx(0, WINDOW_NAME, WINDOW_NAME, WS_SYSMENU|WS_CAPTION|WS_MINIMIZEBOX|WS_CLIPCHILDREN, 0, 0, 0, 0, NULL, NULL, instance, NULL);
 
 		RECT rect;
 		SetRect(&rect, 0, 0, width, height);
 		AdjustWindowRectEx(&rect, GetWindowLong(MainWindow, GWL_STYLE), GetMenu(MainWindow) != 0, GetWindowLong(MainWindow, GWL_EXSTYLE));
 		MoveWindow(MainWindow, 0, 0, rect.right - rect.left, rect.bottom - rect.top, 1);
 	} else {
-		MainWindow = CreateWindowEx(WS_EX_TOPMOST, "Yuri's Revenge", "Yuri's Revenge", WS_POPUP|WS_CLIPCHILDREN, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, instance, NULL);
+		MainWindow = CreateWindowEx(WS_EX_TOPMOST, WINDOW_NAME, WINDOW_NAME, WS_POPUP|WS_CLIPCHILDREN, 0, 0, GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN), NULL, NULL, instance, NULL);
 	}
 
 	Game::hIMC = ImmGetContext(MainWindow);
@@ -436,9 +442,9 @@ void Create_Main_Window(HINSTANCE instance, int command_show, int width, int hei
 	UpdateWindow(MainWindow);
 	SetFocus(MainWindow);
 
-	RegisterHotKey(MainWindow, 1, MOD_ALT|MOD_CONTROL|MOD_SHIFT, 'M');
+	RegisterHotKey(MainWindow, 1, MOD_ALT|MOD_CONTROL|MOD_SHIFT, VK_M);
 
-	SetCursor(LoadCursor(ProgramInstance, MAKEINTRESOURCE(104)));
+	SetCursor(LoadCursor(ProgramInstance, MAKEINTRESOURCE(IDC_CURSOR1)));
 }
 
 // FUNCTION: GAMEMD 0x00777E00
@@ -450,7 +456,7 @@ void OwnerDraw::CancelIMEComposition(void)
 	IMEComposing = 0;
 	IMEResultString[0] = 0;
 	if (Game::hIMC) {
-		ImmNotifyIME(Game::hIMC, 0x15, 4, 0);
+		ImmNotifyIME(Game::hIMC, NI_COMPOSITIONSTR, CPS_CANCEL, 0);
 	}
 }
 
@@ -490,16 +496,16 @@ void OwnerDraw::UpdateIMECompositionString(void)
 	IMECompositionCursorPos = 0;
 	if (Game::hIMC) {
 		char buffer[513];
-		int size = ImmGetCompositionStringA(Game::hIMC, 8, buffer, 512);
+		int size = ImmGetCompositionStringA(Game::hIMC, GCS_COMPSTR, buffer, sizeof(buffer) - 1);
 		if (size > 0) {
 			buffer[size] = 0;
-			int wide = MultiByteToWideChar(0, 0, buffer, -1, IMECompositionString, 256);
-			IMECompositionString[256] = 0;
+			int wide = MultiByteToWideChar(CP_ACP, 0, buffer, -1, IMECompositionString, ARRAY_SIZE(IMECompositionString) - 1);
+			IMECompositionString[ARRAY_SIZE(IMECompositionString) - 1] = 0;
 			int length;
 			if (wide < 0) {
 				length = 0;
 			} else {
-				IMECompositionCursorPos = ImmGetCompositionStringA(Game::hIMC, 0x80, NULL, 0) & 0xFFFF;
+				IMECompositionCursorPos = ImmGetCompositionStringA(Game::hIMC, GCS_CURSORPOS, NULL, 0) & 0xFFFF;
 				length = wcslen(IMECompositionString);
 			}
 			int cursor = _mbsnccnt((unsigned char *)buffer, IMECompositionCursorPos);
@@ -520,17 +526,17 @@ void __fastcall IME_Send_Result(HWND window)
 {
 	if (Game::hIMC) {
 		char buffer[513];
-		int size = ImmGetCompositionStringA(Game::hIMC, 0x800, buffer, 512);
+		int size = ImmGetCompositionStringA(Game::hIMC, GCS_RESULTSTR, buffer, sizeof(buffer) - 1);
 		if (size > 0) {
 			buffer[size] = 0;
 			wchar_t wide[257];
-			int count = MultiByteToWideChar(0, 0, buffer, strlen(buffer), wide, 256);
+			int count = MultiByteToWideChar(CP_ACP, 0, buffer, strlen(buffer), wide, ARRAY_SIZE(wide) - 1);
 			if (count < 0) {
 				count = 0;
 			}
 			wide[count] = 0;
 			for (int i = 0; i < count; i++) {
-				SendMessage(window, 0x4D9, wide[i], wide[i]);
+				SendMessage(window, OD_INSERTCHAR, wide[i], wide[i]);
 			}
 		}
 	}
@@ -540,32 +546,32 @@ void __fastcall IME_Send_Result(HWND window)
 int __fastcall OwnerDraw::ServiceIMEMessage(HWND hwnd, UINT message, WPARAM wParam, LPARAM lParam)
 {
 	switch (message) {
-		case 0x10F:
+		case WM_IME_COMPOSITION:
 			UpdateIMECompositionString();
-			IMEResult = DefWindowProc(hwnd, 0x10F, wParam, lParam);
+			IMEResult = DefWindowProc(hwnd, WM_IME_COMPOSITION, wParam, lParam);
 			return(1);
 
-		case 0x10E:
+		case WM_IME_ENDCOMPOSITION:
 			UpdateIMECompositionString();
 			IMEComposing = 0;
-			IMEResult = DefWindowProc(hwnd, 0x10E, wParam, lParam);
+			IMEResult = DefWindowProc(hwnd, WM_IME_ENDCOMPOSITION, wParam, lParam);
 			return(1);
 
-		case 0x10D:
+		case WM_IME_STARTCOMPOSITION:
 			UpdateIMECompositionString();
 			IMEResultString[0] = 0;
 			IMEComposing = 1;
-			IMEResult = DefWindowProc(hwnd, 0x10D, wParam, lParam);
+			IMEResult = DefWindowProc(hwnd, WM_IME_STARTCOMPOSITION, wParam, lParam);
 			return(1);
 
-		case 0x281:
-			IMEResult = DefWindowProc(hwnd, 0x281, wParam, lParam);
+		case WM_IME_SETCONTEXT:
+			IMEResult = DefWindowProc(hwnd, WM_IME_SETCONTEXT, wParam, lParam);
 			return(1);
 
-		case 0x282:
-		case 0x285:
-		case 0x290:
-		case 0x291:
+		case WM_IME_NOTIFY:
+		case WM_IME_SELECT:
+		case WM_IME_KEYDOWN:
+		case WM_IME_KEYUP:
 			IMEResult = DefWindowProc(hwnd, message, wParam, lParam);
 			return(1);
 	}
@@ -573,7 +579,7 @@ int __fastcall OwnerDraw::ServiceIMEMessage(HWND hwnd, UINT message, WPARAM wPar
 }
 
 extern const int WideScreenThreshold;
-void __fastcall Fill_Surface_Rect(Surface * surface, Rect const * rect, bool flag);
+void __fastcall Fill_Surface_Rect(Surface * surface, Rect const * rect, bool hide_button);
 extern Rect __fastcall Get_Title_Screen_Area(void);
 
 namespace OwnerDraw {
@@ -591,7 +597,7 @@ int OwnerDraw::GetIMEResult(void)
 void IME_Close(void)
 {
 	if (Game::hIMC) {
-		ImmSetOpenStatus(Game::hIMC, 0);
+		ImmSetOpenStatus(Game::hIMC, FALSE);
 	}
 }
 
@@ -599,7 +605,7 @@ void IME_Close(void)
 void IME_Close_Alt(void)
 {
 	if (Game::hIMC) {
-		ImmSetOpenStatus(Game::hIMC, 1);
+		ImmSetOpenStatus(Game::hIMC, TRUE);
 	}
 }
 
@@ -609,7 +615,7 @@ void FUN_00778170(void)
 }
 
 // FUNCTION: GAMEMD 0x00778180
-void FUN_00778180(void)
+void IME_Attach_Context(void)
 {
 	if (Game::hIMC) {
 		ImmAssociateContext(MainWindow, Game::hIMC);
@@ -617,7 +623,7 @@ void FUN_00778180(void)
 }
 
 // FUNCTION: GAMEMD 0x007781A0
-void FUN_007781A0(void)
+void IME_Detach_Context(void)
 {
 	ImmAssociateContext(MainWindow, NULL);
 }
@@ -635,7 +641,7 @@ wchar_t OwnerDraw::ConvertIMECharToWide(unsigned int wparam, long lparam)
 		mb[0] = (char)wparam;
 		mb[1] = 0;
 	}
-	int converted = MultiByteToWideChar(0, 0, mb, strlen(mb), (LPWSTR)&wc, 1);
+	int converted = MultiByteToWideChar(CP_ACP, 0, mb, strlen(mb), (LPWSTR)&wc, 1);
 	return (converted == 1) ? wc : 0;
 }
 

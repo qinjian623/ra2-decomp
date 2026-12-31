@@ -25,7 +25,7 @@
 #include "xpipe.h"
 #include "xstraw.h"
 
-extern CCINIClass RA2MDINI;
+extern CCINIClass ConfigINI;
 
 namespace ra2::game {
 namespace {
@@ -244,11 +244,11 @@ Bindings load_settings(bool menu, bool use_profile)
         Options.GameSpeed = 4; // Same default as a new offline game.
         if (Options.ScreenWidth < 0) Options.ScreenWidth = 800;
         if (Options.ScreenHeight < 0) Options.ScreenHeight = 600;
-        RA2MDINI.Clear();
+        ConfigINI.Clear();
         CCFileClass file("RA2MD.INI");
-        if (file.Is_Available(0) && !RA2MDINI.Load(file, false)) RA2MDINI.Clear();
+        if (file.Is_Available(0) && !ConfigINI.Load(file, false)) ConfigINI.Clear();
         Options.Load_Settings();
-        apply(RA2MDINI);
+        apply(ConfigINI);
     }
     CCINIClass ini;
     Shortcuts scope({});
@@ -487,7 +487,7 @@ ArtProfileResult set_art_profile(const std::string& file)
 void load_skirmish_settings()
 {
     CCINIClass ini;
-    if (read(ini, skirmish)) copy_skirmish_settings(ini, RA2MDINI);
+    if (read(ini, skirmish)) copy_skirmish_settings(ini, ConfigINI);
 }
 
 bool save_skirmish_settings()
@@ -495,7 +495,7 @@ bool save_skirmish_settings()
     // Keep skirmish speed independent of the main menu and other games.
     CCINIClass ini;
     ini.Put_Int("Linux", "Version", 1);
-    copy_skirmish_settings(RA2MDINI, ini);
+    copy_skirmish_settings(ConfigINI, ini);
     return ini.Entry_Count(skirmish) == 8 && write(ini, skirmish);
 }
 

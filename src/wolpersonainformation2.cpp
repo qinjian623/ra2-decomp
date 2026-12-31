@@ -7,6 +7,8 @@
 #include "session.h"
 #include "geometry.h"
 #include "rect.h"
+#include "theme.h"
+#include "wolopt.h"
 
 // SYNTHETIC: GAMEMD 0x0077B070 SYMBOL
 // _$E9
@@ -50,39 +52,39 @@
 // _$E49
 
 // FUNCTION: GAMEMD 0x0077B280
-int __fastcall FUN_0077B280(void)
+int __fastcall Get_WOL_Login_Kind(void)
 {
 	int state = Session.WOLWelcomeChoice;
-	if (state == 0 || state == 6) {
+	if (state == WOL_CHOICE_NONE || state == WOL_CHOICE_MY_INFORMATION) {
 		return 0;
 	}
-	return (state == 3) + 1;
+	return (state == WOL_CHOICE_WORLD_DOMINATION) + 1;
 }
 
-#include "theme.h"
-#include "wolopt.h"
 #include "wstring.h"
 extern Wstring g_NickName;
-int DAT_00B73678;
-Wstring FUN_00779B50(void);
-Wstring FUN_00779DD0(void);
+int WOLLoginKind = 0;
+Wstring WOL_Auto_Login_Persona(void);
+Wstring WOL_Last_Valid_Persona(void);
 void Clear_Channel_State(void);
 void Close_All_Dialogs(void);
-int FUN_00799D30(void);
+int Run_My_Information(void);
 void Read_WOL_Settings(void);
 void Apply_WOL_Settings(void);
 int Login_WOL(void);
 void Logout_WOnline(void);
 void Shutdown_Chat(void);
-int FUN_00798DE0(void);
-int FUN_0079FC40(void);
-int FUN_0079F140(bool first_time);
+int Run_Wonline_Selection_Dialog(void);
+int Start_Quick_Match(void);
+int Buddy_List_Main(bool first_time);
 int WDT_Setup_Game(bool first_time);
 void Open_Buddy_Dialog(void);
 int Join_WOL_Lobby(HWND window, bool first_time);
 
+#include "wonlres.hh"
+
 // FUNCTION: GAMEMD 0x0077B2A0
-int __fastcall FUN_0077B2A0(bool first_time)
+int __fastcall Wonline_Main(bool first_time)
 {
 	while (MouseCursor->Get_Mouse_State() < 0) {
 		MouseCursor->Show_Mouse();
@@ -97,39 +99,39 @@ int __fastcall FUN_0077B2A0(bool first_time)
 	Theme.Set_Shuffle(true);
 	Apply_WOL_Settings();
 	if (g_NickName.length() == 0) {
-		g_NickName = FUN_00779B50();
+		g_NickName = WOL_Auto_Login_Persona();
 		if (g_NickName.length() == 0) {
 			WOLOptionsClass options;
-			if (options.Is_Bit1_Clear()) {
-				g_NickName = FUN_00779DD0();
+			if (options.IsStoreLoginAllowed()) {
+				g_NickName = WOL_Last_Valid_Persona();
 			}
 		}
 	}
-	int result = 0;
+	int result = WONLINE_BACK;
 	bool done = false;
 	for (;;) {
-		int kind = FUN_0077B280();
-		if (DAT_00B73678 == 0 && kind != 0) {
+		int kind = Get_WOL_Login_Kind();
+		if (WOLLoginKind == 0 && kind != 0) {
 			result = Login_WOL();
 			switch (result) {
-			case 0:
-				if (Session.WOLWelcomeChoice == 0) {
+			case WONLINE_BACK:
+				if (Session.WOLWelcomeChoice == WOL_CHOICE_NONE) {
 					Session.Type = GAME_NORMAL;
 					Shutdown_Chat();
 					Theme.Set_Shuffle(shuffle);
 					Close_All_Dialogs();
 					return result;
 				}
-				Session.WOLWelcomeChoice = 0;
-				Session.unknown_10 = 0;
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
+				Session.WOLReturnChoice = WOL_CHOICE_NONE;
 				break;
-			case 1:
-				DAT_00B73678 = kind;
+			case WONLINE_OK:
+				WOLLoginKind = kind;
 				break;
 			default:
 				Session.Type = GAME_NORMAL;
-				Session.WOLWelcomeChoice = 0;
-				Session.unknown_10 = 0;
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
+				Session.WOLReturnChoice = WOL_CHOICE_NONE;
 				Shutdown_Chat();
 				Theme.Set_Shuffle(shuffle);
 				Close_All_Dialogs();
@@ -138,114 +140,114 @@ int __fastcall FUN_0077B2A0(bool first_time)
 		}
 		Apply_WOL_Settings();
 		switch (Session.WOLWelcomeChoice) {
-		case 0:
+		case WOL_CHOICE_NONE:
 			first_time = false;
-			result = FUN_00798DE0();
-			done = result != 1;
+			result = Run_Wonline_Selection_Dialog();
+			done = result != WONLINE_OK;
 			break;
-		case 1:
+		case WOL_CHOICE_QUICK_MATCH:
 			if (first_time) {
 				Open_Buddy_Dialog();
-				Session.WOLWelcomeChoice = 0;
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 			} else {
-				result = FUN_0079FC40();
+				result = Start_Quick_Match();
 				first_time = false;
-				if (result == 0) {
-					Session.WOLWelcomeChoice = 0;
+				if (result == WONLINE_BACK) {
+					Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 				} else {
 					done = true;
 				}
 			}
 			break;
-		case 2:
+		case WOL_CHOICE_QUICK_COOP:
 			if (first_time) {
 				Open_Buddy_Dialog();
-				Session.WOLWelcomeChoice = 0;
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 			} else {
-				result = FUN_0079FC40();
+				result = Start_Quick_Match();
 				first_time = false;
-				if (result == 0) {
-					Session.WOLWelcomeChoice = 0;
+				if (result == WONLINE_BACK) {
+					Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 				} else {
 					done = true;
 				}
 			}
 			break;
-		case 4:
-			result = Join_WOL_Lobby(0, first_time);
+		case WOL_CHOICE_CUSTOM_MATCH:
+			result = Join_WOL_Lobby(NULL, first_time);
 			first_time = false;
-			if (result == 0) {
-				if (Session.WOLWelcomeChoice == 4) {
-					Session.WOLWelcomeChoice = 0;
+			if (result == WONLINE_BACK) {
+				if (Session.WOLWelcomeChoice == WOL_CHOICE_CUSTOM_MATCH) {
+					Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 				}
 			} else {
 				done = true;
 			}
 			break;
-		case 3:
+		case WOL_CHOICE_WORLD_DOMINATION:
 			if (first_time) {
 				Open_Buddy_Dialog();
 			}
 			result = WDT_Setup_Game(first_time);
 			first_time = false;
-			if (result == 0) {
-				Session.WOLWelcomeChoice = 0;
+			if (result == WONLINE_BACK) {
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 			} else {
 				done = true;
 			}
 			break;
-		case 5:
-			result = FUN_0079F140(first_time);
+		case WOL_CHOICE_PLAY_BUDDY:
+			result = Buddy_List_Main(first_time);
 			first_time = false;
-			if (result == 0) {
-				if (Session.WOLWelcomeChoice == 5) {
-					Session.WOLWelcomeChoice = Session.unknown_10;
-					Session.unknown_10 = 0;
+			if (result == WONLINE_BACK) {
+				if (Session.WOLWelcomeChoice == WOL_CHOICE_PLAY_BUDDY) {
+					Session.WOLWelcomeChoice = Session.WOLReturnChoice;
+					Session.WOLReturnChoice = WOL_CHOICE_NONE;
 				}
 			} else {
 				done = true;
 			}
 			break;
-		case 6:
-			result = FUN_00799D30();
+		case WOL_CHOICE_MY_INFORMATION:
+			result = Run_My_Information();
 			first_time = false;
-			if (result == -2 || result == -1) {
+			if (result == WONLINE_UNAVAILABLE || result == WONLINE_DOWNLOAD_PATCH) {
 				Session.Type = GAME_NORMAL;
-				Session.WOLWelcomeChoice = 0;
-				Session.unknown_10 = 0;
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
+				Session.WOLReturnChoice = WOL_CHOICE_NONE;
 				Shutdown_Chat();
 				Theme.Set_Shuffle(shuffle);
 				Close_All_Dialogs();
 				return result;
 			}
-			if (result == 0) {
-				Session.WOLWelcomeChoice = 0;
+			if (result == WONLINE_BACK) {
+				Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
 			}
 			break;
 		}
-		if (result != 1 && DAT_00B73678 != 0) {
+		if (result != WONLINE_OK && WOLLoginKind != 0) {
 			bool force = false;
 			if (done) {
 				force = true;
 			}
-			int kind = FUN_0077B280();
-			if (DAT_00B73678 != kind || force) {
+			int kind = Get_WOL_Login_Kind();
+			if (WOLLoginKind != kind || force) {
 				Logout_WOnline();
-				DAT_00B73678 = 0;
+				WOLLoginKind = 0;
 			}
 		}
 		if (done) {
-			if (result == 1) {
+			if (result == WONLINE_OK) {
 				Close_All_Dialogs();
 				return result;
 			}
 			Shutdown_Chat();
 			Session.Type = GAME_NORMAL;
 			Theme.Set_Shuffle(shuffle);
-			Session.WOLWelcomeChoice = 0;
-			Session.unknown_10 = 0;
+			Session.WOLWelcomeChoice = WOL_CHOICE_NONE;
+			Session.WOLReturnChoice = WOL_CHOICE_NONE;
 			Close_All_Dialogs();
-			return 0;
+			return WONLINE_BACK;
 		}
 	}
 }

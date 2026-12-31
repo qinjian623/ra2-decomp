@@ -225,9 +225,9 @@ CRCEngine Object_CRCs(void)
 #include "kamikaze.h"
 #include "theme.h"
 
-extern bool UserInputLocked;
+extern bool IgnoreInput;
 extern const int SidebarWidth;
-extern DynamicVectorClass<BuildingClass *> DAT_008B41E0;
+extern DynamicVectorClass<BuildingClass *> SecretLaboratoryVector;
 bool __fastcall Prep_For_Side(int side);
 Rect __fastcall Get_Title_Screen_Area(void);
 void __cdecl DebugString(char const * format, ...);
@@ -254,7 +254,7 @@ HRESULT Save_Vector(IStream * stream, const DynamicVectorClass<T> &list)
 }
 
 extern DynamicVectorClass<AirstrikeClass *> Airstrikes;
-extern DynamicVectorClass<BombClass *> Bombs;
+extern DynamicVectorClass<BombClass *> AllBombObjects;
 HRESULT __fastcall Voc_Static_Save(IStream * stream);
 HRESULT __fastcall Speech_Save(IStream * stream);
 
@@ -270,7 +270,7 @@ bool Save_Game(char const * file_name, wchar_t const * descr, bool bargraph)
 
 	IStoragePtr storage;
 	MultiByteToWideChar(
-		0, 0, file_name, -1, name,
+		CP_ACP, 0, file_name, -1, name,
 		sizeof(name) / sizeof(WCHAR));
 
 	HRESULT error = StgCreateDocfile(
@@ -319,7 +319,7 @@ bool Save_Game(char const * file_name, wchar_t const * descr, bool bargraph)
 	}
 
 	IStreamPtr stream(link);
-	bool result = Put_All(stream, 0);
+	bool result = Put_All(stream, false);
 
 	error = link->Unlink_Stream(NULL);
 	if (SUCCEEDED(error) == false) {
@@ -559,11 +559,11 @@ bool Put_All(IStream * stream, int save_net)
 	}
 
 	{
-	int count = DAT_008B41E0.Count();
+	int count = SecretLaboratoryVector.Count();
 	res = stream->Write(&count, sizeof(count), NULL);
 	if (SUCCEEDED(res)) {
 		for (int i = 0; i < count; i++) {
-			BuildingClass * ptr = DAT_008B41E0[i];
+			BuildingClass * ptr = SecretLaboratoryVector[i];
 			res = stream->Write(&ptr, sizeof(ptr), NULL);
 			if (FAILED(res)) {
 				break;
@@ -605,15 +605,15 @@ bool Put_All(IStream * stream, int save_net)
 	if (FAILED(res)) {
 		return(false);
 	}
-	res = Save_Vector(stream, DiskLasers);
+	res = Save_Vector(stream, InGameDiskLasers);
 	if (FAILED(res)) {
 		return(false);
 	}
-	res = Save_Vector(stream, Parasites);
+	res = Save_Vector(stream, LiveParasites);
 	if (FAILED(res)) {
 		return(false);
 	}
-	res = Save_Vector(stream, Temporals);
+	res = Save_Vector(stream, GameTemporalRegistry);
 	if (FAILED(res)) {
 		return(false);
 	}
@@ -621,7 +621,7 @@ bool Put_All(IStream * stream, int save_net)
 	if (FAILED(res)) {
 		return(false);
 	}
-	res = Save_Vector(stream, SpawnManagers);
+	res = Save_Vector(stream, SpawnManagerList);
 	if (FAILED(res)) {
 		return(false);
 	}
@@ -633,18 +633,18 @@ bool Put_All(IStream * stream, int save_net)
 	if (FAILED(AircraftTracker.Save(stream))) {
 		return(false);
 	}
-	if (FAILED(KamikazeInstance.Save(stream))) {
+	if (FAILED(KamikazeTargetManager.Save(stream))) {
 		return(false);
 	}
 	if (FAILED(BombListInstance.Save(stream))) {
 		return(false);
 	}
 
-	res = Save_Vector(stream, Bombs);
+	res = Save_Vector(stream, AllBombObjects);
 	if (FAILED(res)) {
 		return(false);
 	}
-	res = Save_Vector(stream, RadSites);
+	res = Save_Vector(stream, TrackedRadSites);
 	if (FAILED(res)) {
 		return(false);
 	}
@@ -706,7 +706,7 @@ bool Load_Game(const char * file_name)
 	link->Link_Stream(content);
 	IStreamPtr stream(link);
 
-	Progress.Initialize(100.0, 0, 0);
+	Progress.Initialize(100.0, 0, NULL);
 	Get_All(stream, false);
 
 	link->Unlink_Stream(NULL);
@@ -737,7 +737,7 @@ bool Get_All(IStream * stream, bool save_net)
 
 	Clear_Scenario();
 	Scen->Load(stream);
-	UserInputLocked = Scen->IsInputLocked;
+	IgnoreInput = Scen->IsInputLocked;
 
 	if (!Prep_For_Side(Scen->PlayerSideIndex)) {
 		return(false);
@@ -984,7 +984,7 @@ bool Get_All(IStream * stream, bool save_net)
 	{
 		int count;
 		BuildingClass * ptr;
-		DAT_008B41E0.Clear();
+		SecretLaboratoryVector.Clear();
 		res = stream->Read(&count, sizeof(count), NULL);
 		if (SUCCEEDED(res) && count > 0) {
 			for (i = 0; i < count; i++) {
@@ -992,10 +992,10 @@ bool Get_All(IStream * stream, bool save_net)
 				if (FAILED(res)) {
 					break;
 				}
-				DAT_008B41E0.Add(ptr);
+				SecretLaboratoryVector.Add(ptr);
 			}
 			for (i = 0; i < count; i++) {
-				Swizzle_Pointer(&DAT_008B41E0[i]);
+				Swizzle_Pointer(&SecretLaboratoryVector[i]);
 			}
 		}
 	}
@@ -1062,8 +1062,8 @@ bool Get_All(IStream * stream, bool save_net)
 		return(false);
 	}
 
-	KamikazeInstance.Clear();
-	if (FAILED(KamikazeInstance.Load(stream))) {
+	KamikazeTargetManager.Clear();
+	if (FAILED(KamikazeTargetManager.Load(stream))) {
 		return(false);
 	}
 
@@ -1109,10 +1109,10 @@ bool Get_All(IStream * stream, bool save_net)
 }
 
 namespace Powerups {
-extern int Weights[19];
-extern AnimType Anims[19];
-extern double Arguments[19];
-extern bool Naval[19];
+extern int Weights[CRATE_COUNT];
+extern AnimType Anims[CRATE_COUNT];
+extern double Arguments[CRATE_COUNT];
+extern bool Naval[CRATE_COUNT];
 }
 extern int ScenarioInputUnlockFrame;
 
@@ -1355,7 +1355,7 @@ bool Get_Savefile_Info(char const * name, SaveVersionInfo * info)
 }
 
 // FUNCTION: GAMEMD 0x0067FDC0
-void FUN_0067FDC0(void)
+void MPlayer_Save_Message(void)
 {
 }
 

@@ -49,7 +49,7 @@
 // _$E72
 // SYNTHETIC: GAMEMD 0x005569E0 SYMBOL
 // _$E70
-static DynamicVectorClass<LineTrail *> LineTrailArray(0);
+static DynamicVectorClass<LineTrail *> AllLineTrails(0);
 
 
 // FUNCTION: GAMEMD 0x00556A20
@@ -59,18 +59,18 @@ LineTrail::LineTrail(void) :
 	Decrement(16),
 	ActiveSlot(0)
 {
-	for (int index = 0; index < 32; index++) {
+	for (int index = 0; index < ARRAY_SIZE(Trails); index++) {
 		Trails[index].Position = COORD_NONE;
 		Trails[index].Value = 0;
 	}
-	LineTrailArray.Add(this);
+	AllLineTrails.Add(this);
 }
 
 // FUNCTION: GAMEMD 0x00556AD0
 LineTrail::~LineTrail(void)
 {
 	Release_Owner();
-	LineTrailArray.Delete(this);
+	AllLineTrails.Delete(this);
 }
 
 // FUNCTION: GAMEMD 0x00556B30
@@ -96,7 +96,7 @@ void LineTrail::Update(void)
 		Coord position = Owner->Position;
 		if (position != Trails[ActiveSlot].Position) {
 			int & active = ActiveSlot;
-			if (--active < 0) active = 31;
+			if (--active < 0) active = ARRAY_SIZE(Trails) - 1;
 			LineTrailNode * node = &Trails[active];
 			node->Position = position;
 			node->Value = 255;
@@ -109,7 +109,7 @@ void LineTrail::Update(void)
 		fade->Value -= Decrement;
 		if (fade->Value < 0) fade->Value = 0;
 		slot++;
-		if (slot >= 32) slot = 0;
+		if (slot >= ARRAY_SIZE(Trails)) slot = 0;
 	} while (slot != ActiveSlot);
 }
 
@@ -117,7 +117,7 @@ void LineTrail::Update(void)
 void LineTrail::Draw(void)
 {
 	int slot = ActiveSlot + 1;
-	if (slot >= 32) slot = 0;
+	if (slot >= ARRAY_SIZE(Trails)) slot = 0;
 
 	LineTrailNode * to = &Trails[ActiveSlot];
 	if (to->Position == COORD_NONE) return;
@@ -136,7 +136,7 @@ void LineTrail::Draw(void)
 		CompositeSurface->Draw_Trail_Line(TacticalRect, start, end, Color, from->Value, start_height, end_height);
 
 		slot++;
-		if (slot >= 32) slot = 0;
+		if (slot >= ARRAY_SIZE(Trails)) slot = 0;
 		if (slot == ActiveSlot) break;
 	}
 }
@@ -150,8 +150,8 @@ bool LineTrail::Is_Expired(void) const
 // FUNCTION: GAMEMD 0x00556D40
 void LineTrail::Process_All(void)
 {
-	for (int index = LineTrailArray.Count() - 1; index >= 0; index--) {
-		LineTrail * trail = LineTrailArray[index];
+	for (int index = AllLineTrails.Count() - 1; index >= 0; index--) {
+		LineTrail * trail = AllLineTrails[index];
 		trail->Update();
 		if (trail->Is_Expired()) {
 			delete trail;
@@ -164,13 +164,13 @@ void LineTrail::Process_All(void)
 // FUNCTION: GAMEMD 0x00556DF0
 void LineTrail::Delete_All(void)
 {
-	for (int index = 0; index < LineTrailArray.Count(); index++) {
-		LineTrail * trail = LineTrailArray[index];
+	for (int index = 0; index < AllLineTrails.Count(); index++) {
+		LineTrail * trail = AllLineTrails[index];
 		if (trail != NULL) {
 			delete trail;
 		}
 	}
-	LineTrailArray.Clear();
+	AllLineTrails.Clear();
 }
 
 // TEMPLATE: GAMEMD 0x00556EB0

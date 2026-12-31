@@ -261,8 +261,8 @@ bool check_animated_font()
         CHECK(pixel(4, 0) == 0x001f && pixel(0, 2) == 0x001f && pixel(8, 2) == 0x001f);
         CHECK(pixel(9, 2) == 0 && pixel(10, 4) == colors[frame] && pixel(12, 4) == colors[frame]);
         CHECK(pixel(13, 4) == 0 && pixel(16, 0) == colors[frame]);
-        CHECK(!out.Is_Locked() && font->Color == ink && font->field_20 == 23);
-        CHECK(!font->field_41 && font->Bounds.Left == 1 && font->Bounds.Right == 2);
+        CHECK(!out.Is_Locked() && font->Color == ink && font->TabOrigin == 23);
+        CHECK(!font->IsClipped && font->Bounds.Left == 1 && font->Bounds.Right == 2);
     }
     // A missing wide glyph whose low byte is 'A' must not draw an A.
     pixels.fill(0);
@@ -339,13 +339,13 @@ bool check_screen(bool movie_test)
     CHECK(screen->Get_Pixel(Point2D(x + 4, y + 3)) == 0xf800);
     CHECK(screen->Get_Pixel(Point2D(x + 3, y + 3)) != 0xf800);
     // 24 fps has 2.5 subtitle ticks per frame.
-    movie.FUN_00432BD0(4);
+    movie.Goto_Frame(4);
     CHECK(movie.Current_Time() == 10 && !movie.Subtitles->mActiveSubTitle);
     CHECK(movie.Render_Frame());
     auto* active = movie.Subtitles->mActiveSubTitle;
     CHECK(active && !wcscmp(active->Get_Caption(), L"文"));
     CHECK(screen->Get_Pixel(Point2D(x + 7, y + 3)) == 0x07e0);
-    movie.FUN_00432BD0(0);
+    movie.Goto_Frame(0);
     CHECK(movie.Render_Frame());
     CHECK(screen->Get_Pixel(Point2D(x + 4, y + 3)) == 0xf800);
     std::puts("ra2: BinkHandle rendered Chinese captions and refreshed them after seeking");

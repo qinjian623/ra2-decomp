@@ -18,10 +18,10 @@
 #include "ini.h"
 #include "ccini.h"
 
-extern CCINIClass RA2MDINI;
+extern CCINIClass ConfigINI;
 #include "xstraw.h"
 
-int FUN_00406B10(int);
+int Audio_Init(int);
 void Audio_Shutdown();
 extern AudioAttribs *AudioScoreAttribs, *AudioSoundAttribs, *AudioVoiceAttribs;
 
@@ -128,44 +128,44 @@ int main(int argc, char** argv)
         CHECK(std::abs(Options.VoiceVolume - .6f) < .001f);
         return 0;
     }
-    FUN_00406B10(0);
+    Audio_Init(0);
     struct Audio { ~Audio() { Audio_Shutdown(); } } audio;
     const std::string mode(argv[1]);
     if (mode == "skirmish-write" || mode == "skirmish-read") {
         constexpr char group[] = "Skirmish";
         if (mode == "skirmish-write") {
-            RA2MDINI.Put_Int(group,"Credits",13600);
-            RA2MDINI.Put_Int(group,"GameSpeed",3);
-            RA2MDINI.Put_Int(group,"UnitCount",8);
-            RA2MDINI.Put_Bool(group,"ShortGame",false);
-            RA2MDINI.Put_Bool(group,"MCVRepacks",true);
-            RA2MDINI.Put_Bool(group,"BuildOffAlly",true);
-            RA2MDINI.Put_Bool(group,"CratesAppear",false);
-            RA2MDINI.Put_Bool(group,"SuperWeaponsAllowed",true);
-            RA2MDINI.Put_String(group,"Slot01","2,0,1");
-            RA2MDINI.Put_Int(group,"ScenIndex",1);
-            RA2MDINI.Put_String("MultiPlayer","Handle","Temporary player");
+            ConfigINI.Put_Int(group,"Credits",13600);
+            ConfigINI.Put_Int(group,"GameSpeed",3);
+            ConfigINI.Put_Int(group,"UnitCount",8);
+            ConfigINI.Put_Bool(group,"ShortGame",false);
+            ConfigINI.Put_Bool(group,"MCVRepacks",true);
+            ConfigINI.Put_Bool(group,"BuildOffAlly",true);
+            ConfigINI.Put_Bool(group,"CratesAppear",false);
+            ConfigINI.Put_Bool(group,"SuperWeaponsAllowed",true);
+            ConfigINI.Put_String(group,"Slot01","2,0,1");
+            ConfigINI.Put_Int(group,"ScenIndex",1);
+            ConfigINI.Put_String("MultiPlayer","Handle","Temporary player");
             CHECK(save_skirmish_settings());
             // A failed write must leave the previous choices intact.
-            RA2MDINI.Put_String(group,"Credits","2500x");
+            ConfigINI.Put_String(group,"Credits","2500x");
             CHECK(!save_skirmish_settings());
-            RA2MDINI.Put_Int(group,"Credits",20001);
+            ConfigINI.Put_Int(group,"Credits",20001);
             CHECK(!save_skirmish_settings());
-            RA2MDINI.Put_Int(group,"Credits",2500);
-            RA2MDINI.Put_String(group,"ShortGame","invalid");
+            ConfigINI.Put_Int(group,"Credits",2500);
+            ConfigINI.Put_String(group,"ShortGame","invalid");
             CHECK(!save_skirmish_settings());
         } else {
             Options.GameSpeed = 1;
             load_skirmish_settings();
-            CHECK(Options.GameSpeed == 1 && RA2MDINI.Entry_Count(group) == 8);
-            CHECK(RA2MDINI.Get_Bool(group,"SuperWeaponsAllowed",false));
-            CHECK(!RA2MDINI.Is_Present("MultiPlayer","Handle"));
-            CHECK(RA2MDINI.Get_Int(group,"GameSpeed",-1) == 3);
-            CHECK(RA2MDINI.Get_Int(group,"Credits",-1) == 13600);
-            CHECK(RA2MDINI.Get_Int(group,"UnitCount",-1) == 8);
-            CHECK(!RA2MDINI.Get_Bool(group,"ShortGame",true) && RA2MDINI.Get_Bool(group,"MCVRepacks",false));
-            CHECK(RA2MDINI.Get_Bool(group,"BuildOffAlly",false) && !RA2MDINI.Get_Bool(group,"CratesAppear",true));
-            RA2MDINI.Put_Int(group,"Credits",20000);
+            CHECK(Options.GameSpeed == 1 && ConfigINI.Entry_Count(group) == 8);
+            CHECK(ConfigINI.Get_Bool(group,"SuperWeaponsAllowed",false));
+            CHECK(!ConfigINI.Is_Present("MultiPlayer","Handle"));
+            CHECK(ConfigINI.Get_Int(group,"GameSpeed",-1) == 3);
+            CHECK(ConfigINI.Get_Int(group,"Credits",-1) == 13600);
+            CHECK(ConfigINI.Get_Int(group,"UnitCount",-1) == 8);
+            CHECK(!ConfigINI.Get_Bool(group,"ShortGame",true) && ConfigINI.Get_Bool(group,"MCVRepacks",false));
+            CHECK(ConfigINI.Get_Bool(group,"BuildOffAlly",false) && !ConfigINI.Get_Bool(group,"CratesAppear",true));
+            ConfigINI.Put_Int(group,"Credits",20000);
             CHECK(!save_skirmish_settings());
         }
         return 0;

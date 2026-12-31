@@ -50,20 +50,22 @@ extern bool ScenarioActive;
 // SYNTHETIC: GAMEMD 0x0065F500 SYMBOL
 // _$E54
 
-extern bool UserInputLocked;
+extern bool IgnoreInput;
 char * MissionININame = "MISSIONMD.INI";
 char * BriefingKey = "Briefing";
 wchar_t const * RestateText;
 
 namespace OwnerDraw { void Display_Dialog(HWND window); }
-namespace UI {
-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-	void __fastcall EndDialog(HWND window);
-	bool __fastcall Updated(void);
+namespace OwnerDraw {
+	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
+	void __fastcall End_Dialog(HWND window);
+	bool __fastcall Dialog_Message_Handler(void);
 }
 #include "mouse.h"
 #include "_map.h"
+#include "ownrdraw.h"
+#include "resources/resource_ids.h"
 extern int CALLBACK Restate_Mission_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
 
 // FUNCTION: GAMEMD 0x0065F520
@@ -76,7 +78,7 @@ void __fastcall Restate_Mission(ScenarioClass * scen)
 	CCINIClass ini;
 	file.Close();
 	file.Set_Name(MissionININame);
-	if (file.Is_Available(0)) {
+	if (file.Is_Available()) {
 		ini.Load(file, false, false);
 		char const * section = scen->ScenarioName;
 		bool found;
@@ -96,26 +98,26 @@ void __fastcall Restate_Mission(ScenarioClass * scen)
 		RestateText = text;
 
 		int result;
-		HWND dialog = UI::BeginDialog(0x10c, Restate_Mission_Dialog_Proc, 0);
-		UserInputLocked = true;
+		HWND dialog = OwnerDraw::Begin_Dialog(IDD_BRIEFING, Restate_Mission_Dialog_Proc, 0);
+		IgnoreInput = true;
 		Keyboard->WWKeyboardClass::Clear();
 		if (dialog != NULL) {
 			SetWindowLongA(dialog, DWL_USER, (LONG)&result);
 			OwnerDraw::Display_Dialog(dialog);
 			result = 0;
 			while (true) {
-				if (UI::Updated()) {
-					result = 0x423;
+				if (OwnerDraw::Dialog_Message_Handler()) {
+					result = IDC_RETURN;
 					break;
 				}
 				if (result != 0) {
 					break;
 				}
 			}
-			UI::EndDialog(dialog);
+			OwnerDraw::End_Dialog(dialog);
 		}
 		Keyboard->WWKeyboardClass::Clear();
-		UserInputLocked = Scen->IsInputLocked;
+		IgnoreInput = Scen->IsInputLocked;
 		Map.GScreenClass::Flag_To_Redraw(GS_REDRAW_ALL);
 	}
 	ScenarioActive = started;
@@ -124,20 +126,20 @@ void __fastcall Restate_Mission(ScenarioClass * scen)
 // FUNCTION: GAMEMD 0x0065F710
 int CALLBACK Restate_Mission_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
-	int rc = UI::StandardWndProc(window, message, wparam, lparam);
+	int rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 	if (rc != 0) {
 		return rc;
 	}
 	switch (message) {
 		case WM_COMMAND:
-			if (GetDlgCtrlID((HWND)lparam) == 0x423 && HIWORD(wparam) == 0) {
-				*(int *)GetWindowLong(window, DWL_USER) = 0x423;
+			if (GetDlgCtrlID((HWND)lparam) == IDC_RETURN && HIWORD(wparam) == BN_CLICKED) {
+				*(int *)GetWindowLong(window, DWL_USER) = IDC_RETURN;
 			}
 			break;
-		case 0x497:
+		case OD_SUBCLASSED:
 			{
-				HWND item = GetDlgItem(window, 0x6e7);
-				SendMessage(item, 0x4b2, 0, (LPARAM)RestateText);
+				HWND item = GetDlgItem(window, IDC_BRIEFING_TEXT);
+				SendMessage(item, OD_SETTEXTW, 0, (LPARAM)RestateText);
 			}
 			break;
 	}

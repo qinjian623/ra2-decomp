@@ -305,7 +305,7 @@ Scenario=NEXT.MAP
 
 
 def trial_text(chinese=False, extra=None):
-    # UI::RegisterWindow uses the dialog template for static labels. The
+    # OwnerDraw::Show_Dialog uses the dialog template for static labels. The
     # command handlers still ask StringTable for messages at run time.
     labels = {
         **match_labels,

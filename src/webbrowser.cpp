@@ -18,6 +18,7 @@
 #include "rcptr.h"
 #include "playerprofile.h"
 #include "wolopt.h"
+#include "resources/resource_ids.h"
 
 class WebBrowser : public IWOLBrowserEvent
 {
@@ -59,18 +60,18 @@ class WebBrowser : public IWOLBrowserEvent
 };
 
 bool __fastcall ViewHTML(const char *url);
-rc_ptr<PlayerProfile> __fastcall FUN_00778A20(Wstring const & name);
+rc_ptr<PlayerProfile> __fastcall Load_Profile(Wstring const & name);
 int __fastcall StoreLogin(char const * login, char const * password, bool plain, int locale);
-void __fastcall FUN_00606740(HWND dialog, bool value);
+void __fastcall Set_Skip_Draw(HWND dialog, bool value);
 extern Wstring g_NickName;
 extern Wstring g_LoginPassword;
-WebBrowser *DAT_00B72D0C;
+WebBrowser *OpenWebBrowser;
 namespace OwnerDraw { void Display_Dialog(HWND window); }
-namespace UI {
-	int __fastcall StandardWndProc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
-	HWND __fastcall BeginDialog(int resource, DLGPROC proc, int param);
-	void __fastcall EndDialog(HWND window);
-	bool Updated(void);
+namespace OwnerDraw {
+	int __fastcall Default_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam);
+	HWND __fastcall Begin_Dialog(int resource, DLGPROC proc, int param);
+	void __fastcall End_Dialog(HWND window);
+	bool Dialog_Message_Handler(void);
 }
 namespace OwnerDraw { void __fastcall UpdateControlPosition(HWND dialog, LPARAM lparam); }
 
@@ -164,7 +165,7 @@ bool WebBrowser::Show_Page(char *page)
 	if (Get_Page_URL(page, url, sizeof(url))) {
 		DebugString("Showing webpage '%s' - %s\n", page, url);
 		if (Browser) {
-			mbstowcs(PendingURL, url, 512);
+			mbstowcs(PendingURL, url, ARRAY_SIZE(PendingURL));
 
 			char path[MAX_PATH];
 			if (Get_HTML_Path(path, MAX_PATH)) {
@@ -278,7 +279,7 @@ ULONG STDMETHODCALLTYPE WebBrowser::Release(void)
 HRESULT STDMETHODCALLTYPE WebBrowser::OnScriptQuit(void)
 {
 	if (Window) {
-		*(int *)GetWindowLong(Window, 8) = 1;
+		*(int *)GetWindowLong(Window, DWL_USER) = 1;
 	}
 	return S_OK;
 }
@@ -376,15 +377,15 @@ HRESULT STDMETHODCALLTYPE WebBrowser::OnRegisterLogin(const wchar_t *nick, const
 {
 	char nickName[64];
 	char password[64];
-	wcstombs(nickName, nick, 64);
-	wcstombs(password, pass, 64);
+	wcstombs(nickName, nick, sizeof(nickName));
+	wcstombs(password, pass, sizeof(password));
 
 	Wstring name(nickName);
 	DebugString("Register WWOnline login: %s - %s\n", nickName, password);
-	rc_ptr<PlayerProfile> profile = FUN_00778A20(name);
+	rc_ptr<PlayerProfile> profile = Load_Profile(name);
 
 	WOLOptionsClass options;
-	if (options.Is_Bit1_Clear()) {
+	if (options.IsStoreLoginAllowed()) {
 		int nicknum = StoreLogin(nickName, password, true, profile.Get()->Locale);
 		Session.Write_MultiPlayer_Settings();
 	}
@@ -396,7 +397,7 @@ HRESULT STDMETHODCALLTYPE WebBrowser::OnRegisterLogin(const wchar_t *nick, const
 // FUNCTION: GAMEMD 0x00773E30
 BOOL CALLBACK Web_Page_Dialog_Proc(HWND window, UINT message, WPARAM wparam, LPARAM lparam)
 {
-	BOOL rc = UI::StandardWndProc(window, message, wparam, lparam);
+	BOOL rc = OwnerDraw::Default_Dialog_Proc(window, message, wparam, lparam);
 	if (rc) {
 		return rc;
 	}
@@ -416,14 +417,14 @@ void __fastcall Do_Web_Page_Dialog(const char *page)
 	}
 
 	DebugString("Creating WebBrowser Dialog for %s.\n", page);
-	HWND dialog = UI::BeginDialog(0x131, (DLGPROC)Web_Page_Dialog_Proc, 0);
+	HWND dialog = OwnerDraw::Begin_Dialog(IDD_WEB_PAGE, (DLGPROC)Web_Page_Dialog_Proc, 0);
 	if (dialog == NULL) {
 		return;
 	}
 
 	int quit = 0;
-	SetWindowLong(dialog, 8, (LONG)&quit);
-	FUN_00606740(dialog, true);
+	SetWindowLong(dialog, DWL_USER, (LONG)&quit);
+	Set_Skip_Draw(dialog, true);
 	OwnerDraw::Display_Dialog(dialog);
 
 	RECT client;
@@ -445,22 +446,22 @@ void __fastcall Do_Web_Page_Dialog(const char *page)
 			browser->Browser->AllowPageCertification(TRUE);
 		}
 	}
-	DAT_00B72D0C = browser;
+	OpenWebBrowser = browser;
 	if (browser) {
 		if (browser->Show_Page((char *)page)) {
-			while (!quit && !UI::Updated()) {
+			while (!quit && !OwnerDraw::Dialog_Message_Handler()) {
 			}
 		}
-		DAT_00B72D0C->Release();
-		DAT_00B72D0C = NULL;
+		OpenWebBrowser->Release();
+		OpenWebBrowser = NULL;
 	}
-	UI::EndDialog(dialog);
+	OwnerDraw::End_Dialog(dialog);
 }
 
 // FUNCTION: GAMEMD 0x00774070
 bool __fastcall Is_Web_Browser_Visible(void)
 {
-	WebBrowser *browser = DAT_00B72D0C;
+	WebBrowser *browser = OpenWebBrowser;
 	return browser && browser->Browser && browser->Visible;
 }
 

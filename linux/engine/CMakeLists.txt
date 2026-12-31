@@ -27,6 +27,7 @@ set(tree "${CMAKE_CURRENT_BINARY_DIR}/staged")
 file(GLOB_RECURSE game_sources CONFIGURE_DEPENDS RELATIVE "${PROJECT_SOURCE_DIR}"
     "${PROJECT_SOURCE_DIR}/src/*.cpp")
 file(GLOB_RECURSE game_headers CONFIGURE_DEPENDS
+    "${PROJECT_SOURCE_DIR}/src/*.h"
     "${PROJECT_SOURCE_DIR}/include/*" "${RA2_TIBSUN}/*.h" "${RA2_TIBSUN}/*.hh"
     "${RA2_TIBSUN}/*.hpp" "${RA2_TIBSUN}/*.inl" "${RA2_TIBSUN}/wolapi/wolapi_i.c"
     "${RA2_TIBSUN}/blowfish.cpp")

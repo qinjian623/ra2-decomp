@@ -11,7 +11,7 @@
 #include "stringtable.h"
 #include <cstdlib>
 
-BOOL CALLBACK FUN_0055FDB0(HWND, UINT, WPARAM, LPARAM); // original options dialog
+BOOL CALLBACK Main_Options_Dialog_Proc(HWND, UINT, WPARAM, LPARAM); // original options dialog
 
 #define CHECK(condition) do { if (!(condition)) { \
     std::fprintf(stderr, "menu font check %d: %s (%s)\n", __LINE__, #condition, SDL_GetError()); \
@@ -66,7 +66,7 @@ bool check_options(bool translated)
     Options.Difficulty = 1;
     Options.ScrollRate = 2;
     auto options = CreateDialogParamA(ProgramInstance, MAKEINTRESOURCEA(213), MainWindow,
-                                     DLGPROC(FUN_0055FDB0), 0);
+                                     DLGPROC(Main_Options_Dialog_Proc), 0);
     CHECK(options);
     int result = 0;
     SetWindowLongA(options, DWL_USER, LONG(&result));

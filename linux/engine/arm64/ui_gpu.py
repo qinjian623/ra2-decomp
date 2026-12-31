@@ -10,18 +10,18 @@ def apply(tree: Path):
         ('#include "bitfont.h"', '#include "bitfont.h"\n#include "surface_ops.h"'),
         ('pGraphBuffer = (short *)surface->Lock(Point2D(0, 0));',
          'pGraphBuffer = (short *)ra2::gpu::lock_for_draw(*surface, Point2D(0, 0));'),
-        ('int height = InternalPTR->FontHeight;\n\tif (field_41) {',
+        ('int height = InternalPTR->FontHeight;\n\tif (IsClipped) {',
          '''int height = InternalPTR->FontHeight;
     ra2::gpu::Verify compare;
     auto paint = [&](int left, int top, int w, int h) {
         if (!ra2::gpu::active()) return false;
         if (ra2::gpu::glyph(pGraphBuffer + (top * PitchDiv2 + left), PitchDiv2 * 2, w, h,
-                            color, data + (top - y) * field_18, field_18, left - x))
+                            color, data + (top - y) * Stride, Stride, left - x))
             return !ra2::gpu::verifying();
         ra2::gpu::fallback(ra2::gpu::Family::text);
         return false;
     };
-    if (field_41) {'''),
+    if (IsClipped) {'''),
         ('for (int row = clipped.Top; row <= clipped.Bottom; ++row) {',
          '''if (paint(clipped.Left, clipped.Top, clipped.Right - clipped.Left + 1, clipped.Bottom - clipped.Top + 1))
                 return next;
@@ -90,9 +90,9 @@ def owner_draw(path):
          "fill(surfptr, surface->Stride(), 2, width, height, 0, (unsigned char)data->alpha)"),
         ("int pixel_count = client_rect.right * client_rect.bottom;", "for (int i = 0; i < pixel_count;",
          "if (pixels != NULL) {", "fill(pixels, background->Stride(), 2, client_rect.right, client_rect.bottom, 65535, (unsigned char)data->alpha)"),
-        ("void __fastcall OwnerDraw::CopyDimmedBackground(", "for (int i = 0; i < surface->Get_Width() * surface->Get_Height();",
+        ("void __fastcall OwnerDraw::ODDrawDimmedBackground(", "for (int i = 0; i < surface->Get_Width() * surface->Get_Height();",
          "surface->Unlock();", "fill(surfptr, surface->Get_Width() * 2, 2, surface->Get_Width(), surface->Get_Height(), 0, (unsigned char)alpha)"),
-        ("void __fastcall OwnerDraw::BlendGradientRect(", "for (int row = 0; row < rect.Height;", "surface.Unlock();",
+        ("void __fastcall OwnerDraw::ODDrawGradientRect(", "for (int row = 0; row < rect.Height;", "surface.Unlock();",
          "gradient(surfptr + rect.Y * (surface.Stride()/2) + rect.X, surface.Stride(), run, rect.Height, color, rect.Width)"),
         ("void __fastcall ODDrawBevelDarken(Rect const &rect, Surface &surface, int xpos, int ypos)\n{",
          "for (y = rect.Y;", "surface.Unlock();",

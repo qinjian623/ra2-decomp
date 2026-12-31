@@ -23,6 +23,23 @@
 #include "ccrand.h"
 
 #include "side.h"
+
+enum CaptureDecisionType {
+	CAPTURE_DONT_CARE,
+	CAPTURE_ADD_TO_TEAM,
+	CAPTURE_GRINDER,
+	CAPTURE_BIO_REACTOR,
+	CAPTURE_HUNT,
+	CAPTURE_DO_NOTHING
+};
+
+enum CaptureReasonType {
+	CAPTURE_REASON_LOW_MONEY,
+	CAPTURE_REASON_LOW_POWER,
+	CAPTURE_REASON_WOUNDED,
+	CAPTURE_REASON_NORMAL
+};
+
 extern "C" const CLSID CLSID_CaptureManagerClass;
 
 // SYNTHETIC: GAMEMD 0x00471540 SYMBOL
@@ -60,6 +77,7 @@ extern "C" const CLSID CLSID_CaptureManagerClass;
 DynamicVectorClass<CaptureManagerClass *> CaptureManagerArray;
 
 #include "swizzle.h"
+#include "absflags.hh"
 
 // FUNCTION: GAMEMD 0x004717D0
 CaptureManagerClass::CaptureManagerClass(TechnoClass * owner, int damage, bool infinite) :
@@ -80,7 +98,7 @@ CaptureManagerClass::CaptureManagerClass(void) :
 	AbstractClass(),
 	ControlNodes()
 {
-	Owner = 0;
+	Owner = NULL;
 	MaxControlNodes = 1;
 	InfiniteMindControl = false;
 	OverloadDeathSoundPlayed = false;
@@ -181,7 +199,7 @@ bool CaptureManagerClass::CaptureUnit(AbstractClass * target)
 	if (target == NULL) {
 		return false;
 	}
-	TechnoClass * techno = (target->AbstractFlags & 1) ? (TechnoClass *)target : NULL;
+	TechnoClass * techno = (target->AbstractFlags & ABSTRACT_TECHNO) ? (TechnoClass *)target : NULL;
 	if (!CanCapture(techno)) {
 		return false;
 	}
@@ -218,7 +236,7 @@ bool CaptureManagerClass::CaptureUnit(AbstractClass * target)
 		building = NULL;
 		ring = techno->Center_Coord() + Coord(0, 0, techno->Techno_Type_Class()->MindControlRingOffset);
 	}
-	AnimClass * anim = new AnimClass(Rule->ControlledAnimationType, ring, 0, 1, (ShapeFlags_Type)0x600, 0, false);
+	AnimClass * anim = new AnimClass(Rule->ControlledAnimationType, ring, 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 	techno->MindControlRingAnim = anim;
 	if (anim != NULL) {
 		anim->Attach_To(techno);
@@ -230,7 +248,7 @@ bool CaptureManagerClass::CaptureUnit(AbstractClass * target)
 }
 
 // FUNCTION: GAMEMD 0x00471F90
-bool CaptureManagerClass::FUN_00471F90(AbstractClass * ptr)
+bool CaptureManagerClass::Detach_Target(AbstractClass * ptr)
 {
 	for (int index = ControlNodes.Count() - 1; index >= 0; index--) {
 		ControlNode * node = ControlNodes[index];
@@ -256,9 +274,9 @@ bool CaptureManagerClass::FreeUnit(TechnoClass * techno)
 				techno->MindControlRingAnim = NULL;
 			}
 			int sound = techno->Techno_Type_Class()->MindClearedSound;
-			if (sound != -1) {
+			if (sound != VOC_NONE) {
 				VocClass::PlayAt(techno->Techno_Type_Class()->MindClearedSound, techno->PositionCoord);
-			} else if (Rule->MindClearedSound != -1) {
+			} else if (Rule->MindClearedSound != VOC_NONE) {
 				VocClass::PlayAt(Rule->MindClearedSound, techno->PositionCoord);
 			}
 			techno->Captured(node->OriginalOwner, true);
@@ -329,7 +347,7 @@ int CaptureManagerClass::GetControlledCount(void) const
 }
 
 // FUNCTION: GAMEMD 0x004722E0
-bool CaptureManagerClass::FUN_004722E0(void) const
+bool CaptureManagerClass::CanControlOnlyOne(void) const
 {
 	return MaxControlNodes == 1;
 }
@@ -348,7 +366,7 @@ HouseClass * CaptureManagerClass::GetOriginalOwner(TechnoClass * techno) const
 #include "houstype.h"
 
 // FUNCTION: GAMEMD 0x00472330
-bool CaptureManagerClass::FUN_00472330(TechnoClass * techno)
+bool CaptureManagerClass::MakeOriginalOwnerCivilian(TechnoClass * techno)
 {
 	int count = Houses.Count();
 	SideType side = SideClass::From_Name("Civilian");
@@ -375,10 +393,10 @@ bool CaptureManagerClass::FUN_00472330(TechnoClass * techno)
 #include "team.h"
 #include "teamtype.h"
 #include "dbgprint.h"
-char const * DAT_0081B528[4] = {
+char const * AICaptureReasonNames[4] = {
 	"Low on Money", "Low on Power", "Unit is Wounded", "Nothing Special",
 };
-char const * DAT_0081B538[6] = {
+char const * AICaptureDecisionNames[6] = {
 	"<Don't care>", "Add To Team", "Put in Grinder", "Put in Bio Reactor",
 	"Go to Hunt", "Do Nothing",
 };
@@ -389,7 +407,7 @@ void CaptureManagerClass::DecideUnitFate(TechnoClass * techno)
 	if (techno == NULL) {
 		return;
 	}
-	if (techno->AbstractFlags & 4) {
+	if (techno->AbstractFlags & ABSTRACT_FOOT) {
 		if (((FootClass *)techno)->Team != NULL) {
 			((FootClass *)techno)->Team->Remove((FootClass *)techno, -1, false);
 		}
@@ -408,20 +426,20 @@ void CaptureManagerClass::DecideUnitFate(TechnoClass * techno)
 	if (techno->House->IsHuman) {
 		return;
 	}
-	int decision = 0;
+	int decision = CAPTURE_DONT_CARE;
 	int reason;
 	TypeList<int> * list;
 	if (Owner->House->Available_Money() < Rule->AICaptureLowMoneyMark) {
-		reason = 0;
+		reason = CAPTURE_REASON_LOW_MONEY;
 		list = &Rule->AICaptureLowMoney;
 	} else if (Owner->House->Power_Fraction() < 1.0) {
-		reason = 1;
+		reason = CAPTURE_REASON_LOW_POWER;
 		list = &Rule->AICaptureLowPower;
 	} else if ((float)techno->Strength / techno->Techno_Type_Class()->MaxStrength < Rule->AICaptureWoundedMark) {
-		reason = 2;
+		reason = CAPTURE_REASON_WOUNDED;
 		list = &Rule->AICaptureWounded;
 	} else {
-		reason = 3;
+		reason = CAPTURE_REASON_NORMAL;
 		list = &Rule->AICaptureNormal;
 	}
 
@@ -429,7 +447,7 @@ void CaptureManagerClass::DecideUnitFate(TechnoClass * techno)
 	int sum = 0;
 	int i = 0;
 	while (roll > sum) {
-		if (decision == 6) {
+		if (decision == ARRAY_SIZE(AICaptureDecisionNames)) {
 			return;
 		}
 		if (i == list->Count()) {
@@ -438,27 +456,27 @@ void CaptureManagerClass::DecideUnitFate(TechnoClass * techno)
 		decision++;
 		sum += list->GetItem(i++);
 	}
-	DebugString("AICapture: I think (%s) so I roll a %d and decide (%s) with a %s.\n", DAT_0081B528[reason], roll, DAT_0081B538[decision], techno->Techno_Type_Class()->Full_Name());
+	DebugString("AICapture: I think (%s) so I roll a %d and decide (%s) with a %s.\n", AICaptureReasonNames[reason], roll, AICaptureDecisionNames[decision], techno->Techno_Type_Class()->Full_Name());
 
-	if (Owner != NULL && (Owner->AbstractFlags & 4) && ((FootClass *)Owner)->Team != NULL) {
+	if (Owner != NULL && (Owner->AbstractFlags & ABSTRACT_FOOT) && ((FootClass *)Owner)->Team != NULL) {
 		int forced = ((FootClass *)Owner)->Team->Class->MindControlDecision;
-		if (forced != 0) {
+		if (forced != CAPTURE_DONT_CARE) {
 			decision = forced;
-			DebugString("AICapture: Capturer's Team overrides with (%s).\n", DAT_0081B538[forced]);
+			DebugString("AICapture: Capturer's Team overrides with (%s).\n", AICaptureDecisionNames[forced]);
 		}
 	}
 
 	bool result = false;
-	if (decision == 1) {
-		if (!changed && Owner != NULL && (Owner->AbstractFlags & 4) && ((FootClass *)Owner)->Team != NULL) {
-			FootClass * foot = (techno->AbstractFlags & 4) ? (FootClass *)techno : NULL;
+	if (decision == CAPTURE_ADD_TO_TEAM) {
+		if (!changed && Owner != NULL && (Owner->AbstractFlags & ABSTRACT_FOOT) && ((FootClass *)Owner)->Team != NULL) {
+			FootClass * foot = (techno->AbstractFlags & ABSTRACT_FOOT) ? (FootClass *)techno : NULL;
 			result = ((FootClass *)Owner)->Team->Add(foot);
 		}
-	} else if (decision == 2) {
+	} else if (decision == CAPTURE_GRINDER) {
 		result = techno->EnterGrinder();
-	} else if (decision == 3) {
+	} else if (decision == CAPTURE_BIO_REACTOR) {
 		result = techno->EnterBioReactor();
-	} else if (decision == 5) {
+	} else if (decision == CAPTURE_DO_NOTHING) {
 		result = true;
 	}
 	if (result) {
@@ -490,10 +508,10 @@ bool CaptureManagerClass::NeedsToDrawLinks(void) const
 }
 
 // FUNCTION: GAMEMD 0x004726C0
-bool CaptureManagerClass::IsOverloading(bool * flag)
+bool CaptureManagerClass::IsOverloading(bool * pip_on)
 {
 	if (InfiniteMindControl && ControlNodes.Count() > MaxControlNodes) {
-		*flag = OverloadPipState > 0;
+		*pip_on = OverloadPipState > 0;
 		return true;
 	}
 	return false;

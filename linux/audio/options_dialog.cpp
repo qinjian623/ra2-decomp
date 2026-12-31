@@ -9,7 +9,7 @@
 #include "goptions.h"
 #include <commctrl.h>
 
-namespace UI { int StandardWndProc(HWND, UINT, WPARAM, LPARAM); }
+namespace OwnerDraw { int Default_Dialog_Proc(HWND, UINT, WPARAM, LPARAM); }
 
 namespace ra2::audio {
 namespace {
@@ -227,7 +227,7 @@ bool OptionsDialog::command(int id, int notification)
 
 INT_PTR CALLBACK OptionsDialog::process(HWND dialog, UINT msg, WPARAM w, LPARAM l)
 {
-    if (auto rc = UI::StandardWndProc(dialog, msg, w, l)) return rc;
+    if (auto rc = OwnerDraw::Default_Dialog_Proc(dialog, msg, w, l)) return rc;
     auto* self = reinterpret_cast<OptionsDialog*>(GetWindowLongPtrA(dialog, GWLP_USERDATA));
     if (!self || self->library != Library::current()) return FALSE;
     if (msg == WM_DESTROY) {

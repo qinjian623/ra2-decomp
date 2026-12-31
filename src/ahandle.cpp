@@ -24,16 +24,14 @@ int AudioGetLogVolume(int volume);
 // _$E2
 
 LPDIRECTSOUND GetDirectSoundObject(void);
-int FUN_00407000(void);
+int AudioDeviceAvailable(void);
 
 
-Ahandle _handles[Ahandle::MAX_HANDLES];
-
+WAVEFORMATEX _restore_format = {0};
+AHANDLE_CALLBACK_1 _AHandleCallbackFunc1 = NULL;
+AHANDLE_CALLBACK_2 _AHandleCallbackFunc2 = NULL;
+Ahandle _handles[Ahandle::MAX_HANDLES] = {0};
 bool _restore_primary = false;
-WAVEFORMATEX _restore_format;
-
-AHANDLE_CALLBACK_1 _AHandleCallbackFunc1;
-AHANDLE_CALLBACK_2 _AHandleCallbackFunc2;
 
 long __cdecl Open_Audio_Handler(VQAHandleP *vqap, AhandleInitParams *params, long);
 long __cdecl Close_Audio_Handler(VQAHandleP *vqap);
@@ -242,7 +240,7 @@ long __cdecl Open_Audio_Handler(VQAHandleP *vqap, AhandleInitParams *params, lon
 	DebugString("Opening VQ audio handler\n");
 	DebugString("Current thread ID is %08x\n", GetCurrentThreadId());
 
-	if (!FUN_00407000()) {
+	if (!AudioDeviceAvailable()) {
 		return(VQAERR_AUDIO);
 	}
 

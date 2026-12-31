@@ -56,8 +56,8 @@ class IPXManagerClass : public ConnManClass
 		int Send_Global_Message_To_Player (void *buf, int buflen, int ack_req, int id);
 		int Get_Global_Message (void *buf, int *buflen, IPXAddressClass *address,
 			unsigned short *product_id);
-		int Global_Channel_Op (int a1, int a2, int a3, int a4, int a5, int a6);
-		void Global_Channel_Op_3C (int a1);
+		int Peek_Global_Message (int index, int buf, int buflen, int address, int product_id, int packet_id);
+		void Mark_Global_Message_Read (int index);
 		int Send_Lobby_Message (void *buf, int buflen, bool ack_req);
 		int Get_Lobby_Message (void *buf, int *buflen, IPXAddressClass *address,
 			unsigned short *product_id);
@@ -67,10 +67,10 @@ class IPXManagerClass : public ConnManClass
 		bool Forward_Router_Packet(CommHeaderType *packet, void *buf, int buflen,
 			char *from, unsigned short port);
 		void Set_Lobby_Address(IPXAddressClass *address);
-		void Global_Channel_Clear_FieldC8(void);
-		void Global_Channel_Set_FieldC8(void);
-		void Global_Channel_Op_40(IPXAddressClass *address, unsigned short port);
-		void Global_Channel_Op_44(unsigned a1);
+		void Clear_Global_Routed(void);
+		void Set_Global_Routed(void);
+		void Discard_Global_Packets_To(IPXAddressClass *address, unsigned short port);
+		void Discard_Old_Global_Packets(unsigned age);
 
 		virtual int Send_Private_Message (void *buf, int buflen,
 			int ack_req = 1, int conn_id = CONNECTION_NONE) override;

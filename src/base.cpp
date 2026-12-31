@@ -24,7 +24,7 @@
 #include <cstdio>
 
 char const * const BaseClass::INI_NAME = "Base";
-HouseClass *UnusedHouse = NULL;
+HouseClass *UnusedHouse;
 
 // SYNTHETIC: GAMEMD 0x0042E430 SYMBOL
 // _$E2
@@ -74,7 +74,7 @@ bool BaseNodeClass::operator > (BaseNodeClass const &)
 }
 
 // FUNCTION: GAMEMD 0x0042E6D0
-void BaseNodeClass::FUN_0042E6D0(Cell offset)
+void BaseNodeClass::Shift_Cell(Cell offset)
 {
 	CellID.X += offset.X;
 	CellID.Y += offset.Y;
@@ -232,7 +232,7 @@ int BaseClass::Next_Buildable_Index(StructType type)
 				if (Session.Type == GAME_NORMAL || !Nodes[i].Placed) {
 					return(i);
 				}
-				if (House->FUN_0050CAD0(&Nodes[i])) {
+				if (House->Can_Rebuild_Node(&Nodes[i])) {
 					Nodes[i].CellID = CELL_NONE;
 					return(i);
 				}
@@ -449,7 +449,7 @@ void BaseClass::Mark_Node_Placed(BuildingClass const * obj)
 }
 
 // FUNCTION: GAMEMD 0x0042F340
-BaseNodeClass * BaseClass::FUN_0042F340(BuildingTypeClass const * type)
+BaseNodeClass * BaseClass::Find_Unplaced_Node(BuildingTypeClass const * type)
 {
 	int id = type->HeapID;
 	for (int i = 0; i < Nodes.Count(); i++) {

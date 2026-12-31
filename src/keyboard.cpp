@@ -42,11 +42,11 @@
 // SYNTHETIC: GAMEMD 0x0054EE30 SYMBOL
 // _$E49
 
-extern bool UserInputLocked;
+extern bool IgnoreInput;
 #include "lightstorm.h"
 #include "chronoscreen.h"
 void __fastcall Set_Key_State(int key, bool release);
-short __fastcall FUN_0053EC70(int vk);
+short __fastcall Get_Key_State(int vk);
 
 // FUNCTION: GAMEMD 0x0054EE50
 void WWKeyboardClass::Noop(void) const
@@ -91,7 +91,7 @@ bool WWKeyboardClass::Is_Mouse_Key(unsigned short key)
 bool WWKeyboardClass::Is_Wheel_Key(unsigned short key)
 {
 	key &= 0xFF;
-	return(key == 0xA);
+	return(key == VK_NONE_0A);
 }
 
 // FUNCTION: GAMEMD 0x0054F000
@@ -123,17 +123,17 @@ bool WWKeyboardClass::Put(unsigned short key)
 bool WWKeyboardClass::Put_Key_Message(unsigned short vk_key, bool release)
 {
 	if (!ChronoScreenEffect::Active()) {
-		if (!UserInputLocked || vk_key == VK_ESCAPE) {
+		if (!IgnoreInput || vk_key == VK_ESCAPE) {
 			Set_Key_State(vk_key, release);
 
 			if (!Is_Mouse_Key(vk_key) && !Is_Wheel_Key(vk_key)) {
-				if (FUN_0053EC70(VK_SHIFT) & 0x8000) {
+				if (Get_Key_State(VK_SHIFT) & 0x8000) {
 					vk_key |= WWKEY_SHIFT_BIT;
 				}
-				if (FUN_0053EC70(VK_CONTROL) & 0x8000) {
+				if (Get_Key_State(VK_CONTROL) & 0x8000) {
 					vk_key |= WWKEY_CTRL_BIT;
 				}
-				if (FUN_0053EC70(VK_MENU) & 0x8000) {
+				if (Get_Key_State(VK_MENU) & 0x8000) {
 					if (vk_key == VK_TAB) {
 						return(true);
 					}
@@ -153,7 +153,7 @@ bool WWKeyboardClass::Put_Key_Message(unsigned short vk_key, bool release)
 // FUNCTION: GAMEMD 0x0054F2F0
 bool WWKeyboardClass::Put_Mouse_Message(unsigned short vk_key, int x, int y, bool release)
 {
-	if (UserInputLocked) {
+	if (IgnoreInput) {
 		return(true);
 	}
 	if (Available_Buffer_Room() >= 3 && Is_Mouse_Key(vk_key)) {
@@ -168,11 +168,11 @@ bool WWKeyboardClass::Put_Mouse_Message(unsigned short vk_key, int x, int y, boo
 // FUNCTION: GAMEMD 0x0054F3D0
 bool WWKeyboardClass::Put_Wheel_Message(int delta)
 {
-	if (UserInputLocked) {
+	if (IgnoreInput) {
 		return(true);
 	}
 	if (Available_Buffer_Room() >= 2) {
-		Put_Key_Message(0xA, false);
+		Put_Key_Message(VK_NONE_0A, false);
 		Put(delta & 0xFF);
 		return(true);
 	}
@@ -226,7 +226,7 @@ char WWKeyboardClass::To_ASCII(unsigned short key)
 }
 
 // FUNCTION: GAMEMD 0x0054F530
-char WWKeyboardClass::FUN_0054F530(unsigned short key)
+char WWKeyboardClass::To_Edit_ASCII(unsigned short key)
 {
 	if (key & WWKEY_RLS_BIT) {
 		return('\0');
@@ -237,9 +237,9 @@ char WWKeyboardClass::FUN_0054F530(unsigned short key)
 			return('\b');
 		case VK_END:
 			return('\\');
-		case 0xA: {
+		case VK_NONE_0A: {
 			char c = (char)MouseWheel;
-			if (c == 0xD) {
+			if (c == '\r') {
 				c = 0;
 			}
 			MouseWheel = 0;
@@ -253,7 +253,7 @@ char WWKeyboardClass::FUN_0054F530(unsigned short key)
 	return('\0');
 }
 
-short __fastcall FUN_0053EC90(int key);
+short __fastcall Get_Async_Key_State(int key);
 
 // FUNCTION: GAMEMD 0x0054F5C0
 bool WWKeyboardClass::Down(unsigned short key)
@@ -264,7 +264,7 @@ bool WWKeyboardClass::Down(unsigned short key)
 		key = (key != VK_LBUTTON) ? VK_LBUTTON : VK_RBUTTON;
 	}
 
-	return(FUN_0053EC90(key) != 0);
+	return(Get_Async_Key_State(key) != 0);
 }
 
 // FUNCTION: GAMEMD 0x0054F610

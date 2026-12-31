@@ -46,7 +46,7 @@
 #include <math.h>
 #include "geometry.h"
 
-ULONG COMRefCount;
+ULONG COMRefCount = 0;
 
 // SYNTHETIC: GAMEMD 0x0055AD30 SYMBOL
 // _$E2
@@ -79,10 +79,10 @@ ULONG COMRefCount;
 
 namespace Detail { unsigned MinFrameRate = 15; unsigned BufferZoneWidth = 5; unsigned GetMinFrameRate(void); }
 namespace FPSCounter {
-unsigned CurrentFrameRate;
-unsigned TotalFramesElapsed;
-unsigned TotalTimeElapsed;
-bool ReducedEffects;
+unsigned CurrentFrameRate = 0;
+unsigned TotalFramesElapsed = 0;
+unsigned TotalTimeElapsed = 0;
+bool ReducedEffects = false;
 }
 
 // FUNCTION: GAMEMD 0x0055AF40
@@ -92,7 +92,7 @@ void __fastcall Set_Frame_Rate_Limit(int value)
 }
 
 // FUNCTION: GAMEMD 0x0055AF50
-void __fastcall FUN_0055AF50(int value)
+void __fastcall Set_Buffer_Zone_Width(int value)
 {
 	Detail::BufferZoneWidth = value;
 }
@@ -119,7 +119,6 @@ unsigned Detail::GetMinFrameRate(void)
 #include "kamikaze.h"
 #include "radsite.h"
 
-bool FUN_0053A120(void);
 
 #include "lightstorm.h"
 #include "chronoscreen.h"
@@ -174,7 +173,7 @@ void LogicClass::AI(void)
 	}
 
 	if (Frame % 120 == 0) {
-		Map.FUN_00578100();
+		Map.Refresh_Shroud();
 	}
 
 	if (Scen->Special.IsFogOfWar && Rule->FogRate != 0 && Scen->FogTimer == 0) {
@@ -183,7 +182,7 @@ void LogicClass::AI(void)
 	}
 
 	if (Scen->DesiredAmbientLight != Scen->CurrentAmbientLight && Rule->AmbientLightChangeRate != 0 && Scen->AmbientChangeTimer == 0) {
-		if (NukeFlash::IsFadingIn() || FUN_0053A120() || ChronoScreenEffect::Active()) {
+		if (NukeFlash::IsFadingIn() || NukeFlash::IsFadingOut() || ChronoScreenEffect::Active()) {
 			Scen->AmbientChangeTimer = Scen->NukeAmbientChangeRate;
 		} else if (PsyDom::Active()) {
 			Scen->AmbientChangeTimer = Scen->DominatorAmbientChangeRate;
@@ -210,7 +209,7 @@ void LogicClass::AI(void)
 	TiberiumClass::Tiberium_Growth();
 	TiberiumClass::Tiberium_Spread();
 	BombListInstance.Update();
-	KamikazeInstance.Update();
+	KamikazeTargetManager.Update();
 
 	DynamicVectorClass<TeamClass *> teams;
 	for (index = 0; index < Teams.Count(); index++) {
@@ -221,16 +220,16 @@ void LogicClass::AI(void)
 		teams[index]->AI();
 	}
 
-	for (index = DiskLasers.Count() - 1; index >= 0; index--) {
-		DiskLasers[index]->AI();
+	for (index = InGameDiskLasers.Count() - 1; index >= 0; index--) {
+		InGameDiskLasers[index]->AI();
 	}
 
 	SpotLightClass::Update_All();
 	LaserDrawClass::Update_All();
 	IonStormClass::AI();
 
-	for (index = RadSites.Count() - 1; index >= 0; index--) {
-		RadSites[index]->AI();
+	for (index = TrackedRadSites.Count() - 1; index >= 0; index--) {
+		TrackedRadSites[index]->AI();
 	}
 
 	LightSourceClass::Process_Lighting(6);
@@ -304,7 +303,7 @@ void LogicClass::Detach(AbstractClass const * target, bool all)
 }
 
 // FUNCTION: GAMEMD 0x0055B8F0
-void FUN_0055B8F0(void)
+void Submitted_Objects_AI(void)
 {
 	int index;
 	for (index = Anims.Count() - 1; index >= 0; index--) {

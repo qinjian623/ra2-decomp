@@ -59,7 +59,7 @@
 // _$E38
 // SYNTHETIC: GAMEMD 0x0071A3B0 SYMBOL
 // _$E42
-DynamicVectorClass<TemporalClass *> Temporals;
+DynamicVectorClass<TemporalClass *> GameTemporalRegistry;
 
 // SYNTHETIC: GAMEMD 0x0071A3D0 SYMBOL
 // _$E90
@@ -70,7 +70,7 @@ TemporalClass::TemporalClass(void) :
 	BASECLASS(),
 	LifeTimer()
 {
-	Temporals.Add(this);
+	GameTemporalRegistry.Add(this);
 }
 
 // FUNCTION: GAMEMD 0x0071A4E0
@@ -83,10 +83,10 @@ TemporalClass::TemporalClass(TechnoClass * owner) :
 	LifeTimer = CDTimerClass<FrameTimerClass>();
 	NextTemporal = NULL;
 	PrevTemporal = NULL;
-	Temporals.Add(this);
+	GameTemporalRegistry.Add(this);
 	WarpRemaining = 0;
 	WarpPerStep = 0;
-	unknown_pointer_38 = NULL;
+	Unused_38 = NULL;
 	SourceSW = NULL;
 }
 
@@ -100,7 +100,7 @@ TemporalClass::TemporalClass(NoInitClass const & x) :
 // FUNCTION: GAMEMD 0x0071A5D0
 TemporalClass::~TemporalClass(void)
 {
-	Temporals.Delete(this);
+	GameTemporalRegistry.Delete(this);
 }
 
 // FUNCTION: GAMEMD 0x0071A650
@@ -119,7 +119,7 @@ HRESULT STDMETHODCALLTYPE TemporalClass::Load(IStream * stream)
 		Swizzle_Pointer(&Target);
 		Swizzle_Pointer(&NextTemporal);
 		Swizzle_Pointer(&PrevTemporal);
-		Swizzle_Pointer(&unknown_pointer_38);
+		Swizzle_Pointer(&Unused_38);
 		Swizzle_Pointer(&SourceSW);
 	}
 	return(result);
@@ -150,7 +150,7 @@ void TemporalClass::AI(void)
 	}
 
 	if (Owner != NULL && Owner->InOpenToppedTransport && Target != NULL) {
-		if (Owner->Center_Coord().Distance_To(Target->Center_Coord()) > (Rule->OpenToppedWarpDistance << 8)) {
+		if (Owner->Center_Coord().Distance_To(Target->Center_Coord()) > (Rule->OpenToppedWarpDistance * CELL_LEPTON)) {
 			LetGo();
 			return;
 		}
@@ -162,9 +162,9 @@ void TemporalClass::AI(void)
 	}
 
 	if (Target == NULL) {
-		FUN_0071ADB0();
+		Clear_Links();
 	} else {
-		new AnimClass(Rule->WarpAway, Coord(Target->Position), 0, 1, ShapeFlags_Type(0x600), 0, false);
+		new AnimClass(Rule->WarpAway, Coord(Target->Position), 0, 1, ShapeFlags_Type(SHAPE_WIN_REL|SHAPE_CENTER), 0, false);
 	}
 
 	if (Target != NULL) {
@@ -187,7 +187,7 @@ void TemporalClass::AI(void)
 				}
 			}
 			if (SourceSW != NULL) {
-				SourceSW->SetOnHold(false);
+				SourceSW->Suspend(false);
 				SourceSW = NULL;
 			}
 			if (Target->BunkerLinkedItem != NULL) {
@@ -197,7 +197,7 @@ void TemporalClass::AI(void)
 				Target->SlaveManager->Killed(Owner, NULL);
 			}
 			Target->Death_Announcement(Owner);
-			Target->RegisterDestruction(Owner);
+			Target->Record_The_Kill(Owner);
 			Target->Delete_Me();
 			building->House->Production_Status_Changed();
 		} else {
@@ -208,7 +208,7 @@ void TemporalClass::AI(void)
 				Target->SlaveManager->Killed(Owner, NULL);
 			}
 			Target->Death_Announcement(Owner);
-			Target->RegisterDestruction(Owner);
+			Target->Record_The_Kill(Owner);
 			Target->Delete_Me();
 		}
 		if (Owner != NULL) {
@@ -216,7 +216,7 @@ void TemporalClass::AI(void)
 		}
 	}
 
-	FUN_0071ADB0();
+	Clear_Links();
 }
 
 // FUNCTION: GAMEMD 0x0071AB10
@@ -239,7 +239,7 @@ int TemporalClass::GetWarpPerStep(int helpercount)
 #include "vox.h"
 
 // FUNCTION: GAMEMD 0x0071AB60
-void TemporalClass::FUN_0071AB60(AbstractClass * ptr)
+void TemporalClass::Detach_Techno(AbstractClass * ptr)
 {
 	if (ptr == Owner) {
 		if (Target != NULL) {
@@ -247,7 +247,7 @@ void TemporalClass::FUN_0071AB60(AbstractClass * ptr)
 			Target = NULL;
 		}
 	} else if (ptr == Target) {
-		FUN_0071ADB0();
+		Clear_Links();
 	}
 }
 
@@ -278,11 +278,11 @@ void TemporalClass::LetGo(void)
 	PrevTemporal = NULL;
 	NextTemporal = NULL;
 	SourceSW = NULL;
-	unknown_pointer_38 = NULL;
+	Unused_38 = NULL;
 }
 
 // FUNCTION: GAMEMD 0x0071ACB0
-void TemporalClass::FUN_0071ACB0(void)
+void TemporalClass::Release_Target(void)
 {
 	if (Target != NULL) {
 		Target->TemporalTargetingMe = NULL;
@@ -337,17 +337,17 @@ void TemporalClass::JustLetGo(void)
 	PrevTemporal = NULL;
 	NextTemporal = NULL;
 	SourceSW = NULL;
-	unknown_pointer_38 = NULL;
+	Unused_38 = NULL;
 }
 
 // FUNCTION: GAMEMD 0x0071ADB0
-void TemporalClass::FUN_0071ADB0(void)
+void TemporalClass::Clear_Links(void)
 {
 	Target = NULL;
 	PrevTemporal = NULL;
 	NextTemporal = NULL;
 	SourceSW = NULL;
-	unknown_pointer_38 = NULL;
+	Unused_38 = NULL;
 	if (Owner != NULL) {
 		Owner->Enter_Idle_Mode(false, true);
 	}
@@ -374,7 +374,7 @@ void TemporalClass::Detach(void)
 	PrevTemporal = NULL;
 	NextTemporal = NULL;
 	SourceSW = NULL;
-	unknown_pointer_38 = NULL;
+	Unused_38 = NULL;
 	if (Owner != NULL) {
 		Owner->Enter_Idle_Mode(false, true);
 	}
@@ -393,7 +393,7 @@ bool TemporalClass::CanWarpTarget(TechnoClass * target)
 		return(false);
 	}
 	if (target->Fetch_RTTI() == RTTI_UNIT) {
-		RadioClass * contact = target->FUN_0065AD30(0);
+		RadioClass * contact = target->Radio_Link(0);
 		if (contact != NULL && contact->Fetch_RTTI() == RTTI_BUILDING && ((BuildingClass *)contact)->Class->IsWeaponsFactory) {
 			if (Map[target->Get_Coord()].Cell_Building() == contact) {
 				return(false);
@@ -431,7 +431,7 @@ void TemporalClass::Fire(TechnoClass * target)
 					}
 				}
 			}
-			if (Target->Fetch_RTTI() == RTTI_BUILDING && !Target->Techno_Type_Class()->IsInsignificant && !Target->IsStrange()) {
+			if (Target->Fetch_RTTI() == RTTI_BUILDING && !Target->Techno_Type_Class()->IsInsignificant && !Target->Considered_Vehicle()) {
 				Target->House->Attacked(As_Building(Target));
 			}
 		} else {
